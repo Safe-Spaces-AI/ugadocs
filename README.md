@@ -67,9 +67,23 @@ Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable**
 
 ## Independent Hosting Guide
 
-Ugadocs is designed for turn-key deployment on Linux, macOS, and Windows.
+Ugadocs is designed for turn-key deployment on Linux, macOS, and Windows with complete domestic infrastructure isolation.
 
-### Option 1: Docker Compose (Recommended)
+### Option 1: 100% Domestic Ugandan Infrastructure (Kampala Primary + Jinja DR)
+
+For complete reliance on local Ugandan servers with zero foreign cloud exposure (eliminating AWS/GCP/Azure) and dual-site domestic disaster recovery:
+
+```bash
+docker compose -f docker-compose.uganda-sovereign.yml up --build -d
+```
+- **Primary Hosting:** NITA-U National Data Centre (Kampala) / Raxio Tier III (Namanve).
+- **Secondary Off-Site DR:** NITA-U Jinja Disaster Recovery Data Centre.
+- **In-Country Object Storage:** Distributed MinIO clusters peered at UIXP (Uganda Internet eXchange Point).
+- **Architecture Details:** See [`docs/186-UGANDAN-LOCAL-INFRASTRUCTURE-AND-IN-COUNTRY-DR.md`](docs/186-UGANDAN-LOCAL-INFRASTRUCTURE-AND-IN-COUNTRY-DR.md).
+
+---
+
+### Option 2: Standard Standalone Docker Deployment
 
 1. Clone this repository:
    ```bash
@@ -91,7 +105,7 @@ Ugadocs is designed for turn-key deployment on Linux, macOS, and Windows.
 
 ---
 
-### Option 2: Native Binary Execution
+### Option 3: Native Binary Execution
 
 1. Build the release binary using Cargo:
    ```bash
@@ -105,7 +119,7 @@ Ugadocs is designed for turn-key deployment on Linux, macOS, and Windows.
 
 ---
 
-### Option 3: Production Reverse Proxy (Caddy / Nginx)
+### Option 4: Production Reverse Proxy (Caddy / Nginx)
 
 #### Caddyfile Example (with Automatic HTTPS & WebSocket Upgrade)
 ```caddy
@@ -160,7 +174,7 @@ server {
 
 ---
 
-### Option 4: Linux Systemd Service
+### Option 5: Linux Systemd Service
 
 Create `/etc/systemd/system/ugadocs.service`:
 ```ini

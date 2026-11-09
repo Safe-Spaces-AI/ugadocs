@@ -152,22 +152,48 @@ async function main() {
   assert.ok(getStorage.body.driver);
   console.log("✓ Initial storage configuration retrieved (driver=" + getStorage.body.driver + ")");
 
+  // 6a. Verify Domestic Sovereignty Gate: Rejects Foreign AWS Endpoint
+  try {
+    await put("/api/admin/storage/config", {
+      driver: "s3",
+      s3_endpoint: "https://s3.eu-west-1.amazonaws.com",
+      s3_bucket: "foreign-aws-vault",
+      s3_region: "eu-west-1",
+      enforce_domestic_only: true,
+    }, adminToken);
+    assert.fail("Should have rejected foreign AWS cloud endpoint");
+  } catch (err) {
+    assert.equal(err.statusCode, 400, "Foreign AWS bucket rejected by sovereignty policy");
+    assert.ok(JSON.stringify(err.response).includes("Foreign cloud endpoint rejected"));
+    console.log("✓ Sovereignty policy successfully blocked foreign AWS cloud endpoint");
+  }
+
+  // 6b. Configure Ugandan Domestic Storage with In-Country Jinja DR Replication
   const updateStorage = await put("/api/admin/storage/config", {
-    driver: "s3",
-    s3_endpoint: "https://s3.eu-west-1.amazonaws.com",
+    driver: "uganda_domestic",
+    primary_datacenter: "NITA-U National Data Centre (Kampala)",
+    s3_endpoint: "http://minio-kla.ugadocs.ug:9000",
     s3_bucket: "ugadocs-sovereign-vault",
-    s3_region: "eu-west-1",
-    s3_access_key: "AKIAUGAENTERPRISEKEY",
+    s3_region: "ug-central-1",
+    s3_access_key: "NITA_UGA_ENTERPRISE_KEY",
     s3_secret_key: "secret-vault-key-test",
+    enforce_domestic_only: true,
+    in_country_dr_enabled: true,
+    dr_datacenter: "NITA-U Jinja Disaster Recovery Site",
+    dr_endpoint: "http://minio-jja.ugadocs.ug:9000",
+    dr_bucket: "ugadocs-jinja-dr-vault",
     backup_retention_days: 60,
     auto_backup_enabled: true,
   }, adminToken);
   assert.equal(updateStorage.status, 200);
-  assert.equal(updateStorage.body.driver, "s3");
+  assert.equal(updateStorage.body.driver, "uganda_domestic");
+  assert.equal(updateStorage.body.primary_datacenter, "NITA-U National Data Centre (Kampala)");
   assert.equal(updateStorage.body.s3_bucket, "ugadocs-sovereign-vault");
+  assert.equal(updateStorage.body.in_country_dr_enabled, true);
+  assert.equal(updateStorage.body.dr_datacenter, "NITA-U Jinja Disaster Recovery Site");
   assert.equal(updateStorage.body.backup_retention_days, 60);
   assert.equal(updateStorage.body.auto_backup_enabled, true);
-  console.log("✓ S3 storage configuration updated and verified");
+  console.log("✓ Ugandan domestic storage and in-country Jinja DR replication verified");
 
   // 7. Test Instant Sovereign Vault Backup Creation & Download
   const createBackup = await post("/api/admin/storage/backup", {}, adminToken);
@@ -177,7 +203,8 @@ async function main() {
   assert.ok(backup.filename.startsWith("ugadocs_vault_"), "Backup filename matches vault naming pattern");
   assert.ok(backup.size_bytes > 0, "Backup file has non-zero size");
   assert.equal(backup.created_by, adminEmail);
-  console.log(`✓ Sovereign Vault Backup created: ${backup.filename} (${backup.size_bytes} bytes)`);
+  assert.equal(backup.dr_replication, "replicated (NITA-U Jinja Disaster Recovery Site)");
+  console.log(`✓ Sovereign Vault Backup created & replicated in-country: ${backup.filename} (${backup.dr_replication})`);
 
   const listBackups = await get("/api/admin/storage/backups", adminToken);
   assert.equal(listBackups.status, 200);

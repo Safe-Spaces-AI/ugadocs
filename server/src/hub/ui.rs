@@ -796,9 +796,9 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">💾 Sovereign Storage &amp; Cloud Backups</h3>
+            <h3 style="margin:0;">💾 Sovereign Ugandan Storage &amp; In-Country Disaster Recovery (DR)</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Persist document journals and snapshot states to sovereign local storage or sync to S3-compatible cloud providers (AWS, MinIO, Cloudflare R2, GCS).
+              Persist document journals and snapshot states strictly within Ugandan national borders (e.g. NITA-U National Data Centre Kampala, Raxio Tier III Namanve) with dual-site in-country Disaster Recovery (DR) replication to Jinja. Rejects foreign cloud storage (AWS/GCP/Azure) to preserve complete national data sovereignty.
             </p>
           </div>
           <button id="create-backup-btn" type="button" style="background:var(--success);">📦 Create Backup Vault Now</button>
@@ -810,44 +810,85 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <label for="storage-driver">Storage Backend Driver</label>
               <select id="storage-driver">
                 <option value="local">Sovereign Local Disk (Root Directory)</option>
-                <option value="s3">S3-Compatible Object Store (AWS / MinIO / R2)</option>
+                <option value="uganda_domestic">Ugandan In-Country Object Vault (MinIO/Ceph in Uganda)</option>
+                <option value="s3">Custom S3-Compatible Local Storage</option>
               </select>
             </div>
-            <div style="flex:1;min-width:200px;">
-              <label for="storage-s3-endpoint">S3 Endpoint URL (leave blank for AWS)</label>
-              <input id="storage-s3-endpoint" type="text" placeholder="https://s3.eu-west-1.amazonaws.com or http://minio:9000" />
+            <div style="flex:1;min-width:220px;">
+              <label for="storage-primary-dc">Primary Domestic Datacenter</label>
+              <input id="storage-primary-dc" type="text" placeholder="NITA-U National Data Centre (Kampala)" />
             </div>
+            <div style="flex:1;min-width:200px;">
+              <label for="storage-s3-endpoint">Primary Endpoint URL (Domestic MinIO / Ceph)</label>
+              <input id="storage-s3-endpoint" type="text" placeholder="http://minio-kla.ugadocs.ug:9000 or http://10.0.10.50:9000" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px;">
             <div style="flex:1;min-width:180px;">
               <label for="storage-s3-bucket">S3 Bucket Name</label>
               <input id="storage-s3-bucket" type="text" placeholder="ugadocs-sovereign-vault" />
             </div>
             <div style="width:140px;">
               <label for="storage-s3-region">Region</label>
-              <input id="storage-s3-region" type="text" placeholder="eu-west-1" />
+              <input id="storage-s3-region" type="text" placeholder="ug-central-1" />
             </div>
-          </div>
-          <div class="row">
-            <div style="flex:1;min-width:220px;">
-              <label for="storage-s3-access-key">S3 Access Key ID</label>
-              <input id="storage-s3-access-key" type="text" placeholder="AKIA..." />
+            <div style="flex:1;min-width:180px;">
+              <label for="storage-s3-access-key">Access Key ID</label>
+              <input id="storage-s3-access-key" type="text" placeholder="Domestic Access Key" />
             </div>
-            <div style="flex:1;min-width:220px;">
-              <label for="storage-s3-secret-key">S3 Secret Access Key</label>
+            <div style="flex:1;min-width:180px;">
+              <label for="storage-s3-secret-key">Secret Access Key</label>
               <input id="storage-s3-secret-key" type="password" placeholder="Leave blank to keep current secret" />
             </div>
+          </div>
+
+          <!-- In-Country Data Sovereignty & Secondary DR Replication Section -->
+          <div style="background:#f8fafd;border:1px solid #d2e3fc;border-radius:var(--radius);padding:14px;margin-top:14px;">
+            <h4 style="margin:0 0 8px 0;font-size:0.9rem;color:var(--primary);display:flex;align-items:center;gap:6px;">
+              <span>🇺🇬 In-Country Dual-Site Disaster Recovery (DR) &amp; Sovereignty Enforcement</span>
+            </h4>
+            <div class="row">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;font-weight:600;">
+                <input id="storage-enforce-domestic" type="checkbox" style="margin-bottom:0;" checked />
+                <span>Enforce Domestic-Only Sovereignty (Strictly reject foreign AWS/GCP/Azure buckets)</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;font-weight:600;margin-left:24px;">
+                <input id="storage-dr-enabled" type="checkbox" style="margin-bottom:0;" />
+                <span>Enable Secondary In-Country Offsite DR Replication (Jinja DR Site)</span>
+              </label>
+            </div>
+            <div class="row" style="margin-top:10px;">
+              <div style="flex:1;min-width:200px;">
+                <label for="storage-dr-dc">Secondary DR Datacenter</label>
+                <input id="storage-dr-dc" type="text" placeholder="NITA-U Jinja Disaster Recovery Site" />
+              </div>
+              <div style="flex:1;min-width:220px;">
+                <label for="storage-dr-endpoint">Secondary DR Endpoint URL</label>
+                <input id="storage-dr-endpoint" type="text" placeholder="http://minio-jja.ugadocs.ug:9000 or http://10.0.20.50:9000" />
+              </div>
+              <div style="flex:1;min-width:180px;">
+                <label for="storage-dr-bucket">Secondary DR Bucket</label>
+                <input id="storage-dr-bucket" type="text" placeholder="ugadocs-jinja-dr-vault" />
+              </div>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
             <div style="width:140px;">
               <label for="storage-retention-days">Retention Days</label>
               <input id="storage-retention-days" type="number" min="0" placeholder="30" />
             </div>
-            <div style="display:flex;align-items:center;padding-top:12px;">
+            <div style="display:flex;align-items:center;padding-top:14px;">
               <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;">
                 <input id="storage-auto-backup" type="checkbox" style="margin-bottom:0;" />
                 <span>Automated Daily Backups</span>
               </label>
             </div>
+            <div style="padding-top:16px;margin-left:auto;">
+              <button type="submit">Save Storage Configuration</button>
+            </div>
           </div>
-          <div class="row" style="margin-top:12px;">
-            <button type="submit">Save Storage Configuration</button>
+          <div style="margin-top:8px;">
             <span id="storage-status-msg" style="font-size:0.84rem;color:var(--text-secondary);"></span>
           </div>
         </form>
@@ -858,7 +899,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
           <div>
             <h3 style="margin:0;">🗄️ Sovereign Vault Backups &amp; Snapshots</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Immutable state snapshots containing documents, permissions, and security policies ready for instant restoration.
+              Immutable state snapshots containing documents, permissions, and security policies replicated in-country.
             </p>
           </div>
           <button class="secondary" id="refresh-backups-btn" type="button">↻ Refresh Backups</button>
@@ -872,6 +913,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
                 <th>Size</th>
                 <th>Created At</th>
                 <th>Destination</th>
+                <th>In-Country DR Status</th>
                 <th>Created By</th>
                 <th>Actions</th>
               </tr>
@@ -1903,11 +1945,17 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       try {
         const cfg = await api("/api/admin/storage/config");
         document.getElementById("storage-driver").value = cfg.driver || "local";
+        document.getElementById("storage-primary-dc").value = cfg.primary_datacenter || "NITA-U National Data Centre (Kampala)";
         document.getElementById("storage-s3-endpoint").value = cfg.s3_endpoint || "";
         document.getElementById("storage-s3-bucket").value = cfg.s3_bucket || "";
         document.getElementById("storage-s3-region").value = cfg.s3_region || "";
+        document.getElementById("storage-enforce-domestic").checked = cfg.enforce_domestic_only !== false;
+        document.getElementById("storage-dr-enabled").checked = Boolean(cfg.in_country_dr_enabled);
+        document.getElementById("storage-dr-dc").value = cfg.dr_datacenter || "NITA-U Jinja Disaster Recovery Site";
+        document.getElementById("storage-dr-endpoint").value = cfg.dr_endpoint || "";
+        document.getElementById("storage-dr-bucket").value = cfg.dr_bucket || "ugadocs-jinja-dr-vault";
         document.getElementById("storage-retention-days").value = cfg.backup_retention_days || 30;
-        document.getElementById("storage-auto-backup").checked = !!cfg.auto_backup_enabled;
+        document.getElementById("storage-auto-backup").checked = Boolean(cfg.auto_backup_enabled);
 
         loadBackups();
       } catch (err) {
@@ -1920,16 +1968,20 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         const res = await api("/api/admin/storage/backups");
         const tbody = document.getElementById("backups-tbody");
         if (!res.backups || !res.backups.length) {
-          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:24px;">No backups created yet. Click "Create Backup Vault Now" above to generate a snapshot.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-secondary);padding:24px;">No backups created yet. Click "Create Backup Vault Now" above to generate a snapshot.</td></tr>`;
           return;
         }
         tbody.innerHTML = res.backups.map(b => {
+          const drBadge = b.dr_replication && b.dr_replication.startsWith("replicated")
+            ? `<span class="badge badge-success">🇺🇬 ${b.dr_replication}</span>`
+            : `<span class="badge" style="background:#e8eaed;color:#3c4043;">${b.dr_replication || "domestic local"}</span>`;
           return `<tr>
             <td><code>${b.id}</code></td>
             <td><strong>${b.filename}</strong></td>
             <td>${formatBytes(b.size_bytes)}</td>
             <td style="white-space:nowrap;font-size:0.82rem;color:var(--text-secondary);">${formatDate(b.created_at)}</td>
             <td><span class="badge badge-primary">${b.destination}</span></td>
+            <td>${drBadge}</td>
             <td>${b.created_by}</td>
             <td>
               <a href="/api/admin/storage/backups/${b.id}/download" download="${b.filename}" style="text-decoration:none;">
@@ -1952,11 +2004,17 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
           method: "PUT",
           body: JSON.stringify({
             driver: document.getElementById("storage-driver").value,
+            primary_datacenter: document.getElementById("storage-primary-dc").value.trim() || "NITA-U National Data Centre (Kampala)",
             s3_endpoint: document.getElementById("storage-s3-endpoint").value.trim() || null,
             s3_bucket: document.getElementById("storage-s3-bucket").value.trim() || null,
-            s3_region: document.getElementById("storage-s3-region").value.trim() || null,
+            s3_region: document.getElementById("storage-s3-region").value.trim() || "ug-central-1",
             s3_access_key: document.getElementById("storage-s3-access-key").value.trim() || null,
             s3_secret_key: document.getElementById("storage-s3-secret-key").value || null,
+            enforce_domestic_only: document.getElementById("storage-enforce-domestic").checked,
+            in_country_dr_enabled: document.getElementById("storage-dr-enabled").checked,
+            dr_datacenter: document.getElementById("storage-dr-dc").value.trim() || "NITA-U Jinja Disaster Recovery Site",
+            dr_endpoint: document.getElementById("storage-dr-endpoint").value.trim() || null,
+            dr_bucket: document.getElementById("storage-dr-bucket").value.trim() || "ugadocs-jinja-dr-vault",
             backup_retention_days: parseInt(document.getElementById("storage-retention-days").value, 10) || 30,
             auto_backup_enabled: document.getElementById("storage-auto-backup").checked,
           }),

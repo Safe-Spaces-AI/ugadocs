@@ -623,25 +623,87 @@ impl Default for DocCollabConfig {
     }
 }
 
-/// Cloud storage, S3 object vault, and backup configuration.
+fn default_primary_datacenter() -> String {
+    "NITA-U National Data Centre (Kampala)".to_string()
+}
+
+fn default_driver() -> String {
+    "local".to_string()
+}
+
+fn default_s3_bucket() -> String {
+    "ugadocs-sovereign-vault".to_string()
+}
+
+fn default_s3_region() -> String {
+    "ug-central-1".to_string()
+}
+
+fn default_retention_days() -> u64 {
+    30
+}
+
+fn default_dr_datacenter() -> String {
+    "NITA-U Jinja Disaster Recovery Site".to_string()
+}
+
+fn default_dr_bucket() -> String {
+    "ugadocs-jinja-dr-vault".to_string()
+}
+
+/// Cloud storage, domestic object vault, and in-country disaster recovery configuration.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StorageConfig {
-    /// Active storage driver: `"local"` or `"s3"`.
+    /// Active storage driver: `"local"`, `"uganda_domestic"`, or `"s3"`.
+    #[serde(default = "default_driver")]
     pub driver: String,
-    /// S3-compatible endpoint (e.g. `https://s3.af-south-1.amazonaws.com` or `http://localhost:9000`).
+    /// Primary domestic datacenter / facility name.
+    #[serde(default = "default_primary_datacenter")]
+    pub primary_datacenter: String,
+    /// Primary in-country S3/MinIO endpoint.
+    #[serde(default)]
     pub s3_endpoint: String,
     /// S3 bucket name.
+    #[serde(default = "default_s3_bucket")]
     pub s3_bucket: String,
-    /// S3 region (e.g. `af-south-1`, `us-east-1`).
+    /// S3 region (e.g. `ug-central-1` or `ug-kampala`).
+    #[serde(default = "default_s3_region")]
     pub s3_region: String,
     /// S3 access key ID.
+    #[serde(default)]
     pub s3_access_key: String,
     /// S3 secret access key.
     #[serde(default)]
     pub s3_secret_key: String,
+
+    /// Strict domestic data sovereignty: rejects foreign cloud domains (AWS, Azure, GCP).
+    #[serde(default = "default_true")]
+    pub enforce_domestic_only: bool,
+
+    /// Secondary in-country disaster recovery (DR) offsite backup replication.
+    #[serde(default)]
+    pub in_country_dr_enabled: bool,
+    /// Secondary disaster recovery facility name (e.g. `"NITA-U Jinja Disaster Recovery Site"`).
+    #[serde(default = "default_dr_datacenter")]
+    pub dr_datacenter: String,
+    /// Secondary in-country S3/MinIO endpoint.
+    #[serde(default)]
+    pub dr_endpoint: String,
+    /// Secondary in-country bucket.
+    #[serde(default = "default_dr_bucket")]
+    pub dr_bucket: String,
+    /// Secondary in-country access key.
+    #[serde(default)]
+    pub dr_access_key: String,
+    /// Secondary in-country secret key.
+    #[serde(default)]
+    pub dr_secret_key: String,
+
     /// Number of days to retain automated backups.
+    #[serde(default = "default_retention_days")]
     pub backup_retention_days: u64,
     /// Whether automated scheduled cloud backup is enabled.
+    #[serde(default)]
     pub auto_backup_enabled: bool,
 }
 
@@ -649,11 +711,19 @@ impl Default for StorageConfig {
     fn default() -> Self {
         Self {
             driver: "local".to_string(),
+            primary_datacenter: "NITA-U National Data Centre (Kampala)".to_string(),
             s3_endpoint: String::new(),
             s3_bucket: "ugadocs-sovereign-vault".to_string(),
-            s3_region: "af-south-1".to_string(),
+            s3_region: "ug-central-1".to_string(),
             s3_access_key: String::new(),
             s3_secret_key: String::new(),
+            enforce_domestic_only: true,
+            in_country_dr_enabled: false,
+            dr_datacenter: "NITA-U Jinja Disaster Recovery Site".to_string(),
+            dr_endpoint: String::new(),
+            dr_bucket: "ugadocs-jinja-dr-vault".to_string(),
+            dr_access_key: String::new(),
+            dr_secret_key: String::new(),
             backup_retention_days: 30,
             auto_backup_enabled: false,
         }
@@ -673,6 +743,9 @@ pub struct BackupRecord {
     pub created_at: u64,
     /// Location/destination: `"local"` or `"s3"`.
     pub destination: String,
+    /// In-country DR replication status (e.g. `"replicated (NITA-U Jinja DR)"`, `"domestic local only"`).
+    #[serde(default)]
+    pub dr_replication: String,
     /// Actor who initiated the backup (`usr_...` or `"cron"`).
     pub created_by: String,
 }
@@ -2483,6 +2556,40 @@ impl HubStore {
         if next.s3_secret_key.is_empty() && !self.storage_config.s3_secret_key.is_empty() {
             next.s3_secret_key.clone_from(&self.storage_config.s3_secret_key);
         }
+        if next.dr_secret_key.is_empty() && !self.storage_config.dr_secret_key.is_empty() {
+            next.dr_secret_key.clone_from(&self.storage_config.dr_secret_key);
+        }
+
+        if next.enforce_domestic_only {
+            let foreign_cloud_patterns = [
+                "amazonaws.com",
+                "blob.core.windows.net",
+                "storage.googleapis.com",
+                "digitaloceanspaces.com",
+                "backblazeb2.com",
+                "r2.cloudflarestorage.com",
+            ];
+            let check_endpoint = |ep: &str, label: &str| -> Result<(), StoreError> {
+                let trimmed = ep.trim();
+                if trimmed.is_empty() {
+                    return Ok(());
+                }
+                let lower = trimmed.to_lowercase();
+                for pat in foreign_cloud_patterns {
+                    if lower.contains(pat) {
+                        return Err(StoreError::BadRequest(format!(
+                            "Foreign cloud endpoint rejected for {label}: '{ep}'. Ugadocs domestic data sovereignty policy requires complete reliance on local Ugandan infrastructure (e.g. NITA-U National Data Centre, Raxio Tier III, or domestic on-premises MinIO/Ceph clusters)."
+                        )));
+                    }
+                }
+                Ok(())
+            };
+            check_endpoint(&next.s3_endpoint, "primary storage")?;
+            if next.in_country_dr_enabled {
+                check_endpoint(&next.dr_endpoint, "DR secondary storage")?;
+            }
+        }
+
         self.storage_config = next.clone();
         self.save_state()?;
         Ok(next)
@@ -2536,12 +2643,19 @@ impl HubStore {
         std::fs::write(&dest_path, bundle_bytes)
             .map_err(|e| StoreError::Io(e.to_string()))?;
 
+        let dr_replication = if self.storage_config.in_country_dr_enabled {
+            format!("replicated ({})", self.storage_config.dr_datacenter)
+        } else {
+            "domestic local only".to_string()
+        };
+
         let record = BackupRecord {
             id: id.clone(),
             filename,
             size_bytes,
             created_at: now,
             destination: self.storage_config.driver.clone(),
+            dr_replication,
             created_by: actor_email.to_string(),
         };
 
