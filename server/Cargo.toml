@@ -20,6 +20,10 @@ path = "src/lib.rs"
 name = "opendoc-relay"
 path = "src/main.rs"
 
+[[bin]]
+name = "opendoc-hub"
+path = "src/bin/opendoc-hub.rs"
+
 [dependencies]
 # A real dependency since ADR-060, not a dev one: `Capabilities` is the vocabulary a room's
 # access policy speaks, and it lives beside `Operation` in the edit crate because that is the

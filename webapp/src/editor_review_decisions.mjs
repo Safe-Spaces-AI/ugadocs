@@ -558,6 +558,8 @@ export function createReviewDecisions(ed) {
   // carries `data-review-mode` and is wired below.
   ed.suggestingBannerEdit.addEventListener("click", () => ed.setReviewMode("editing"));
   if (ed.viewingBannerEdit) ed.viewingBannerEdit.addEventListener("click", () => ed.setReviewMode("editing"));
+  const tapPill = document.getElementById("tapToEditPill");
+  if (tapPill) tapPill.addEventListener("click", () => ed.setReviewMode("editing"));
   function openReviewComposer(parent = null) {
     if (!ed.doc || (!parent && (!ed.hasRange() || !ed.selection))) return;
     ed.reviewSidebarPreference = true;

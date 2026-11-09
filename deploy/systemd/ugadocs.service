@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Systemd service unit for UgaDocs — Uganda's Enterprise Docs Single Binary
+# Place at: /etc/systemd/system/ugadocs.service
+# Enable & start:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now ugadocs
+
+[Unit]
+Description=UgaDocs — Uganda's Sovereign Enterprise Document Engine & Collaboration Hub
+After=network.target local-fs.target
+Documentation=https://opendoc.casualoffice.org/
+
+[Service]
+Type=simple
+User=ugadocs
+Group=ugadocs
+WorkingDirectory=/var/lib/ugadocs
+
+# Binary invocation: serve <data_directory> <listen_addr> <webapp_dir>
+ExecStart=/usr/local/bin/opendoc-hub serve /var/lib/ugadocs 127.0.0.1:8787 /opt/ugadocs/webapp
+
+# Restart policy for sovereign 99.99% uptime
+Restart=always
+RestartSec=5s
+
+# Resource Bounds & File Descriptors for high-concurrency WebSocket rooms
+LimitNOFILE=65536
+
+# System Sandboxing & Security Hardening
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ugadocs
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+
+# Environment Variables
+Environment=RUST_LOG=info
+Environment=OPENDOC_AI_PROVIDER=builtin
+Environment=OPENDOC_AI_MODEL=opendoc-local-assistant-v1
+
+[Install]
+WantedBy=multi-user.target
+

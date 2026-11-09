@@ -1,0 +1,2949 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Durable, crash-safe state and blob store for `opendoc-hub` (`docs/184` §2–§3).
+//!
+//! Stores accounts, sessions, workspaces, document records, role-based access control lists
+//! (ACLs), version metadata, room chat, mention notices, AI configuration, and account quotas
+//! in `<data_dir>/hub-state.json` via atomic write-and-rename, alongside binary snapshots in
+//! `<data_dir>/snapshots/` and version blobs in `<data_dir>/versions/`.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::access::role_capabilities;
+use crate::hub::crypto::{generate_id, generate_token, hash_password, verify_password};
+
+/// Palette of WCAG-contrasted participant colours assigned to new accounts.
+const AVATAR_COLORS: [&str; 8] = [
+    "#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777", "#0891b2", "#4f46e5", "#b91c1c",
+];
+
+/// Current Unix epoch time in seconds.
+#[must_use]
+pub fn unix_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Derives up to two uppercase initials from a display name.
+#[must_use]
+pub fn derive_initials(name: &str) -> String {
+    let mut out = String::new();
+    for word in name.split_whitespace() {
+        if let Some(ch) = word.chars().next() {
+            for upper in ch.to_uppercase() {
+                if out.chars().count() < 2 {
+                    out.push(upper);
+                }
+            }
+        }
+        if out.chars().count() >= 2 {
+            break;
+        }
+    }
+    if out.is_empty() {
+        "U".to_string()
+    } else {
+        out
+    }
+}
+
+/// Per-account resource and AI usage ceilings (`docs/184` §2.1).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AccountQuotas {
+    /// Maximum number of documents this account may own.
+    pub max_documents: u64,
+    /// Maximum cumulative snapshot/version bytes this account may store.
+    pub max_storage_bytes: u64,
+    /// Maximum AI requests permitted in the current billing/usage window.
+    pub max_ai_requests: u64,
+    /// Maximum AI tokens (prompt + completion) permitted.
+    pub max_ai_tokens: u64,
+}
+
+impl Default for AccountQuotas {
+    fn default() -> Self {
+        Self {
+            max_documents: 100,
+            max_storage_bytes: 256 * 1024 * 1024,
+            max_ai_requests: 1_000,
+            max_ai_tokens: 2_000_000,
+        }
+    }
+}
+
+/// Live resource and AI usage counters for an account.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AccountUsage {
+    /// Number of documents currently owned.
+    pub documents_count: u64,
+    /// Bytes stored across snapshots and saved versions.
+    pub storage_bytes: u64,
+    /// Total AI requests made.
+    pub ai_requests: u64,
+    /// Total AI tokens consumed.
+    pub ai_tokens: u64,
+}
+
+fn default_account_status() -> String {
+    "active".to_string()
+}
+
+/// A registered user account.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct UserAccount {
+    /// Stable user identifier (`usr_...`).
+    pub id: String,
+    /// Normalized lowercase email address.
+    pub email: String,
+    /// Attested display name.
+    pub name: String,
+    /// Attested initials (1–2 characters).
+    pub initials: String,
+    /// Attested cursor/presence colour (`#rrggbb`).
+    pub color: String,
+    /// Hex-encoded iterated SHA-256 password hash.
+    #[serde(skip_serializing)]
+    pub password_hash: String,
+    /// Per-user random salt.
+    #[serde(skip_serializing)]
+    pub salt: String,
+    /// Creation timestamp (seconds since Unix epoch).
+    pub created_at: u64,
+    /// Resource and AI quotas.
+    pub quotas: AccountQuotas,
+    /// Current resource and AI usage.
+    pub usage: AccountUsage,
+    /// Whether user is an organization administrator.
+    #[serde(default)]
+    pub is_admin: bool,
+    /// Account status ("active", "suspended").
+    #[serde(default = "default_account_status")]
+    pub status: String,
+}
+
+/// Internal persisted representation of [`UserAccount`] that includes credentials.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct PersistedUserAccount {
+    id: String,
+    email: String,
+    name: String,
+    initials: String,
+    color: String,
+    password_hash: String,
+    salt: String,
+    created_at: u64,
+    #[serde(default)]
+    quotas: AccountQuotas,
+    #[serde(default)]
+    usage: AccountUsage,
+    #[serde(default)]
+    is_admin: bool,
+    #[serde(default = "default_account_status")]
+    status: String,
+}
+
+impl From<UserAccount> for PersistedUserAccount {
+    fn from(u: UserAccount) -> Self {
+        Self {
+            id: u.id,
+            email: u.email,
+            name: u.name,
+            initials: u.initials,
+            color: u.color,
+            password_hash: u.password_hash,
+            salt: u.salt,
+            created_at: u.created_at,
+            quotas: u.quotas,
+            usage: u.usage,
+            is_admin: u.is_admin,
+            status: u.status,
+        }
+    }
+}
+
+impl From<PersistedUserAccount> for UserAccount {
+    fn from(p: PersistedUserAccount) -> Self {
+        Self {
+            id: p.id,
+            email: p.email,
+            name: p.name,
+            initials: p.initials,
+            color: p.color,
+            password_hash: p.password_hash,
+            salt: p.salt,
+            created_at: p.created_at,
+            quotas: p.quotas,
+            usage: p.usage,
+            is_admin: p.is_admin,
+            status: p.status,
+        }
+    }
+}
+
+/// An authenticated user session.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Session {
+    /// Opaque bearer / cookie token.
+    pub token: String,
+    /// Owner user ID.
+    pub user_id: String,
+    /// Expiration timestamp (seconds since Unix epoch).
+    pub expires_at: u64,
+}
+
+/// A member of a workspace with an assigned role.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WorkspaceMember {
+    /// User ID.
+    pub user_id: String,
+    /// Role (`viewer` | `commenter` | `suggester` | `editor` | `owner`).
+    pub role: String,
+}
+
+/// A team workspace grouping members and documents.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Workspace {
+    /// Workspace ID (`ws_...`).
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Owner user ID.
+    pub owner_id: String,
+    /// Members and their workspace roles.
+    pub members: Vec<WorkspaceMember>,
+    /// Creation timestamp.
+    pub created_at: u64,
+}
+
+/// Author metadata attached to a saved version or chat message.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AuthorSummary {
+    /// User ID.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+}
+
+/// Metadata for a saved `collabSnapshot()` version (`docs/169`, `docs/175` §11).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct VersionRecord {
+    /// Version ID (`ver_...`).
+    pub id: String,
+    /// Room revision at which the snapshot was taken.
+    pub revision: u64,
+    /// Creation timestamp (ISO-8601 or epoch ms for the editor's version timeline).
+    #[serde(rename = "createdAt")]
+    pub created_at: u64,
+    /// Attested author from the Hub session.
+    pub author: AuthorSummary,
+    /// Optional version label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Version kind (`"manual"` or `"auto"`).
+    pub kind: String,
+}
+
+/// A real-time chat or `@AI` co-editor message inside a document room.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct RoomChatMessage {
+    /// Message ID (`msg_...`).
+    pub id: String,
+    /// Room ID.
+    pub room_id: String,
+    /// Sender author summary (`usr_...` or `ai_assistant`).
+    pub author: AuthorSummary,
+    /// Sender avatar colour.
+    pub color: String,
+    /// Message text.
+    pub text: String,
+    /// Optional suggested text that a collaborator can insert into the document with one click.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggested_insert: Option<String>,
+    /// Timestamp (seconds since Unix epoch).
+    pub created_at: u64,
+}
+
+/// A recorded `@mention` notification delivered through `window.opendoc.directory.notify`.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct MentionNotice {
+    /// Notice ID.
+    pub id: String,
+    /// Target user ID.
+    pub target_user_id: String,
+    /// Sender user ID.
+    pub from_user_id: String,
+    /// Sender display name.
+    pub from_name: String,
+    /// Room ID where the mention occurred, if shared.
+    pub room_id: Option<String>,
+    /// Comment excerpt (bounded to 280 chars per `directory.mjs`).
+    pub excerpt: String,
+    /// Timestamp.
+    pub created_at: u64,
+}
+
+/// A collaboration invitation for a document.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DocumentInvite {
+    /// Unique invite ID (`inv_...`).
+    pub id: String,
+    /// Target document ID.
+    pub document_id: String,
+    /// Inviter user ID.
+    pub inviter_id: String,
+    /// Invitee email address.
+    pub email: String,
+    /// Granted role (`viewer`, `commenter`, `suggester`, `editor`).
+    pub role: String,
+    /// Secure high-entropy acceptance token (`tok_...`).
+    pub token: String,
+    /// Status: `"pending"`, `"accepted"`, or `"revoked"`.
+    pub status: String,
+    /// Creation timestamp.
+    pub created_at: u64,
+    /// Timestamp when accepted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_at: Option<u64>,
+    /// User ID who accepted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_by: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// A named distribution list of email addresses created by an account.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct EmailGroup {
+    /// Group ID (`grp_...`).
+    pub id: String,
+    /// Owner user ID (`usr_...`).
+    pub owner_id: String,
+    /// Group name (e.g. "Finance Ministry Board", "Auditors").
+    pub name: String,
+    /// Optional description.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// List of email addresses.
+    pub emails: Vec<String>,
+    /// Creation timestamp (Unix seconds).
+    pub created_at: u64,
+    /// Last update timestamp (Unix seconds).
+    pub updated_at: u64,
+}
+
+/// Security and compliance policy attached to an individual document.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DocumentSecurityPolicy {
+    /// Restricted email domains allowed to access this document (e.g. `["finance.go.ug"]`).
+    #[serde(default)]
+    pub allowed_domains: Vec<String>,
+    /// ISO 3166-1 alpha-2 country codes geofencing this document (e.g. `["UG"]`).
+    #[serde(default)]
+    pub allowed_countries: Vec<String>,
+    /// Whether proxy / VPN / anonymizer connections are strictly prohibited.
+    #[serde(default)]
+    pub block_proxies: bool,
+    /// Watermark text to display/enforce for viewers (optional).
+    #[serde(default)]
+    pub watermark: Option<String>,
+    /// Whether only the document owner can invite collaborators or modify sharing permissions.
+    #[serde(default)]
+    pub restrict_resharing: bool,
+    /// Whether the document owner is alerted via email when the document is downloaded/exported.
+    #[serde(default = "default_true")]
+    pub notify_on_download: bool,
+    /// Whether the document owner is alerted via email when a copy is created.
+    #[serde(default = "default_true")]
+    pub notify_on_copy: bool,
+    /// Whether the document owner is alerted via email when the document is reshared.
+    #[serde(default = "default_true")]
+    pub notify_on_share: bool,
+}
+
+impl Default for DocumentSecurityPolicy {
+    fn default() -> Self {
+        Self {
+            allowed_domains: Vec::new(),
+            allowed_countries: Vec::new(),
+            block_proxies: false,
+            watermark: None,
+            restrict_resharing: false,
+            notify_on_download: true,
+            notify_on_copy: true,
+            notify_on_share: true,
+        }
+    }
+}
+
+/// A collaborative document managed by the Hub.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct DocumentRecord {
+    /// Document ID (`doc_...`).
+    pub id: String,
+    /// Optional workspace ID (`ws_...`).
+    pub workspace_id: Option<String>,
+    /// Document title / filename.
+    pub name: String,
+    /// Owner user ID.
+    pub owner_id: String,
+    /// Paired `opendoc_relay` room ID (`room_...`).
+    pub room_id: String,
+    /// Highest persisted snapshot revision.
+    pub latest_revision: u64,
+    /// Link-sharing role for anyone with the link (`None` = restricted, or `viewer`/`commenter`/`suggester`/`editor`).
+    pub public_role: Option<String>,
+    /// Explicit per-user role grants (`user_id -> role`).
+    pub acl: BTreeMap<String, String>,
+    /// Security, domain restriction and geofencing policy.
+    #[serde(default)]
+    pub security: DocumentSecurityPolicy,
+    /// Saved version history (oldest to newest; served newest-first by `listVersions`).
+    pub versions: Vec<VersionRecord>,
+    /// Room chat & AI co-editor transcript.
+    #[serde(default)]
+    pub chat: Vec<RoomChatMessage>,
+    /// Creation timestamp.
+    pub created_at: u64,
+    /// Last checkpoint timestamp.
+    pub updated_at: u64,
+}
+
+/// Configurable AI provider settings for the self-hosted Hub (`docs/184` §4).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct AiServerConfig {
+    /// Whether AI features are enabled on this Hub.
+    pub enabled: bool,
+    /// Provider preset: `"builtin"` | `"openai"` | `"anthropic"` | `"gemini"` | `"ollama"`.
+    pub provider: String,
+    /// Base URL for the upstream API (e.g. `https://api.openai.com/v1` or `http://localhost:11434/v1`).
+    pub base_url: String,
+    /// Default model name.
+    pub model: String,
+    /// Server-held API key (never returned in plaintext to non-owners).
+    #[serde(default)]
+    pub api_key: String,
+    /// Default AI edit mode (`"suggest"` or `"direct"`).
+    pub default_edit_mode: String,
+}
+
+impl Default for AiServerConfig {
+    fn default() -> Self {
+        let provider = std::env::var("OPENDOC_AI_PROVIDER").unwrap_or_else(|_| "builtin".to_string());
+        let base_url = std::env::var("OPENDOC_AI_BASE_URL").unwrap_or_else(|_| match provider.as_str() {
+            "openai" => "https://api.openai.com/v1".to_string(),
+            "anthropic" => "https://api.anthropic.com".to_string(),
+            "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai".to_string(),
+            "ollama" => "http://localhost:11434/v1".to_string(),
+            _ => "builtin://local-assistant".to_string(),
+        });
+        let model = std::env::var("OPENDOC_AI_MODEL").unwrap_or_else(|_| match provider.as_str() {
+            "openai" => "gpt-4o-mini".to_string(),
+            "anthropic" => "claude-3-5-sonnet-latest".to_string(),
+            "gemini" => "gemini-2.5-flash".to_string(),
+            "ollama" => "llama3.2:3b".to_string(),
+            _ => "opendoc-local-assistant-v1".to_string(),
+        });
+        let api_key = std::env::var("OPENDOC_AI_API_KEY").unwrap_or_default();
+        Self {
+            enabled: true,
+            provider,
+            base_url,
+            model,
+            api_key,
+            default_edit_mode: "suggest".to_string(),
+        }
+    }
+}
+
+/// Privacy-preserving audit record for an AI call (`docs/183` §12.4: never stores prompt or document text).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct AiAuditRecord {
+    /// Timestamp (seconds since Unix epoch).
+    pub timestamp: u64,
+    /// User ID who initiated the request.
+    pub user_id: String,
+    /// Declared purpose (`chat`, `rewrite`, `draft`, `summarise`, `translate`, `review`, `comment`, `test`).
+    pub purpose: String,
+    /// Provider id.
+    pub provider: String,
+    /// Model name.
+    pub model: String,
+    /// Prompt token count.
+    pub prompt_tokens: u64,
+    /// Completion token count.
+    pub completion_tokens: u64,
+    /// Outcome (`"ok"` or error code).
+    pub status: String,
+}
+
+/// Audit trail entry for account, document, sharing, security and system events.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct AccountAuditEntry {
+    /// Unique entry identifier (`aud_...`).
+    pub id: String,
+    /// Event timestamp (seconds since Unix epoch).
+    pub timestamp: u64,
+    /// Actor user ID (`usr_...` or `"system"`).
+    pub actor_id: String,
+    /// Actor email address.
+    pub actor_email: String,
+    /// Action category: `"login"`, `"register"`, `"document_create"`, `"document_import"`,
+    /// `"document_share"`, `"invite_create"`, `"invite_accepted"`, `"invite_revoked"`,
+    /// `"profile_updated"`, `"role_change"`, `"quota_updated"`, `"email_dispatched"`.
+    pub action: String,
+    /// Target entity type: `"auth"`, `"document"`, `"workspace"`, `"invite"`, `"user"`, `"email"`, `"ai"`.
+    pub target_type: String,
+    /// Target entity identifier.
+    pub target_id: String,
+    /// Human-readable explanation.
+    pub details: String,
+    /// Optional IP address of caller.
+    pub ip_address: Option<String>,
+}
+
+/// Email dispatch configuration for Ugadocs enterprise notifications.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct EmailServerConfig {
+    /// Whether email notifications are enabled.
+    pub enabled: bool,
+    /// SMTP hostname (e.g. `mail.ugadocs.ug` or `smtp.gmail.com`).
+    pub smtp_host: String,
+    /// SMTP port (e.g. 587, 465, or 25).
+    pub smtp_port: u16,
+    /// SMTP username.
+    pub smtp_user: String,
+    /// SMTP password (redacted in non-admin serialization).
+    #[serde(default)]
+    pub smtp_pass: String,
+    /// Whether STARTTLS is expected.
+    pub smtp_tls: bool,
+    /// Sender display name.
+    pub from_name: String,
+    /// Sender email address.
+    pub from_email: String,
+}
+
+impl Default for EmailServerConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            smtp_host: "smtp.ugadocs.ug".to_string(),
+            smtp_port: 587,
+            smtp_user: String::new(),
+            smtp_pass: String::new(),
+            smtp_tls: true,
+            from_name: "Ugadocs Notifications".to_string(),
+            from_email: "notifications@ugadocs.ug".to_string(),
+        }
+    }
+}
+
+/// A dispatched email journal record.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct DispatchedEmail {
+    /// Unique email record identifier (`eml_...`).
+    pub id: String,
+    /// Recipient email address.
+    pub recipient: String,
+    /// Email subject line.
+    pub subject: String,
+    /// Full HTML body content.
+    pub body_html: String,
+    /// Status: `"delivered"`, `"queued"`, `"logged"`, or `"failed"`.
+    pub status: String,
+    /// Error message if failed.
+    pub error: Option<String>,
+    /// Dispatch timestamp.
+    pub dispatched_at: u64,
+}
+
+/// Organization security, domain restriction and geofencing configuration.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SecuritySettingsConfig {
+    /// Whether global geofencing is enabled.
+    pub geofence_enabled: bool,
+    /// Default allowed countries for geofenced documents (e.g. `["UG"]`).
+    pub default_allowed_countries: Vec<String>,
+    /// Whether proxy / VPN connections are strictly prohibited across the organization.
+    pub block_all_proxies: bool,
+    /// Allowed organization email domains (e.g. `["ugadocs.ug", "go.ug"]`).
+    pub allowed_domains: Vec<String>,
+    /// Whether domain restriction is enforced organization-wide for all documents.
+    pub enforce_strict_domain: bool,
+    /// Custom trusted CIDR ranges (e.g. internal network subnets).
+    pub trusted_cidrs: Vec<String>,
+}
+
+impl Default for SecuritySettingsConfig {
+    fn default() -> Self {
+        Self {
+            geofence_enabled: false,
+            default_allowed_countries: vec!["UG".to_string()],
+            block_all_proxies: false,
+            allowed_domains: vec!["ugadocs.ug".to_string(), "go.ug".to_string()],
+            enforce_strict_domain: false,
+            trusted_cidrs: vec![
+                "127.0.0.1/32".to_string(),
+                "10.0.0.0/8".to_string(),
+                "192.168.0.0/16".to_string(),
+            ],
+        }
+    }
+}
+
+/// Organization-wide collaboration and document management settings.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DocCollabConfig {
+    /// Default public link access role (`"restricted"`, `"viewer"`, `"commenter"`, `"suggester"`, `"editor"`).
+    pub default_public_role: String,
+    /// Whether users are allowed to create public links.
+    pub allow_public_links: bool,
+    /// Maximum allowed upload/import file size in Megabytes.
+    pub max_import_size_mb: u64,
+    /// Document snapshot retention days (0 = unlimited).
+    pub retention_days: u64,
+    /// Default watermark text for public or external views.
+    pub default_watermark: String,
+}
+
+impl Default for DocCollabConfig {
+    fn default() -> Self {
+        Self {
+            default_public_role: "restricted".to_string(),
+            allow_public_links: true,
+            max_import_size_mb: 50,
+            retention_days: 0,
+            default_watermark: "Ugadocs Sovereign Document".to_string(),
+        }
+    }
+}
+
+/// Cloud storage, S3 object vault, and backup configuration.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StorageConfig {
+    /// Active storage driver: `"local"` or `"s3"`.
+    pub driver: String,
+    /// S3-compatible endpoint (e.g. `https://s3.af-south-1.amazonaws.com` or `http://localhost:9000`).
+    pub s3_endpoint: String,
+    /// S3 bucket name.
+    pub s3_bucket: String,
+    /// S3 region (e.g. `af-south-1`, `us-east-1`).
+    pub s3_region: String,
+    /// S3 access key ID.
+    pub s3_access_key: String,
+    /// S3 secret access key.
+    #[serde(default)]
+    pub s3_secret_key: String,
+    /// Number of days to retain automated backups.
+    pub backup_retention_days: u64,
+    /// Whether automated scheduled cloud backup is enabled.
+    pub auto_backup_enabled: bool,
+}
+
+impl Default for StorageConfig {
+    fn default() -> Self {
+        Self {
+            driver: "local".to_string(),
+            s3_endpoint: String::new(),
+            s3_bucket: "ugadocs-sovereign-vault".to_string(),
+            s3_region: "af-south-1".to_string(),
+            s3_access_key: String::new(),
+            s3_secret_key: String::new(),
+            backup_retention_days: 30,
+            auto_backup_enabled: false,
+        }
+    }
+}
+
+/// Metadata for a recorded cloud or local system backup archive.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BackupRecord {
+    /// Unique backup ID (`bak_...`).
+    pub id: String,
+    /// Archive filename (e.g. `ugadocs_vault_20261109_bak123.json`).
+    pub filename: String,
+    /// Size in bytes.
+    pub size_bytes: u64,
+    /// Creation timestamp (Unix epoch seconds).
+    pub created_at: u64,
+    /// Location/destination: `"local"` or `"s3"`.
+    pub destination: String,
+    /// Actor who initiated the backup (`usr_...` or `"cron"`).
+    pub created_by: String,
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct PersistedState {
+    users: BTreeMap<String, PersistedUserAccount>,
+    sessions: BTreeMap<String, Session>,
+    workspaces: BTreeMap<String, Workspace>,
+    documents: BTreeMap<String, DocumentRecord>,
+    room_to_doc: BTreeMap<String, String>,
+    #[serde(default)]
+    invites: BTreeMap<String, DocumentInvite>,
+    #[serde(default)]
+    audit_log: Vec<AccountAuditEntry>,
+    #[serde(default)]
+    email_config: EmailServerConfig,
+    #[serde(default)]
+    email_log: Vec<DispatchedEmail>,
+    #[serde(default)]
+    security_config: SecuritySettingsConfig,
+    #[serde(default)]
+    collab_config: DocCollabConfig,
+    #[serde(default)]
+    storage_config: StorageConfig,
+    #[serde(default)]
+    backups: Vec<BackupRecord>,
+    mentions: Vec<MentionNotice>,
+    ai_config: AiServerConfig,
+    ai_audit: Vec<AiAuditRecord>,
+    #[serde(default)]
+    email_groups: BTreeMap<String, EmailGroup>,
+}
+
+/// Errors returned by [`HubStore`] operations.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoreError {
+    /// Invalid input field or value.
+    BadRequest(String),
+    /// Missing or invalid authentication credentials.
+    Unauthorised(String),
+    /// Authenticated user lacks permission for the target resource.
+    Forbidden(String),
+    /// Requested entity does not exist.
+    NotFound(String),
+    /// Account quota exceeded.
+    QuotaExceeded {
+        /// Machine-readable quota code (`max_documents`, `max_storage_bytes`, `over-budget`).
+        code: &'static str,
+        /// Human-readable explanation.
+        message: String,
+    },
+    /// Underlying filesystem error.
+    Io(String),
+}
+
+impl core::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::BadRequest(msg)
+            | Self::Unauthorised(msg)
+            | Self::Forbidden(msg)
+            | Self::NotFound(msg)
+            | Self::Io(msg) => f.write_str(msg),
+            Self::QuotaExceeded { message, .. } => f.write_str(message),
+        }
+    }
+}
+
+impl core::error::Error for StoreError {}
+
+/// Categories of perimeter security violations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum SecurityViolationKind {
+    /// Proxy, VPN, or anonymizer detected.
+    Proxy,
+    /// Request country not permitted by document or organization geofence.
+    Geofence,
+    /// User email domain not permitted by document or organization policy.
+    Domain,
+}
+
+/// A structured perimeter security violation.
+#[derive(Debug, Clone)]
+pub struct SecurityViolation {
+    /// Violation kind.
+    pub kind: SecurityViolationKind,
+    /// Human-readable explanation.
+    pub message: String,
+}
+
+impl core::fmt::Display for SecurityViolation {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl core::error::Error for SecurityViolation {}
+
+/// Numeric rank of a role name for max-role resolution.
+fn role_rank(role: &str) -> u8 {
+    match role {
+        "viewer" => 1,
+        "commenter" => 2,
+        "suggester" => 3,
+        "editor" => 4,
+        "owner" => 5,
+        _ => 0,
+    }
+}
+
+/// The durable Hub store.
+#[derive(Debug)]
+pub struct HubStore {
+    root: PathBuf,
+    users: BTreeMap<String, UserAccount>,
+    sessions: BTreeMap<String, Session>,
+    workspaces: BTreeMap<String, Workspace>,
+    documents: BTreeMap<String, DocumentRecord>,
+    room_to_doc: BTreeMap<String, String>,
+    invites: BTreeMap<String, DocumentInvite>,
+    audit_log: Vec<AccountAuditEntry>,
+    email_config: EmailServerConfig,
+    email_log: Vec<DispatchedEmail>,
+    security_config: SecuritySettingsConfig,
+    collab_config: DocCollabConfig,
+    storage_config: StorageConfig,
+    backups: Vec<BackupRecord>,
+    mentions: Vec<MentionNotice>,
+    ai_config: AiServerConfig,
+    ai_audit: Vec<AiAuditRecord>,
+    email_groups: BTreeMap<String, EmailGroup>,
+}
+
+impl HubStore {
+    /// Opens or initializes a [`HubStore`] at `root`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::Io`] if directories cannot be created or state cannot be loaded.
+    pub fn open(root: impl AsRef<Path>) -> Result<Self, StoreError> {
+        let root = root.as_ref().to_path_buf();
+        for sub in ["rooms", "snapshots", "versions", "backups"] {
+            std::fs::create_dir_all(root.join(sub)).map_err(|e| StoreError::Io(e.to_string()))?;
+        }
+        let state_path = root.join("hub-state.json");
+        let state: PersistedState = if state_path.exists() {
+            let bytes = std::fs::read(&state_path).map_err(|e| StoreError::Io(e.to_string()))?;
+            serde_json::from_slice(&bytes).map_err(|e| StoreError::Io(e.to_string()))?
+        } else {
+            PersistedState::default()
+        };
+        let users = state
+            .users
+            .into_iter()
+            .map(|(k, v)| (k, UserAccount::from(v)))
+            .collect();
+        let mut store = Self {
+            root,
+            users,
+            sessions: state.sessions,
+            workspaces: state.workspaces,
+            documents: state.documents,
+            room_to_doc: state.room_to_doc,
+            invites: state.invites,
+            audit_log: state.audit_log,
+            email_config: state.email_config,
+            email_log: state.email_log,
+            security_config: state.security_config,
+            collab_config: state.collab_config,
+            storage_config: state.storage_config,
+            backups: state.backups,
+            mentions: state.mentions,
+            ai_config: state.ai_config,
+            ai_audit: state.ai_audit,
+            email_groups: state.email_groups,
+        };
+        // Seed a default demo account + workspace if the store is brand new so self-hosters
+        // can sign in immediately or register their own account.
+        if store.users.is_empty() {
+            let _ = store.register_user("admin@ugadocs.ug", "Enterprise Admin", "ugadocs-admin");
+            let _ = store.register_user("ada@opendoc.local", "Ada Lovelace", "password123");
+            let _ = store.register_user("grace@opendoc.local", "Grace Hopper", "opendoc-team");
+            if let Some(mut adm) = store.user_by_email("admin@ugadocs.ug").cloned() {
+                adm.is_admin = true;
+                store.users.insert(adm.id.clone(), adm);
+            }
+            if let Some(mut ada) = store.user_by_email("ada@opendoc.local").cloned() {
+                ada.is_admin = true;
+                store.users.insert(ada.id.clone(), ada.clone());
+                if let Some(grace) = store.user_by_email("grace@opendoc.local").cloned()
+                    && let Some(ws) = store.workspaces.values().next().cloned()
+                {
+                    let _ = store.add_workspace_member(&ada.id, &ws.id, &grace.email, "editor");
+                }
+            }
+        } else {
+            // For existing stores created before is_admin was introduced, guarantee the instance
+            // is never locked out: ensure admin@ugadocs.ug or ada@opendoc.local or the first user has is_admin = true.
+            let mut updated = false;
+            for email in ["admin@ugadocs.ug", "ada@opendoc.local"] {
+                if let Some(user) = store.users.values_mut().find(|u| u.email == email) {
+                    if !user.is_admin {
+                        user.is_admin = true;
+                        updated = true;
+                    }
+                }
+            }
+            if !store.users.values().any(|u| u.is_admin) {
+                if let Some(first_user) = store.users.values_mut().next() {
+                    first_user.is_admin = true;
+                    updated = true;
+                }
+            }
+            if updated {
+                let _ = store.save_state();
+            }
+        }
+        Ok(store)
+    }
+
+    /// Root data directory.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Journal path for a room (`<root>/rooms/<room_id>.journal`).
+    #[must_use]
+    pub fn room_journal_path(&self, room_id: &str) -> PathBuf {
+        let safe: String = room_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect();
+        self.root.join("rooms").join(format!("{safe}.journal"))
+    }
+
+    /// Resolves disk path for a room checkpoint snapshot.
+    #[must_use]
+    pub fn snapshot_path(&self, room_id: &str, revision: u64) -> PathBuf {
+        let safe: String = room_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect();
+        self.root
+            .join("snapshots")
+            .join(format!("{safe}_rev{revision}.json"))
+    }
+
+    fn version_path(&self, version_id: &str) -> PathBuf {
+        let safe: String = version_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect();
+        self.root.join("versions").join(format!("{safe}.json"))
+    }
+
+    /// Atomically persists metadata to `<root>/hub-state.json`.
+    pub fn save_state(&self) -> Result<(), StoreError> {
+        let persisted = PersistedState {
+            users: self
+                .users
+                .iter()
+                .map(|(k, v)| (k.clone(), PersistedUserAccount::from(v.clone())))
+                .collect(),
+            sessions: self.sessions.clone(),
+            workspaces: self.workspaces.clone(),
+            documents: self.documents.clone(),
+            room_to_doc: self.room_to_doc.clone(),
+            invites: self.invites.clone(),
+            audit_log: self.audit_log.clone(),
+            email_config: self.email_config.clone(),
+            email_log: self.email_log.clone(),
+            security_config: self.security_config.clone(),
+            collab_config: self.collab_config.clone(),
+            storage_config: self.storage_config.clone(),
+            backups: self.backups.clone(),
+            mentions: self.mentions.clone(),
+            ai_config: self.ai_config.clone(),
+            ai_audit: self.ai_audit.clone(),
+            email_groups: self.email_groups.clone(),
+        };
+        let bytes = serde_json::to_vec_pretty(&persisted)
+            .map_err(|e| StoreError::Io(e.to_string()))?;
+        let tmp = self.root.join("hub-state.json.tmp");
+        let dst = self.root.join("hub-state.json");
+        std::fs::write(&tmp, &bytes).map_err(|e| StoreError::Io(e.to_string()))?;
+        std::fs::rename(&tmp, &dst).map_err(|e| StoreError::Io(e.to_string()))?;
+        Ok(())
+    }
+
+    /// Looks up a user by email.
+    #[must_use]
+    pub fn user_by_email(&self, email: &str) -> Option<&UserAccount> {
+        let clean = email.trim().to_ascii_lowercase();
+        self.users.values().find(|u| u.email == clean)
+    }
+
+    /// Looks up a user by ID.
+    #[must_use]
+    pub fn user(&self, user_id: &str) -> Option<&UserAccount> {
+        self.users.get(user_id)
+    }
+
+    /// Registers a new user account, creates their default personal workspace, and issues a session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::BadRequest`] if the email is already registered or fields are invalid.
+    pub fn register_user(
+        &mut self,
+        email: &str,
+        name: &str,
+        password: &str,
+    ) -> Result<(UserAccount, Session), StoreError> {
+        let email = email.trim().to_ascii_lowercase();
+        let name = name.trim();
+        if email.is_empty() || !email.contains('@') || email.len() > 128 {
+            return Err(StoreError::BadRequest(
+                "Please provide a valid email address.".to_string(),
+            ));
+        }
+        if name.is_empty() || name.len() > 120 {
+            return Err(StoreError::BadRequest(
+                "Display name must be between 1 and 120 characters.".to_string(),
+            ));
+        }
+        if password.len() < 6 {
+            return Err(StoreError::BadRequest(
+                "Password must be at least 6 characters.".to_string(),
+            ));
+        }
+        if self.user_by_email(&email).is_some() {
+            return Err(StoreError::BadRequest(
+                "An account with this email already exists.".to_string(),
+            ));
+        }
+        let user_id = generate_id("usr");
+        let salt = generate_token("salt");
+        let password_hash = hash_password(password, &salt);
+        let color = AVATAR_COLORS[self.users.len() % AVATAR_COLORS.len()].to_string();
+        let now = unix_seconds();
+        let is_admin = self.users.is_empty();
+        let account = UserAccount {
+            id: user_id.clone(),
+            email,
+            name: name.to_string(),
+            initials: derive_initials(name),
+            color,
+            password_hash,
+            salt,
+            created_at: now,
+            quotas: AccountQuotas::default(),
+            usage: AccountUsage::default(),
+            is_admin,
+            status: "active".to_string(),
+        };
+        self.users.insert(user_id.clone(), account.clone());
+
+        // Create default workspace for the new account.
+        let ws_id = generate_id("ws");
+        let ws = Workspace {
+            id: ws_id.clone(),
+            name: format!("{name}'s Workspace"),
+            owner_id: user_id.clone(),
+            members: vec![WorkspaceMember {
+                user_id: user_id.clone(),
+                role: "owner".to_string(),
+            }],
+            created_at: now,
+        };
+        self.workspaces.insert(ws_id, ws);
+
+        let _ = self.claim_pending_invites_for_user(&user_id, &account.email);
+
+        let session = self.create_session(&user_id)?;
+        self.save_state()?;
+        Ok((account, session))
+    }
+
+    /// Authenticates an account by email and password and issues a new session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::Unauthorised`] if credentials do not match.
+    pub fn login(
+        &mut self,
+        email: &str,
+        password: &str,
+    ) -> Result<(UserAccount, Session), StoreError> {
+        let Some(account) = self.user_by_email(email).cloned() else {
+            return Err(StoreError::Unauthorised(
+                "Invalid email or password.".to_string(),
+            ));
+        };
+        if !verify_password(password, &account.salt, &account.password_hash) {
+            return Err(StoreError::Unauthorised(
+                "Invalid email or password.".to_string(),
+            ));
+        }
+        let _ = self.claim_pending_invites_for_user(&account.id, &account.email);
+        let session = self.create_session(&account.id)?;
+        self.save_state()?;
+        Ok((account, session))
+    }
+
+    fn create_session(&mut self, user_id: &str) -> Result<Session, StoreError> {
+        let token = generate_token("odc_sess");
+        let session = Session {
+            token: token.clone(),
+            user_id: user_id.to_string(),
+            expires_at: unix_seconds() + 30 * 24 * 3600,
+        };
+        self.sessions.insert(token, session.clone());
+        Ok(session)
+    }
+
+    /// Removes a session token on logout.
+    pub fn logout(&mut self, token: &str) -> Result<(), StoreError> {
+        self.sessions.remove(token);
+        self.save_state()
+    }
+
+    /// Resolves a session token to the authenticated [`UserAccount`].
+    #[must_use]
+    pub fn authenticate(&self, token: &str) -> Option<&UserAccount> {
+        let session = self.sessions.get(token)?;
+        if session.expires_at <= unix_seconds() {
+            return None;
+        }
+        self.users.get(&session.user_id)
+    }
+
+    /// Updates a user's display profile (name, initials, colour) and optionally their quotas.
+    pub fn update_profile(
+        &mut self,
+        user_id: &str,
+        name: Option<&str>,
+        initials: Option<&str>,
+        color: Option<&str>,
+        quotas: Option<AccountQuotas>,
+    ) -> Result<UserAccount, StoreError> {
+        let user = self
+            .users
+            .get_mut(user_id)
+            .ok_or_else(|| StoreError::NotFound("Account not found.".to_string()))?;
+        if let Some(n) = name {
+            let trimmed = n.trim();
+            if trimmed.is_empty() || trimmed.len() > 120 {
+                return Err(StoreError::BadRequest("Invalid display name.".to_string()));
+            }
+            user.name = trimmed.to_string();
+            if initials.is_none() {
+                user.initials = derive_initials(trimmed);
+            }
+        }
+        if let Some(init) = initials {
+            let trimmed = init.trim();
+            if !trimmed.is_empty() && trimmed.chars().count() <= 8 {
+                user.initials = trimmed.to_string();
+            }
+        }
+        if let Some(col) = color
+            && col.len() == 7
+            && col.starts_with('#')
+            && col[1..].chars().all(|c| c.is_ascii_hexdigit())
+        {
+            user.color = col.to_ascii_lowercase();
+        }
+        if let Some(q) = quotas {
+            user.quotas = q;
+        }
+        let updated = user.clone();
+        self.save_state()?;
+        Ok(updated)
+    }
+
+    /// Lists workspaces accessible to `user_id`.
+    #[must_use]
+    pub fn list_workspaces(&self, user_id: &str) -> Vec<Workspace> {
+        self.workspaces
+            .values()
+            .filter(|w| w.owner_id == user_id || w.members.iter().any(|m| m.user_id == user_id))
+            .cloned()
+            .collect()
+    }
+
+    /// Creates a new workspace owned by `user_id`.
+    pub fn create_workspace(&mut self, user_id: &str, name: &str) -> Result<Workspace, StoreError> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed.len() > 120 {
+            return Err(StoreError::BadRequest(
+                "Workspace name must be 1–120 characters.".to_string(),
+            ));
+        }
+        let ws = Workspace {
+            id: generate_id("ws"),
+            name: trimmed.to_string(),
+            owner_id: user_id.to_string(),
+            members: vec![WorkspaceMember {
+                user_id: user_id.to_string(),
+                role: "owner".to_string(),
+            }],
+            created_at: unix_seconds(),
+        };
+        self.workspaces.insert(ws.id.clone(), ws.clone());
+        self.save_state()?;
+        Ok(ws)
+    }
+
+    /// Adds or updates a member in a workspace by email or user ID.
+    pub fn add_workspace_member(
+        &mut self,
+        actor_id: &str,
+        workspace_id: &str,
+        target_email_or_id: &str,
+        role: &str,
+    ) -> Result<Workspace, StoreError> {
+        if role_capabilities(role).is_none() {
+            return Err(StoreError::BadRequest(format!("Unknown role `{role}`.")));
+        }
+        let target_id = if let Some(u) = self.users.get(target_email_or_id) {
+            u.id.clone()
+        } else if let Some(u) = self.user_by_email(target_email_or_id) {
+            u.id.clone()
+        } else {
+            return Err(StoreError::NotFound(format!(
+                "No user found matching `{target_email_or_id}`."
+            )));
+        };
+        let ws = self
+            .workspaces
+            .get_mut(workspace_id)
+            .ok_or_else(|| StoreError::NotFound("Workspace not found.".to_string()))?;
+        let is_owner = ws.owner_id == actor_id
+            || ws
+                .members
+                .iter()
+                .any(|m| m.user_id == actor_id && m.role == "owner");
+        if !is_owner {
+            return Err(StoreError::Forbidden(
+                "Only a workspace owner may manage members.".to_string(),
+            ));
+        }
+        if let Some(existing) = ws.members.iter_mut().find(|m| m.user_id == target_id) {
+            existing.role = role.to_string();
+        } else {
+            ws.members.push(WorkspaceMember {
+                user_id: target_id,
+                role: role.to_string(),
+            });
+        }
+        let updated = ws.clone();
+        self.save_state()?;
+        Ok(updated)
+    }
+
+    /// Resolves the effective collaboration role (`viewer` | `commenter` | `suggester` | `editor` | `owner`)
+    /// a user (or anonymous visitor when `user_id` is `None`) holds for `doc`.
+    #[must_use]
+    pub fn resolve_document_role(
+        &self,
+        doc: &DocumentRecord,
+        user_id: Option<&str>,
+    ) -> Option<String> {
+        let mut best_rank = 0u8;
+        let mut best_role: Option<String> = None;
+
+        let mut consider = |candidate: &str| {
+            let r = role_rank(candidate);
+            if r > best_rank {
+                best_rank = r;
+                best_role = Some(candidate.to_string());
+            }
+        };
+
+        if let Some(pub_role) = doc.public_role.as_deref() {
+            consider(pub_role);
+        }
+
+        if let Some(uid) = user_id {
+            if doc.owner_id == uid {
+                consider("owner");
+            }
+            if let Some(acl_role) = doc.acl.get(uid) {
+                consider(acl_role);
+            }
+            if let Some(ws_id) = doc.workspace_id.as_deref()
+                && let Some(ws) = self.workspaces.get(ws_id)
+            {
+                if ws.owner_id == uid {
+                    consider("owner");
+                }
+                for m in &ws.members {
+                    if m.user_id == uid {
+                        consider(&m.role);
+                    }
+                }
+            }
+        }
+        best_role
+    }
+
+    /// Creates a new shared document and its paired room, checking the owner's document and storage quotas.
+    pub fn create_document(
+        &mut self,
+        owner_id: &str,
+        name: &str,
+        workspace_id: Option<String>,
+        public_role: Option<String>,
+        seed_bytes: &[u8],
+    ) -> Result<DocumentRecord, StoreError> {
+        self.create_document_in_room(owner_id, name, workspace_id, public_role, None, seed_bytes)
+    }
+
+    /// Creates a new shared document with an optional caller-supplied `custom_room_id`.
+    pub fn create_document_in_room(
+        &mut self,
+        owner_id: &str,
+        name: &str,
+        workspace_id: Option<String>,
+        public_role: Option<String>,
+        custom_room_id: Option<&str>,
+        seed_bytes: &[u8],
+    ) -> Result<DocumentRecord, StoreError> {
+        let user = self
+            .users
+            .get(owner_id)
+            .ok_or_else(|| StoreError::Unauthorised("Account not found.".to_string()))?;
+        if user.usage.documents_count >= user.quotas.max_documents {
+            return Err(StoreError::QuotaExceeded {
+                code: "max_documents",
+                message: format!(
+                    "Document quota reached ({}/{} documents).",
+                    user.usage.documents_count, user.quotas.max_documents
+                ),
+            });
+        }
+        let seed_len = seed_bytes.len() as u64;
+        if user.usage.storage_bytes.saturating_add(seed_len) > user.quotas.max_storage_bytes {
+            return Err(StoreError::QuotaExceeded {
+                code: "max_storage_bytes",
+                message: "Account storage quota exceeded.".to_string(),
+            });
+        }
+        if let Some(ref role) = public_role
+            && role != "none"
+            && role_capabilities(role).is_none()
+        {
+            return Err(StoreError::BadRequest(format!(
+                "Invalid public role `{role}`."
+            )));
+        }
+
+        let doc_id = generate_id("doc");
+        let room_id = match custom_room_id {
+            Some(rid) if !rid.trim().is_empty() => rid.trim().to_string(),
+            _ => generate_id("room"),
+        };
+        let now = unix_seconds();
+        let clean_name = if name.trim().is_empty() {
+            "Untitled document.docx".to_string()
+        } else {
+            name.trim().chars().take(180).collect()
+        };
+        let resolved_ws = workspace_id.or_else(|| {
+            self.workspaces
+                .values()
+                .find(|w| w.owner_id == owner_id)
+                .map(|w| w.id.clone())
+        });
+        let mut acl = BTreeMap::new();
+        acl.insert(owner_id.to_string(), "owner".to_string());
+
+        let initial_version = VersionRecord {
+            id: generate_id("ver"),
+            revision: 0,
+            created_at: now * 1000,
+            author: AuthorSummary {
+                id: user.id.clone(),
+                name: user.name.clone(),
+            },
+            name: Some("Initial shared seed".to_string()),
+            kind: "auto".to_string(),
+        };
+
+        std::fs::write(self.snapshot_path(&room_id, 0), seed_bytes)
+            .map_err(|e| StoreError::Io(e.to_string()))?;
+        std::fs::write(self.version_path(&initial_version.id), seed_bytes)
+            .map_err(|e| StoreError::Io(e.to_string()))?;
+
+        let record = DocumentRecord {
+            id: doc_id.clone(),
+            workspace_id: resolved_ws,
+            name: clean_name,
+            owner_id: owner_id.to_string(),
+            room_id: room_id.clone(),
+            latest_revision: 0,
+            public_role: public_role.filter(|r| r != "none"),
+            acl,
+            security: DocumentSecurityPolicy::default(),
+            versions: vec![initial_version],
+            chat: Vec::new(),
+            created_at: now,
+            updated_at: now,
+        };
+
+        self.documents.insert(doc_id.clone(), record.clone());
+        self.room_to_doc.insert(room_id, doc_id);
+
+        if let Some(u) = self.users.get_mut(owner_id) {
+            u.usage.documents_count += 1;
+            u.usage.storage_bytes = u.usage.storage_bytes.saturating_add(seed_len);
+        }
+        self.save_state()?;
+        Ok(record)
+    }
+
+    /// Lists documents accessible to `user_id`.
+    #[must_use]
+    pub fn list_documents(&self, user_id: Option<&str>) -> Vec<DocumentRecord> {
+        let mut list: Vec<DocumentRecord> = self
+            .documents
+            .values()
+            .filter(|doc| self.resolve_document_role(doc, user_id).is_some())
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        list
+    }
+
+    /// Looks up a document by document ID.
+    #[must_use]
+    pub fn document(&self, doc_id: &str) -> Option<&DocumentRecord> {
+        self.documents.get(doc_id)
+    }
+
+    /// Looks up a document by room ID.
+    #[must_use]
+    pub fn document_by_room(&self, room_id: &str) -> Option<&DocumentRecord> {
+        let doc_id = self.room_to_doc.get(room_id)?;
+        self.documents.get(doc_id)
+    }
+
+    /// Updates a document's ACL (`target_email_or_id -> role`, or `"remove"`) and/or `public_role`.
+    pub fn update_document_sharing(
+        &mut self,
+        actor_id: &str,
+        doc_id: &str,
+        target_email_or_id: Option<&str>,
+        role: Option<&str>,
+        public_role: Option<&str>,
+    ) -> Result<DocumentRecord, StoreError> {
+        let target_user_id = if let Some(target) = target_email_or_id {
+            if let Some(u) = self.users.get(target) {
+                Some(u.id.clone())
+            } else if let Some(u) = self.user_by_email(target) {
+                Some(u.id.clone())
+            } else {
+                return Err(StoreError::NotFound(format!(
+                    "No user found matching `{target}`."
+                )));
+            }
+        } else {
+            None
+        };
+
+        let doc = self
+            .documents
+            .get(doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+        let actor_role = self.resolve_document_role(doc, Some(actor_id));
+        if actor_role.as_deref() != Some("owner") {
+            return Err(StoreError::Forbidden(
+                "Only an owner of this document may change sharing permissions.".to_string(),
+            ));
+        }
+
+        let doc = self
+            .documents
+            .get_mut(doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+
+        if let (Some(uid), Some(r)) = (target_user_id, role) {
+            if r == "remove" || r == "none" {
+                if uid == doc.owner_id {
+                    return Err(StoreError::BadRequest(
+                        "Cannot remove the primary document owner.".to_string(),
+                    ));
+                }
+                doc.acl.remove(&uid);
+            } else if role_capabilities(r).is_some() {
+                doc.acl.insert(uid, r.to_string());
+            } else {
+                return Err(StoreError::BadRequest(format!("Unknown role `{r}`.")));
+            }
+        }
+
+        if let Some(pr) = public_role {
+            if pr == "none" || pr.is_empty() {
+                doc.public_role = None;
+            } else if role_capabilities(pr).is_some() {
+                doc.public_role = Some(pr.to_string());
+            } else {
+                return Err(StoreError::BadRequest(format!(
+                    "Unknown public role `{pr}`."
+                )));
+            }
+        }
+        doc.updated_at = unix_seconds();
+        let updated = doc.clone();
+        self.save_state()?;
+        Ok(updated)
+    }
+
+    /// Creates or updates an email collaboration invitation (`viewer`, `commenter`, `suggester`, `editor`).
+    pub fn create_email_invite(
+        &mut self,
+        inviter_id: &str,
+        doc_id: &str,
+        target_email: &str,
+        role: &str,
+    ) -> Result<DocumentInvite, StoreError> {
+        let clean_email = target_email.trim().to_ascii_lowercase();
+        if clean_email.is_empty() || !clean_email.contains('@') {
+            return Err(StoreError::BadRequest(
+                "A valid email address is required.".to_string(),
+            ));
+        }
+        if role_capabilities(role).is_none() {
+            return Err(StoreError::BadRequest(format!(
+                "Unknown collaboration role `{role}`."
+            )));
+        }
+        let (doc_name, allowed_domains, owner_id, notify_on_share) = {
+            let doc = self
+                .documents
+                .get(doc_id)
+                .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+            let actor_role = self.resolve_document_role(doc, Some(inviter_id));
+            if actor_role.as_deref() != Some("owner") && actor_role.as_deref() != Some("editor") {
+                return Err(StoreError::Forbidden(
+                    "Only an owner or editor may invite collaborators.".to_string(),
+                ));
+            }
+            if doc.security.restrict_resharing && doc.owner_id != inviter_id {
+                let is_admin = self.users.get(inviter_id).is_some_and(|u| u.is_admin);
+                if !is_admin {
+                    return Err(StoreError::Forbidden(
+                        "Resharing is restricted: only the document owner can invite collaborators or share this document.".to_string(),
+                    ));
+                }
+            }
+            (
+                doc.name.clone(),
+                doc.security.allowed_domains.clone(),
+                doc.owner_id.clone(),
+                doc.security.notify_on_share,
+            )
+        };
+
+        if !allowed_domains.is_empty() {
+            let email_domain = clean_email.split('@').nth(1).unwrap_or("").to_ascii_lowercase();
+            let matched = allowed_domains.iter().any(|d| {
+                let clean_d = d.trim().trim_start_matches('@').to_ascii_lowercase();
+                email_domain == clean_d || email_domain.ends_with(&format!(".{clean_d}"))
+            });
+            if !matched {
+                return Err(StoreError::BadRequest(format!(
+                    "Cannot invite {clean_email}: document access is restricted to domain(s) [{}].",
+                    allowed_domains.join(", ")
+                )));
+            }
+        }
+
+        let now = unix_seconds();
+        let (status, accepted_at, accepted_by) = if let Some(existing_user) = self.user_by_email(&clean_email).cloned() {
+            let doc = self
+                .documents
+                .get_mut(doc_id)
+                .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+            doc.acl.insert(existing_user.id.clone(), role.to_string());
+            doc.updated_at = now;
+            ("accepted".to_string(), Some(now), Some(existing_user.id))
+        } else {
+            ("pending".to_string(), None, None)
+        };
+
+        let inviter_name = self
+            .users
+            .get(inviter_id)
+            .map(|u| u.name.clone())
+            .unwrap_or_else(|| "A colleague".to_string());
+        let inviter_email = self
+            .users
+            .get(inviter_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
+
+        let invite_id = generate_id("inv");
+        let token = generate_token("tok");
+        let invite = DocumentInvite {
+            id: invite_id.clone(),
+            document_id: doc_id.to_string(),
+            inviter_id: inviter_id.to_string(),
+            email: clean_email.clone(),
+            role: role.to_string(),
+            token: token.clone(),
+            status,
+            created_at: now,
+            accepted_at,
+            accepted_by,
+        };
+        self.invites.insert(invite_id.clone(), invite.clone());
+
+        // Dispatch email notification
+        let invite_url = format!("/invite.html?token={token}");
+        let (email_subj, email_body) =
+            crate::hub::email::render_invite_email(&inviter_name, &doc_name, role, &invite_url);
+        let delivery_status = match crate::hub::email::dispatch_email(
+            &self.email_config,
+            &clean_email,
+            &email_subj,
+            &email_body,
+        ) {
+            Ok(s) => s,
+            Err(e) => format!("failed: {e}"),
+        };
+        self.record_dispatched_email(
+            &clean_email,
+            &email_subj,
+            &email_body,
+            &delivery_status,
+            None,
+        );
+
+        // Record audit entry
+        self.record_audit(
+            inviter_id,
+            &inviter_email,
+            "invite_create",
+            "document",
+            doc_id,
+            &format!("Invited {clean_email} as {role}"),
+            None,
+        );
+
+        if notify_on_share && owner_id != inviter_id {
+            let _ = self.notify_owner_action(
+                doc_id,
+                "shared",
+                inviter_id,
+                None,
+                &format!("Invited {clean_email} as {role}"),
+            );
+        }
+
+        self.save_state()?;
+        Ok(invite)
+    }
+
+    /// Lists active and pending invitations for a document.
+    #[must_use]
+    pub fn list_document_invites(&self, doc_id: &str) -> Vec<DocumentInvite> {
+        self.invites
+            .values()
+            .filter(|inv| inv.document_id == doc_id && inv.status != "revoked")
+            .cloned()
+            .collect()
+    }
+
+    /// Looks up an invite by its secret URL token.
+    #[must_use]
+    pub fn invite_by_token(&self, token: &str) -> Option<&DocumentInvite> {
+        self.invites
+            .values()
+            .find(|inv| inv.token == token && inv.status != "revoked")
+    }
+
+    /// Accepts an invitation using a secret token, binding it to `user_id`.
+    pub fn accept_invite(
+        &mut self,
+        user_id: &str,
+        token: &str,
+    ) -> Result<DocumentRecord, StoreError> {
+        let user = self
+            .users
+            .get(user_id)
+            .ok_or_else(|| StoreError::Unauthorised("User not found.".to_string()))?;
+        let user_id_str = user.id.clone();
+        let invite_id = self
+            .invites
+            .values()
+            .find(|inv| {
+                inv.token == token
+                    && (inv.status == "pending"
+                        || (inv.status == "accepted"
+                            && inv.accepted_by.as_deref() == Some(&user_id_str)))
+            })
+            .map(|inv| inv.id.clone())
+            .ok_or_else(|| StoreError::NotFound("Invalid or expired invitation token.".to_string()))?;
+
+        let invite = self.invites.get_mut(&invite_id).unwrap();
+        let now = unix_seconds();
+        invite.status = "accepted".to_string();
+        if invite.accepted_at.is_none() {
+            invite.accepted_at = Some(now);
+        }
+        invite.accepted_by = Some(user_id_str.clone());
+        let doc_id = invite.document_id.clone();
+        let role = invite.role.clone();
+
+        let doc = self
+            .documents
+            .get_mut(&doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+        doc.acl.insert(user_id_str, role);
+        doc.updated_at = now;
+        let updated = doc.clone();
+        self.save_state()?;
+        Ok(updated)
+    }
+
+    /// Revokes an invitation.
+    pub fn revoke_document_invite(
+        &mut self,
+        actor_id: &str,
+        doc_id: &str,
+        invite_id: &str,
+    ) -> Result<(), StoreError> {
+        let doc = self
+            .documents
+            .get(doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+        let actor_role = self.resolve_document_role(doc, Some(actor_id));
+        if actor_role.as_deref() != Some("owner") {
+            return Err(StoreError::Forbidden(
+                "Only an owner may revoke invitations.".to_string(),
+            ));
+        }
+        if let Some(inv) = self.invites.get_mut(invite_id) {
+            if inv.document_id == doc_id {
+                inv.status = "revoked".to_string();
+            }
+        }
+        self.save_state()?;
+        Ok(())
+    }
+
+    /// Automatically claims all pending invitations for a user's email address.
+    pub fn claim_pending_invites_for_user(
+        &mut self,
+        user_id: &str,
+        email: &str,
+    ) -> Result<usize, StoreError> {
+        let clean = email.trim().to_ascii_lowercase();
+        let pending_ids: Vec<String> = self
+            .invites
+            .values()
+            .filter(|inv| inv.email == clean && inv.status == "pending")
+            .map(|inv| inv.id.clone())
+            .collect();
+        let count = pending_ids.len();
+        if count == 0 {
+            return Ok(0);
+        }
+        let now = unix_seconds();
+        for id in pending_ids {
+            if let Some(inv) = self.invites.get_mut(&id) {
+                inv.status = "accepted".to_string();
+                inv.accepted_at = Some(now);
+                inv.accepted_by = Some(user_id.to_string());
+                let doc_id = inv.document_id.clone();
+                let role = inv.role.clone();
+                if let Some(doc) = self.documents.get_mut(&doc_id) {
+                    doc.acl.insert(user_id.to_string(), role);
+                    doc.updated_at = now;
+                }
+            }
+        }
+        self.save_state()?;
+        Ok(count)
+    }
+
+    /// Reads a room's seed snapshot (`revision = 0`) or latest snapshot at or after `min_revision`.
+    pub fn read_snapshot(
+        &self,
+        room_id: &str,
+        min_revision: u64,
+        exact_seed: bool,
+    ) -> Result<(Vec<u8>, u64), StoreError> {
+        let doc = self
+            .document_by_room(room_id)
+            .ok_or_else(|| StoreError::NotFound("Room not found.".to_string()))?;
+        let target_rev = if exact_seed { 0 } else { doc.latest_revision };
+        if !exact_seed && target_rev < min_revision {
+            return Err(StoreError::NotFound(format!(
+                "No snapshot at or after revision {min_revision} (latest is {target_rev})."
+            )));
+        }
+        let path = self.snapshot_path(room_id, target_rev);
+        let bytes = std::fs::read(&path).map_err(|e| StoreError::Io(e.to_string()))?;
+        Ok((bytes, target_rev))
+    }
+
+    /// Monotonically persists a checkpoint snapshot at `revision` (`OPENDOC_COLLABORATION.publishSnapshot`).
+    pub fn publish_snapshot(
+        &mut self,
+        user_id: Option<&str>,
+        room_id: &str,
+        revision: u64,
+        bytes: &[u8],
+    ) -> Result<u64, StoreError> {
+        let doc_id = self
+            .room_to_doc
+            .get(room_id)
+            .cloned()
+            .ok_or_else(|| StoreError::NotFound("Room not found.".to_string()))?;
+        let doc = self
+            .documents
+            .get(&doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+        let role = self
+            .resolve_document_role(doc, user_id)
+            .ok_or_else(|| StoreError::Forbidden("Not authorised for this room.".to_string()))?;
+        if role_rank(&role) < role_rank("suggester") {
+            return Err(StoreError::Forbidden(
+                "Viewers and commenters cannot publish room snapshots.".to_string(),
+            ));
+        }
+        if revision < doc.latest_revision {
+            return Ok(doc.latest_revision);
+        }
+        let owner_id = doc.owner_id.clone();
+        if let Some(owner) = self.users.get(&owner_id)
+            && owner.usage.storage_bytes.saturating_add(bytes.len() as u64)
+                > owner.quotas.max_storage_bytes
+        {
+            return Err(StoreError::QuotaExceeded {
+                code: "max_storage_bytes",
+                message: "Owner storage quota exceeded.".to_string(),
+            });
+        }
+        std::fs::write(self.snapshot_path(room_id, revision), bytes)
+            .map_err(|e| StoreError::Io(e.to_string()))?;
+        if let Some(doc_mut) = self.documents.get_mut(&doc_id) {
+            doc_mut.latest_revision = revision;
+            doc_mut.updated_at = unix_seconds();
+        }
+        self.save_state()?;
+        Ok(revision)
+    }
+
+    /// Saves a named or automatic version (`OPENDOC_COLLABORATION.saveVersion`), attesting the author from `user_id`.
+    pub fn save_version(
+        &mut self,
+        user_id: &str,
+        room_id: &str,
+        revision: u64,
+        name: Option<String>,
+        bytes: &[u8],
+    ) -> Result<VersionRecord, StoreError> {
+        let user = self
+            .users
+            .get(user_id)
+            .cloned()
+            .ok_or_else(|| StoreError::Unauthorised("Sign in to save a version.".to_string()))?;
+        let doc_id = self
+            .room_to_doc
+            .get(room_id)
+            .cloned()
+            .ok_or_else(|| StoreError::NotFound("Room not found.".to_string()))?;
+        let doc = self
+            .documents
+            .get(&doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+        let role = self
+            .resolve_document_role(doc, Some(user_id))
+            .ok_or_else(|| StoreError::Forbidden("Not authorised for this room.".to_string()))?;
+        if role_rank(&role) < role_rank("suggester") {
+            return Err(StoreError::Forbidden(
+                "Saving a version requires at least suggester access.".to_string(),
+            ));
+        }
+        let ver = VersionRecord {
+            id: generate_id("ver"),
+            revision,
+            created_at: unix_seconds() * 1000,
+            author: AuthorSummary {
+                id: user.id,
+                name: user.name,
+            },
+            name: name.filter(|s| !s.trim().is_empty()),
+            kind: "manual".to_string(),
+        };
+        std::fs::write(self.version_path(&ver.id), bytes)
+            .map_err(|e| StoreError::Io(e.to_string()))?;
+        let snap_path = self.snapshot_path(room_id, revision);
+        if let Some(doc_mut) = self.documents.get_mut(&doc_id) {
+            if revision >= doc_mut.latest_revision {
+                let _ = std::fs::write(snap_path, bytes);
+                doc_mut.latest_revision = revision;
+            }
+            doc_mut.versions.push(ver.clone());
+            doc_mut.updated_at = unix_seconds();
+        }
+        if let Some(u) = self.users.get_mut(user_id) {
+            u.usage.storage_bytes = u.usage.storage_bytes.saturating_add(bytes.len() as u64);
+        }
+        self.save_state()?;
+        Ok(ver)
+    }
+
+    /// Lists versions for `room_id`, newest first (`OPENDOC_COLLABORATION.listVersions`).
+    pub fn list_versions(
+        &self,
+        room_id: &str,
+        before: Option<&str>,
+        limit: usize,
+    ) -> Result<(Vec<VersionRecord>, bool), StoreError> {
+        let doc = self
+            .document_by_room(room_id)
+            .ok_or_else(|| StoreError::NotFound("Room not found.".to_string()))?;
+        let mut rev_list: Vec<VersionRecord> = doc.versions.iter().rev().cloned().collect();
+        if let Some(cursor) = before
+            && !cursor.is_empty()
+            && let Some(pos) = rev_list.iter().position(|v| v.id == cursor)
+        {
+            rev_list = rev_list.into_iter().skip(pos + 1).collect();
+        }
+        let bounded = limit.clamp(1, 50);
+        let more = rev_list.len() > bounded;
+        rev_list.truncate(bounded);
+        Ok((rev_list, more))
+    }
+
+    /// Reads the snapshot bytes and revision of a specific version (`OPENDOC_COLLABORATION.versionBytes`).
+    pub fn version_bytes(
+        &self,
+        room_id: &str,
+        version_id: &str,
+    ) -> Result<(Vec<u8>, u64), StoreError> {
+        let doc = self
+            .document_by_room(room_id)
+            .ok_or_else(|| StoreError::NotFound("Room not found.".to_string()))?;
+        let ver = doc
+            .versions
+            .iter()
+            .find(|v| v.id == version_id)
+            .ok_or_else(|| StoreError::NotFound("Version not found.".to_string()))?;
+        let bytes = std::fs::read(self.version_path(&ver.id))
+            .map_err(|e| StoreError::Io(e.to_string()))?;
+        Ok((bytes, ver.revision))
+    }
+
+    /// Searches the user directory for `@mention` typeahead (`window.opendoc.directory.search`).
+    #[must_use]
+    pub fn search_directory(&self, query: &str, limit: usize) -> (Vec<serde_json::Value>, bool) {
+        let q = query.trim().to_ascii_lowercase();
+        if q.is_empty() {
+            return (Vec::new(), false);
+        }
+        let bounded = limit.clamp(1, 20);
+        let mut matches = Vec::new();
+        let mut more = false;
+        // Include Casual AI so `@ai` / `@Casual` is discoverable in comments too.
+        if "casual ai".contains(&q) || "ai".starts_with(&q) {
+            matches.push(serde_json::json!({
+                "id": "ai_assistant",
+                "name": "Casual AI",
+                "initials": "AI",
+                "link": "https://opendoc.casualoffice.org"
+            }));
+        }
+        for user in self.users.values() {
+            if user.name.to_ascii_lowercase().contains(&q)
+                || user.email.to_ascii_lowercase().contains(&q)
+            {
+                if matches.len() >= bounded {
+                    more = true;
+                    break;
+                }
+                matches.push(serde_json::json!({
+                    "id": user.id,
+                    "name": user.name,
+                    "initials": user.initials,
+                    "link": format!("mailto:{}", user.email)
+                }));
+            }
+        }
+        (matches, more)
+    }
+
+    /// Records a `@mention` notice (`window.opendoc.directory.notify`) and returns one of
+    /// `MENTION_STATUSES` (`"notified"` | `"needs-access"` | `"declined"`).
+    pub fn record_mention(
+        &mut self,
+        from_user_id: Option<&str>,
+        target_id: &str,
+        room_id: Option<&str>,
+        excerpt: &str,
+    ) -> Result<&'static str, StoreError> {
+        if target_id == "ai_assistant" {
+            return Ok("notified");
+        }
+        let Some(target) = self.users.get(target_id) else {
+            return Ok("declined");
+        };
+        let target_uid = target.id.clone();
+        if let Some(rid) = room_id
+            && let Some(doc) = self.document_by_room(rid)
+            && self.resolve_document_role(doc, Some(&target_uid)).is_none()
+        {
+            return Ok("needs-access");
+        }
+        let (sender_id, sender_name) = match from_user_id.and_then(|id| self.users.get(id)) {
+            Some(u) => (u.id.clone(), u.name.clone()),
+            None => ("guest".to_string(), "Collaborator".to_string()),
+        };
+        let bounded_excerpt: String = excerpt.chars().take(280).collect();
+        self.mentions.push(MentionNotice {
+            id: generate_id("mnt"),
+            target_user_id: target_uid,
+            from_user_id: sender_id,
+            from_name: sender_name,
+            room_id: room_id.map(str::to_string),
+            excerpt: bounded_excerpt,
+            created_at: unix_seconds(),
+        });
+        self.save_state()?;
+        Ok("notified")
+    }
+
+    /// Appends a message to a room's chat transcript.
+    pub fn append_room_chat(
+        &mut self,
+        room_id: &str,
+        author: AuthorSummary,
+        color: String,
+        text: String,
+        suggested_insert: Option<String>,
+    ) -> Result<RoomChatMessage, StoreError> {
+        let doc_id = self
+            .room_to_doc
+            .get(room_id)
+            .cloned()
+            .ok_or_else(|| StoreError::NotFound("Room not found.".to_string()))?;
+        let doc = self
+            .documents
+            .get_mut(&doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+        let msg = RoomChatMessage {
+            id: generate_id("msg"),
+            room_id: room_id.to_string(),
+            author,
+            color,
+            text: text.chars().take(4000).collect(),
+            suggested_insert,
+            created_at: unix_seconds(),
+        };
+        doc.chat.push(msg.clone());
+        if doc.chat.len() > 200 {
+            doc.chat.remove(0);
+        }
+        self.save_state()?;
+        Ok(msg)
+    }
+
+    /// Returns the current AI server configuration.
+    #[must_use]
+    pub fn ai_config(&self) -> &AiServerConfig {
+        &self.ai_config
+    }
+
+    /// Updates the server-wide AI provider configuration.
+    pub fn update_ai_config(&mut self, mut next: AiServerConfig) -> Result<AiServerConfig, StoreError> {
+        if next.api_key.is_empty() && !self.ai_config.api_key.is_empty() && next.provider == self.ai_config.provider {
+            next.api_key.clone_from(&self.ai_config.api_key);
+        }
+        self.ai_config = next.clone();
+        self.save_state()?;
+        Ok(next)
+    }
+
+    /// Checks whether `user_id` has sufficient AI request and token quota for `estimated_tokens`.
+    pub fn check_ai_quota(&self, user_id: &str, estimated_tokens: u64) -> Result<(), StoreError> {
+        let Some(user) = self.users.get(user_id) else {
+            return Ok(());
+        };
+        if user.usage.ai_requests >= user.quotas.max_ai_requests {
+            return Err(StoreError::QuotaExceeded {
+                code: "over-budget",
+                message: format!(
+                    "AI request quota reached ({}/{} requests).",
+                    user.usage.ai_requests, user.quotas.max_ai_requests
+                ),
+            });
+        }
+        if user.usage.ai_tokens.saturating_add(estimated_tokens) > user.quotas.max_ai_tokens {
+            return Err(StoreError::QuotaExceeded {
+                code: "over-budget",
+                message: format!(
+                    "AI token quota reached ({}/{} tokens).",
+                    user.usage.ai_tokens, user.quotas.max_ai_tokens
+                ),
+            });
+        }
+        Ok(())
+    }
+
+    /// Charges `user_id` for an AI call and records a privacy-preserving [`AiAuditRecord`].
+    pub fn record_ai_usage(
+        &mut self,
+        user_id: &str,
+        purpose: &str,
+        provider: &str,
+        model: &str,
+        prompt_tokens: u64,
+        completion_tokens: u64,
+        status: &str,
+    ) -> Result<(), StoreError> {
+        if let Some(u) = self.users.get_mut(user_id) {
+            u.usage.ai_requests = u.usage.ai_requests.saturating_add(1);
+            u.usage.ai_tokens = u
+                .usage
+                .ai_tokens
+                .saturating_add(prompt_tokens)
+                .saturating_add(completion_tokens);
+        }
+        self.ai_audit.push(AiAuditRecord {
+            timestamp: unix_seconds(),
+            user_id: user_id.to_string(),
+            purpose: purpose.to_string(),
+            provider: provider.to_string(),
+            model: model.to_string(),
+            prompt_tokens,
+            completion_tokens,
+            status: status.to_string(),
+        });
+        if self.ai_audit.len() > 200 {
+            self.ai_audit.remove(0);
+        }
+        self.save_state()
+    }
+
+    /// Recent AI audit records for `user_id`.
+    #[must_use]
+    pub fn ai_audit_for(&self, user_id: &str) -> Vec<AiAuditRecord> {
+        self.ai_audit
+            .iter()
+            .filter(|a| a.user_id == user_id)
+            .rev()
+            .take(50)
+            .cloned()
+            .collect()
+    }
+
+    /// Recent `@mention` notifications for `user_id`.
+    #[must_use]
+    pub fn mentions_for(&self, user_id: &str) -> Vec<MentionNotice> {
+        self.mentions
+            .iter()
+            .filter(|m| m.target_user_id == user_id)
+            .rev()
+            .take(50)
+            .cloned()
+            .collect()
+    }
+
+    /// Records an enterprise security and activity audit entry.
+    pub fn record_audit(
+        &mut self,
+        actor_id: &str,
+        actor_email: &str,
+        action: &str,
+        target_type: &str,
+        target_id: &str,
+        details: &str,
+        ip_address: Option<&str>,
+    ) {
+        let entry = AccountAuditEntry {
+            id: generate_id("aud"),
+            timestamp: unix_seconds(),
+            actor_id: actor_id.to_string(),
+            actor_email: actor_email.to_string(),
+            action: action.to_string(),
+            target_type: target_type.to_string(),
+            target_id: target_id.to_string(),
+            details: details.to_string(),
+            ip_address: ip_address.map(str::to_string),
+        };
+        self.audit_log.push(entry);
+        if self.audit_log.len() > 5000 {
+            self.audit_log.remove(0);
+        }
+        let _ = self.save_state();
+    }
+
+    /// Lists recent activity audit entries (newest first).
+    #[must_use]
+    pub fn list_audit(&self, limit: usize) -> Vec<AccountAuditEntry> {
+        let n = limit.min(500).max(1);
+        self.audit_log.iter().rev().take(n).cloned().collect()
+    }
+
+    /// Lists all user accounts with their status and usage for administrator management.
+    #[must_use]
+    pub fn list_all_users(&self) -> Vec<UserAccount> {
+        let mut list: Vec<UserAccount> = self.users.values().cloned().collect();
+        list.sort_by_key(|u| u.created_at);
+        list
+    }
+
+    /// Updates a user account by administrator (display name, active status, admin role, quotas).
+    pub fn update_user_by_admin(
+        &mut self,
+        target_id: &str,
+        name: Option<&str>,
+        status: Option<&str>,
+        is_admin: Option<bool>,
+        quotas: Option<AccountQuotas>,
+    ) -> Result<UserAccount, StoreError> {
+        let user = self
+            .users
+            .get_mut(target_id)
+            .ok_or_else(|| StoreError::NotFound("User not found.".to_string()))?;
+        if let Some(n) = name {
+            if !n.trim().is_empty() {
+                user.name = n.trim().to_string();
+                user.initials = derive_initials(&user.name);
+            }
+        }
+        if let Some(s) = status {
+            user.status = s.to_string();
+        }
+        if let Some(adm) = is_admin {
+            user.is_admin = adm;
+        }
+        if let Some(q) = quotas {
+            user.quotas = q;
+        }
+        let updated = user.clone();
+        self.save_state()?;
+        Ok(updated)
+    }
+
+    /// System-wide metrics for the Ugadocs administrator dashboard.
+    #[must_use]
+    pub fn get_metrics(&self) -> serde_json::Value {
+        let total_users = self.users.len();
+        let total_docs = self.documents.len();
+        let mut total_storage = 0u64;
+        let mut total_ai_requests = 0u64;
+        let mut total_ai_tokens = 0u64;
+        for u in self.users.values() {
+            total_storage = total_storage.saturating_add(u.usage.storage_bytes);
+            total_ai_requests = total_ai_requests.saturating_add(u.usage.ai_requests);
+            total_ai_tokens = total_ai_tokens.saturating_add(u.usage.ai_tokens);
+        }
+        serde_json::json!({
+            "brand": "Ugadocs",
+            "tagline": "Uganda's Enterprise Docs",
+            "total_users": total_users,
+            "total_documents": total_docs,
+            "total_storage_bytes": total_storage,
+            "total_ai_requests": total_ai_requests,
+            "total_ai_tokens": total_ai_tokens,
+            "total_emails_dispatched": self.email_log.len(),
+            "total_invitations": self.invites.len(),
+            "active_rooms": self.documents.len(),
+        })
+    }
+
+    /// Current email dispatch server settings.
+    #[must_use]
+    pub fn email_config(&self) -> &EmailServerConfig {
+        &self.email_config
+    }
+
+    /// Updates email dispatch server settings.
+    pub fn update_email_config(
+        &mut self,
+        mut next: EmailServerConfig,
+    ) -> Result<EmailServerConfig, StoreError> {
+        if next.smtp_pass.is_empty() && !self.email_config.smtp_pass.is_empty() {
+            next.smtp_pass.clone_from(&self.email_config.smtp_pass);
+        }
+        self.email_config = next.clone();
+        self.save_state()?;
+        Ok(next)
+    }
+
+    /// Records a dispatched email in the Hub outbox log.
+    pub fn record_dispatched_email(
+        &mut self,
+        recipient: &str,
+        subject: &str,
+        body_html: &str,
+        status: &str,
+        error: Option<&str>,
+    ) -> DispatchedEmail {
+        let entry = DispatchedEmail {
+            id: generate_id("eml"),
+            recipient: recipient.to_string(),
+            subject: subject.to_string(),
+            body_html: body_html.to_string(),
+            status: status.to_string(),
+            error: error.map(str::to_string),
+            dispatched_at: unix_seconds(),
+        };
+        self.email_log.push(entry.clone());
+        if self.email_log.len() > 1000 {
+            self.email_log.remove(0);
+        }
+        let _ = self.save_state();
+        entry
+    }
+
+    /// Lists recent dispatched emails (newest first).
+    #[must_use]
+    pub fn list_dispatched_emails(&self, limit: usize) -> Vec<DispatchedEmail> {
+        let n = limit.min(200).max(1);
+        self.email_log.iter().rev().take(n).cloned().collect()
+    }
+
+    /// Current organization security and geofencing configuration.
+    #[must_use]
+    pub fn security_config(&self) -> &SecuritySettingsConfig {
+        &self.security_config
+    }
+
+    /// Updates organization security and geofencing configuration.
+    pub fn update_security_config(
+        &mut self,
+        next: SecuritySettingsConfig,
+    ) -> Result<SecuritySettingsConfig, StoreError> {
+        self.security_config = next.clone();
+        self.save_state()?;
+        Ok(next)
+    }
+
+    /// Current organization documents and collaboration configuration.
+    #[must_use]
+    pub fn collab_config(&self) -> &DocCollabConfig {
+        &self.collab_config
+    }
+
+    /// Updates organization documents and collaboration configuration.
+    pub fn update_collab_config(
+        &mut self,
+        next: DocCollabConfig,
+    ) -> Result<DocCollabConfig, StoreError> {
+        self.collab_config = next.clone();
+        self.save_state()?;
+        Ok(next)
+    }
+
+    /// Updates an individual document's security, domain restriction, and geofencing policy.
+    pub fn update_document_security(
+        &mut self,
+        actor_id: &str,
+        doc_id: &str,
+        security: DocumentSecurityPolicy,
+    ) -> Result<DocumentRecord, StoreError> {
+        let (actor_email, is_admin) = {
+            let actor = self
+                .users
+                .get(actor_id)
+                .ok_or_else(|| StoreError::Unauthorised("User not found.".to_string()))?;
+            (actor.email.clone(), actor.is_admin)
+        };
+
+        let doc = self
+            .documents
+            .get_mut(doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+
+        if doc.owner_id != actor_id && !is_admin {
+            return Err(StoreError::Forbidden(
+                "Only the document owner or an administrator may update security policy.".to_string(),
+            ));
+        }
+
+        doc.security = security.clone();
+        doc.updated_at = unix_seconds();
+        let updated = doc.clone();
+        self.save_state()?;
+
+        self.record_audit(
+            actor_id,
+            &actor_email,
+            "security_policy_updated",
+            "document",
+            doc_id,
+            &format!(
+                "Domains: {:?}, Countries: {:?}, Anti-Proxy: {}",
+                security.allowed_domains, security.allowed_countries, security.block_proxies
+            ),
+            None,
+        );
+
+        Ok(updated)
+    }
+
+    /// Validates an incoming client origin against the document's and organization's security policy.
+    pub fn check_document_access_security(
+        &self,
+        doc: &DocumentRecord,
+        user: Option<&UserAccount>,
+        origin: &crate::hub::geo::NetworkOrigin,
+    ) -> Result<(), SecurityViolation> {
+        // 1. Anti-Proxy Enforcement
+        let block_proxies = doc.security.block_proxies || self.security_config.block_all_proxies;
+        if block_proxies && origin.is_proxy {
+            let reason = origin.proxy_reason.as_deref().unwrap_or("Proxy or VPN signature detected");
+            return Err(SecurityViolation {
+                kind: SecurityViolationKind::Proxy,
+                message: format!(
+                    "Access denied: proxy, VPN or anonymizer connections are strictly prohibited for this geofenced document ({reason})."
+                ),
+            });
+        }
+
+        // 2. Geofencing Country Verification
+        let allowed_countries = if !doc.security.allowed_countries.is_empty() {
+            &doc.security.allowed_countries
+        } else if self.security_config.geofence_enabled {
+            &self.security_config.default_allowed_countries
+        } else {
+            &[][..]
+        };
+
+        if !allowed_countries.is_empty() {
+            let matched = allowed_countries
+                .iter()
+                .any(|c| c.eq_ignore_ascii_case(&origin.country));
+            if !matched {
+                return Err(SecurityViolation {
+                    kind: SecurityViolationKind::Geofence,
+                    message: format!(
+                        "Access denied: this document is geofenced to [{}] only. Your detected location is {}.",
+                        allowed_countries.join(", "),
+                        origin.country
+                    ),
+                });
+            }
+        }
+
+        // 3. Organization Domain Restriction
+        let allowed_domains = if !doc.security.allowed_domains.is_empty() {
+            &doc.security.allowed_domains
+        } else if self.security_config.enforce_strict_domain {
+            &self.security_config.allowed_domains
+        } else {
+            &[][..]
+        };
+
+        if !allowed_domains.is_empty() {
+            let Some(u) = user else {
+                return Err(SecurityViolation {
+                    kind: SecurityViolationKind::Domain,
+                    message: format!(
+                        "Access restricted to organization domains: [{}]. Please sign in with an authorized enterprise email.",
+                        allowed_domains.join(", ")
+                    ),
+                });
+            };
+
+            let email_parts: Vec<&str> = u.email.split('@').collect();
+            if email_parts.len() != 2 {
+                return Err(SecurityViolation {
+                    kind: SecurityViolationKind::Domain,
+                    message: "Malformed user email address.".to_string(),
+                });
+            }
+            let user_domain = email_parts[1].trim().to_ascii_lowercase();
+
+            let domain_matched = allowed_domains.iter().any(|d| {
+                let clean_d = d.trim().trim_start_matches('@').to_ascii_lowercase();
+                user_domain == clean_d || user_domain.ends_with(&format!(".{clean_d}"))
+            });
+
+            if !domain_matched {
+                return Err(SecurityViolation {
+                    kind: SecurityViolationKind::Domain,
+                    message: format!(
+                        "Access denied: your email domain (@{user_domain}) is not authorized for this document (permitted: [{}]).",
+                        allowed_domains.join(", ")
+                    ),
+                });
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Current cloud storage and backup configuration.
+    #[must_use]
+    pub fn storage_config(&self) -> &StorageConfig {
+        &self.storage_config
+    }
+
+    /// Updates cloud storage and backup configuration.
+    pub fn update_storage_config(
+        &mut self,
+        mut next: StorageConfig,
+    ) -> Result<StorageConfig, StoreError> {
+        if next.s3_secret_key.is_empty() && !self.storage_config.s3_secret_key.is_empty() {
+            next.s3_secret_key.clone_from(&self.storage_config.s3_secret_key);
+        }
+        self.storage_config = next.clone();
+        self.save_state()?;
+        Ok(next)
+    }
+
+    /// Creates an instant backup archive of current state, rooms, and metadata.
+    pub fn create_backup(
+        &mut self,
+        actor_id: &str,
+        actor_email: &str,
+    ) -> Result<BackupRecord, StoreError> {
+        let backups_dir = self.root.join("backups");
+        std::fs::create_dir_all(&backups_dir).map_err(|e| StoreError::Io(e.to_string()))?;
+
+        let id = generate_id("bak");
+        let now = unix_seconds();
+        let filename = format!("ugadocs_vault_{}_{}.json", now, id);
+        let dest_path = backups_dir.join(&filename);
+
+        let state_bytes = match std::fs::read(self.root.join("hub-state.json")) {
+            Ok(b) => b,
+            Err(_) => {
+                self.save_state()?;
+                std::fs::read(self.root.join("hub-state.json"))
+                    .map_err(|e| StoreError::Io(e.to_string()))?
+            }
+        };
+
+        let mut room_count = 0;
+        let mut snapshot_count = 0;
+        if let Ok(entries) = std::fs::read_dir(self.root.join("rooms")) {
+            room_count = entries.count();
+        }
+        if let Ok(entries) = std::fs::read_dir(self.root.join("snapshots")) {
+            snapshot_count = entries.count();
+        }
+
+        let bundle = serde_json::json!({
+            "backup_id": id,
+            "created_at": now,
+            "created_by": actor_email,
+            "room_count": room_count,
+            "snapshot_count": snapshot_count,
+            "state_json": String::from_utf8_lossy(&state_bytes),
+        });
+
+        let bundle_bytes = serde_json::to_vec_pretty(&bundle)
+            .map_err(|e| StoreError::Io(e.to_string()))?;
+        let size_bytes = bundle_bytes.len() as u64;
+
+        std::fs::write(&dest_path, bundle_bytes)
+            .map_err(|e| StoreError::Io(e.to_string()))?;
+
+        let record = BackupRecord {
+            id: id.clone(),
+            filename,
+            size_bytes,
+            created_at: now,
+            destination: self.storage_config.driver.clone(),
+            created_by: actor_email.to_string(),
+        };
+
+        self.backups.insert(0, record.clone());
+        self.record_audit(
+            actor_id,
+            actor_email,
+            "system_backup_created",
+            "storage",
+            &id,
+            &format!(
+                "Created backup {} ({} bytes, destination: {})",
+                record.filename, record.size_bytes, record.destination
+            ),
+            None,
+        );
+        self.save_state()?;
+        Ok(record)
+    }
+
+    /// Lists recorded backup archives (newest first).
+    #[must_use]
+    pub fn list_backups(&self) -> &[BackupRecord] {
+        &self.backups
+    }
+
+    /// Resolves path to a backup archive by ID.
+    #[must_use]
+    pub fn backup_path(&self, backup_id: &str) -> Option<PathBuf> {
+        let record = self.backups.iter().find(|b| b.id == backup_id)?;
+        let path = self.root.join("backups").join(&record.filename);
+        if path.exists() {
+            Some(path)
+        } else {
+            None
+        }
+    }
+
+    /// Exports the security and activity audit trail formatted as RFC 4180 CSV.
+    #[must_use]
+    pub fn export_audit_csv(
+        &self,
+        action_filter: Option<&str>,
+        country_filter: Option<&str>,
+        search_filter: Option<&str>,
+    ) -> String {
+        let mut csv = String::from("id,timestamp,actor_id,actor_email,action,target_type,target_id,ip_address,country,proxy,details\n");
+        let search = search_filter.map(|s| s.trim().to_ascii_lowercase());
+        let act_filter = action_filter.map(|a| a.trim().to_ascii_lowercase());
+        let cntry_filter = country_filter.map(|c| c.trim().to_ascii_lowercase());
+
+        for entry in &self.audit_log {
+            if let Some(ref a) = act_filter {
+                if !a.is_empty() && a != "all" && !entry.action.to_ascii_lowercase().contains(a) {
+                    continue;
+                }
+            }
+            if let Some(ref s) = search {
+                if !s.is_empty() {
+                    let matches = entry.actor_email.to_ascii_lowercase().contains(s)
+                        || entry.action.to_ascii_lowercase().contains(s)
+                        || entry.details.to_ascii_lowercase().contains(s)
+                        || entry.ip_address.as_deref().unwrap_or("").contains(s);
+                    if !matches {
+                        continue;
+                    }
+                }
+            }
+            let ip = entry.ip_address.as_deref().unwrap_or("");
+            let origin = crate::hub::geo::lookup_country_by_ip(if ip.is_empty() { "127.0.0.1" } else { ip });
+            if let Some(ref c) = cntry_filter {
+                if !c.is_empty() && c != "all" && !origin.eq_ignore_ascii_case(c) {
+                    continue;
+                }
+            }
+            let clean_details = entry.details.replace('"', "\"\"").replace('\n', " ");
+            csv.push_str(&format!(
+                "\"{}\",{},\"{}\",\"{}\",\"{}\",\"{}\",\"{}\",\"{}\",\"{}\",\"{}\",\"{}\"\n",
+                entry.id,
+                entry.timestamp,
+                entry.actor_id,
+                entry.actor_email,
+                entry.action,
+                entry.target_type,
+                entry.target_id,
+                ip,
+                origin,
+                if entry.action.contains("proxy") { "true" } else { "false" },
+                clean_details
+            ));
+        }
+        csv
+    }
+
+    /// Dispatches an immediate security alert email and creates an audit entry for the document owner
+    /// whenever a collaborator downloads, duplicates/copies, or shares/invites to their document.
+    pub fn notify_owner_action(
+        &mut self,
+        doc_id: &str,
+        action: &str, // "downloaded" | "copied" | "shared"
+        actor_id: &str,
+        actor_ip: Option<&str>,
+        details: &str,
+    ) -> Result<(), StoreError> {
+        let (doc_name, owner_id) = {
+            let doc = self
+                .documents
+                .get(doc_id)
+                .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+            (doc.name.clone(), doc.owner_id.clone())
+        };
+
+        // Don't notify the owner if the owner themselves performed the action
+        if owner_id == actor_id {
+            return Ok(());
+        }
+
+        let owner = self
+            .users
+            .get(&owner_id)
+            .cloned()
+            .ok_or_else(|| StoreError::NotFound("Document owner not found.".to_string()))?;
+        let actor = self.users.get(actor_id).cloned();
+        let (actor_name, actor_email) = if let Some(ref a) = actor {
+            (a.name.clone(), a.email.clone())
+        } else {
+            ("Collaborator".to_string(), "collaborator".to_string())
+        };
+
+        let (subj, body_html) = crate::hub::email::render_owner_security_alert_email(
+            &owner.name,
+            &doc_name,
+            action,
+            &actor_name,
+            &actor_email,
+            actor_ip,
+            details,
+        );
+
+        let delivery_status = match crate::hub::email::dispatch_email(
+            &self.email_config,
+            &owner.email,
+            &subj,
+            &body_html,
+        ) {
+            Ok(s) => s,
+            Err(e) => format!("failed: {e}"),
+        };
+
+        self.record_dispatched_email(
+            &owner.email,
+            &subj,
+            &body_html,
+            &delivery_status,
+            None,
+        );
+
+        let actor_email = actor.map(|a| a.email).unwrap_or_else(|| "collaborator".to_string());
+        self.record_audit(
+            actor_id,
+            &actor_email,
+            &format!("owner_alert_{action}"),
+            "document",
+            doc_id,
+            &format!("Notified owner {} regarding document {action}: {details}", owner.email),
+            actor_ip,
+        );
+
+        Ok(())
+    }
+
+    /// Duplicates a document creating an independent copy owned by `actor_id`.
+    /// If the source document has `notify_on_copy` enabled and actor is not the owner,
+    /// an instant notification email and audit entry are dispatched to the original owner.
+    pub fn duplicate_document(
+        &mut self,
+        actor_id: &str,
+        source_doc_id: &str,
+        new_name: Option<&str>,
+        actor_ip: Option<&str>,
+    ) -> Result<DocumentRecord, StoreError> {
+        let (source_doc, _source_role) = {
+            let doc = self
+                .documents
+                .get(source_doc_id)
+                .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+            let role = self
+                .resolve_document_role(doc, Some(actor_id))
+                .ok_or_else(|| StoreError::Forbidden("You do not have access to this document.".to_string()))?;
+            (doc.clone(), role)
+        };
+
+        let copy_title = match new_name {
+            Some(n) if !n.trim().is_empty() => n.trim().to_string(),
+            _ => format!("Copy of {}", source_doc.name),
+        };
+
+        // Notify owner if enabled and actor != owner
+        if source_doc.security.notify_on_copy && source_doc.owner_id != actor_id {
+            let _ = self.notify_owner_action(
+                source_doc_id,
+                "copied",
+                actor_id,
+                actor_ip,
+                &format!("Created duplicate copy titled '{copy_title}'"),
+            );
+        }
+
+        // Create new document for actor_id
+        let new_doc = self.create_document(actor_id, &copy_title, None, None, &[])?;
+
+        // If source room has snapshot files, copy latest snapshot to new room
+        let source_path = self.snapshot_path(&source_doc.room_id, source_doc.latest_revision);
+        if source_path.exists() {
+            let new_path = self.snapshot_path(&new_doc.room_id, 0);
+            if let Ok(bytes) = std::fs::read(&source_path) {
+                let _ = std::fs::write(&new_path, bytes);
+            }
+        }
+
+        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        self.record_audit(
+            actor_id,
+            &actor_email,
+            "document_copy",
+            "document",
+            &new_doc.id,
+            &format!("Duplicated document '{}' ({source_doc_id}) into '{}' ({})", source_doc.name, new_doc.name, new_doc.id),
+            actor_ip,
+        );
+
+        Ok(new_doc)
+    }
+
+    /// Records document export/download and alerts the original owner if `notify_on_download` is active.
+    pub fn record_document_download(
+        &mut self,
+        actor_id: &str,
+        doc_id: &str,
+        format: &str,
+        actor_ip: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let doc = self
+            .documents
+            .get(doc_id)
+            .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?
+            .clone();
+        let _role = self
+            .resolve_document_role(&doc, Some(actor_id))
+            .ok_or_else(|| StoreError::Forbidden("You do not have access to download this document.".to_string()))?;
+
+        if doc.security.notify_on_download && doc.owner_id != actor_id {
+            let _ = self.notify_owner_action(
+                doc_id,
+                "downloaded",
+                actor_id,
+                actor_ip,
+                &format!("Exported / downloaded document in format '{format}'"),
+            );
+        }
+
+        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        self.record_audit(
+            actor_id,
+            &actor_email,
+            "document_download",
+            "document",
+            doc_id,
+            &format!("Downloaded document '{}' as {format}", doc.name),
+            actor_ip,
+        );
+
+        Ok(())
+    }
+
+    /// Creates a new email distribution list / group.
+    pub fn create_email_group(
+        &mut self,
+        owner_id: &str,
+        name: &str,
+        description: &str,
+        emails: Vec<String>,
+    ) -> Result<EmailGroup, StoreError> {
+        let trimmed_name = name.trim();
+        if trimmed_name.is_empty() {
+            return Err(StoreError::BadRequest("Group name cannot be empty.".to_string()));
+        }
+        let now = unix_seconds();
+        let id = generate_id("egrp");
+        let mut clean_emails = Vec::new();
+        for email in emails {
+            let em = email.trim().to_ascii_lowercase();
+            if !em.is_empty() && em.contains('@') && !clean_emails.contains(&em) {
+                clean_emails.push(em);
+            }
+        }
+        let desc_opt = if description.trim().is_empty() {
+            None
+        } else {
+            Some(description.trim().to_string())
+        };
+        let group = EmailGroup {
+            id: id.clone(),
+            owner_id: owner_id.to_string(),
+            name: trimmed_name.to_string(),
+            description: desc_opt,
+            emails: clean_emails,
+            created_at: now,
+            updated_at: now,
+        };
+        self.email_groups.insert(id, group.clone());
+        self.save_state()?;
+        Ok(group)
+    }
+
+    /// Lists email groups owned by `user_id` (or all groups if the user is an admin).
+    #[must_use]
+    pub fn list_email_groups(&self, user_id: &str) -> Vec<EmailGroup> {
+        let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
+        let mut groups: Vec<EmailGroup> = self
+            .email_groups
+            .values()
+            .filter(|g| is_admin || g.owner_id == user_id)
+            .cloned()
+            .collect();
+        groups.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        groups
+    }
+
+    /// Retrieves an email group by ID.
+    #[must_use]
+    pub fn get_email_group(&self, group_id: &str) -> Option<&EmailGroup> {
+        self.email_groups.get(group_id)
+    }
+
+    /// Updates an existing email group.
+    pub fn update_email_group(
+        &mut self,
+        user_id: &str,
+        group_id: &str,
+        name: Option<&str>,
+        description: Option<&str>,
+        emails: Option<Vec<String>>,
+    ) -> Result<EmailGroup, StoreError> {
+        let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
+        let group = self
+            .email_groups
+            .get_mut(group_id)
+            .ok_or_else(|| StoreError::NotFound("Email group not found.".to_string()))?;
+        if !is_admin && group.owner_id != user_id {
+            return Err(StoreError::Forbidden(
+                "Only the group owner or an admin may modify this email group.".to_string(),
+            ));
+        }
+        if let Some(n) = name {
+            let trimmed = n.trim();
+            if trimmed.is_empty() {
+                return Err(StoreError::BadRequest("Group name cannot be empty.".to_string()));
+            }
+            group.name = trimmed.to_string();
+        }
+        if let Some(d) = description {
+            group.description = if d.trim().is_empty() {
+                None
+            } else {
+                Some(d.trim().to_string())
+            };
+        }
+        if let Some(ems) = emails {
+            let mut clean_emails = Vec::new();
+            for email in ems {
+                let em = email.trim().to_ascii_lowercase();
+                if !em.is_empty() && em.contains('@') && !clean_emails.contains(&em) {
+                    clean_emails.push(em);
+                }
+            }
+            group.emails = clean_emails;
+        }
+        group.updated_at = unix_seconds();
+        let updated = group.clone();
+        self.save_state()?;
+        Ok(updated)
+    }
+
+    /// Deletes an email group.
+    pub fn delete_email_group(
+        &mut self,
+        user_id: &str,
+        group_id: &str,
+    ) -> Result<(), StoreError> {
+        let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
+        let group = self
+            .email_groups
+            .get(group_id)
+            .ok_or_else(|| StoreError::NotFound("Email group not found.".to_string()))?;
+        if !is_admin && group.owner_id != user_id {
+            return Err(StoreError::Forbidden(
+                "Only the group owner or an admin may delete this email group.".to_string(),
+            ));
+        }
+        self.email_groups.remove(group_id);
+        self.save_state()?;
+        Ok(())
+    }
+}

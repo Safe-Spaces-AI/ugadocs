@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import assert from "node:assert/strict";
+import http from "node:http";
+
+const PORT = process.env.UGADOCS_PORT ? Number(process.env.UGADOCS_PORT) : 8787;
+
+function post(path, body, token, customHeaders = {}) {
+  return request("POST", path, body, token, customHeaders);
+}
+
+function put(path, body, token, customHeaders = {}) {
+  return request("PUT", path, body, token, customHeaders);
+}
+
+function get(path, token, customHeaders = {}) {
+  return request("GET", path, null, token, customHeaders);
+}
+
+function request(method, path, body, token, customHeaders = {}) {
+  return new Promise((resolve, reject) => {
+    const payload = body ? JSON.stringify(body) : null;
+    const req = http.request(
+      {
+        hostname: "127.0.0.1",
+        port: PORT,
+        path,
+        method,
+        headers: {
+          ...(payload ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...customHeaders,
+        },
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (chunk) => (data += chunk));
+        res.on("end", () => {
+          let parsed;
+          try {
+            parsed = JSON.parse(data);
+          } catch {
+            parsed = data;
+          }
+          if (res.statusCode >= 400) {
+            const err = new Error(
+              `HTTP ${res.statusCode} for ${method} ${path}: ${typeof parsed === "string" ? parsed : JSON.stringify(parsed)}`
+            );
+            err.statusCode = res.statusCode;
+            err.response = parsed;
+            return reject(err);
+          }
+          resolve({ status: res.statusCode, headers: res.headers, body: parsed });
+        });
+      }
+    );
+    req.on("error", reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+async function main() {
+  console.log("===============================================================================");
+  console.log("  UGADOCS - MIGRATION SUITE, S3 STORAGE, BACKUPS & PDF READ-FIRST TEST         ");
+  console.log(`  Target: http://127.0.0.1:${PORT}                                              `);
+  console.log("===============================================================================\n");
+
+  // 1. Health check
+  const health = await get("/healthz");
+  assert.equal(health.body.status, "ok");
+  console.log("✓ Server is healthy:", health.body.service);
+
+  // 2. Obtain Admin Token (Login or register default admin)
+  let adminToken;
+  const adminEmail = "admin@ugadocs.ug";
+  try {
+    const loginRes = await post("/api/auth/login", {
+      email: adminEmail,
+      password: "ugadocs-admin",
+    });
+    adminToken = loginRes.body.token;
+    assert.equal(loginRes.body.user.is_admin, true);
+    console.log(`✓ Admin user logged in: ${adminEmail}`);
+  } catch {
+    const regAdmin = await post("/api/auth/register", {
+      email: adminEmail,
+      password: "ugadocs-admin",
+      display_name: "Sovereign Administrator",
+    });
+    adminToken = regAdmin.body.token;
+    assert.equal(regAdmin.body.user.is_admin, true);
+    console.log(`✓ Admin user registered: ${adminEmail}`);
+  }
+
+  // 3. Test Migration Providers
+  const providersRes = await get("/api/documents/migrate/providers", adminToken);
+  assert.equal(providersRes.status, 200);
+  assert.ok(Array.isArray(providersRes.body.providers));
+  const providerIds = providersRes.body.providers.map(p => p.id);
+  assert.ok(providerIds.includes("google_docs"), "Includes google_docs provider");
+  assert.ok(providerIds.includes("batch"), "Includes batch provider");
+  assert.ok(providerIds.includes("url"), "Includes url provider");
+  console.log("✓ Migration providers listed:", providerIds.join(", "));
+
+  // 4. Test Batch Document Migration (including PDF with Read-First check)
+  const sampleDocxBase64 = Buffer.from("PK\x03\x04mock docx content").toString("base64");
+  const samplePdfBase64 = Buffer.from("%PDF-1.4 mock pdf content").toString("base64");
+
+  const batchRes = await post("/api/documents/migrate", {
+    provider: "batch",
+    batch_files: [
+      { filename: "National_Budget_2026.docx", data_base64: sampleDocxBase64 },
+      { filename: "Constitution_Amendment_Act.pdf", data_base64: samplePdfBase64 },
+    ],
+  }, adminToken);
+
+  assert.equal(batchRes.status, 200);
+  assert.equal(batchRes.body.migrated_count, 2, "2 documents migrated in batch");
+  assert.equal(batchRes.body.results.length, 2);
+
+  const docxResult = batchRes.body.results.find(r => r.title === "National_Budget_2026.docx");
+  const pdfResult = batchRes.body.results.find(r => r.title === "Constitution_Amendment_Act.pdf");
+  assert.ok(docxResult && docxResult.success);
+  assert.ok(pdfResult && pdfResult.success);
+
+  assert.ok(
+    pdfResult.editor_url.includes("mode=view"),
+    `PDF editor URL must include mode=view for Read Mode First: ${pdfResult.editor_url}`
+  );
+  assert.ok(
+    !docxResult.editor_url.includes("mode=view"),
+    `DOCX editor URL does not force mode=view: ${docxResult.editor_url}`
+  );
+  console.log("✓ Batch migration imported 2 documents; PDF automatically assigned &mode=view (Read Mode First)");
+
+  // 5. Test Direct PDF Import also assigns Read Mode First
+  const directPdfImport = await post("/api/documents/import", {
+    title: "Parliamentary_Gazette.pdf",
+    file_base64: samplePdfBase64,
+  }, adminToken);
+  assert.equal(directPdfImport.status, 201);
+  assert.ok(
+    directPdfImport.body.editor_url.includes("mode=view"),
+    `Imported PDF editor URL must include mode=view: ${directPdfImport.body.editor_url}`
+  );
+  console.log("✓ Direct PDF import correctly configured with Read Mode First (mode=view)");
+
+  // 6. Test Storage Configuration API (GET / PUT)
+  const getStorage = await get("/api/admin/storage/config", adminToken);
+  assert.equal(getStorage.status, 200);
+  assert.ok(getStorage.body.driver);
+  console.log("✓ Initial storage configuration retrieved (driver=" + getStorage.body.driver + ")");
+
+  const updateStorage = await put("/api/admin/storage/config", {
+    driver: "s3",
+    s3_endpoint: "https://s3.eu-west-1.amazonaws.com",
+    s3_bucket: "ugadocs-sovereign-vault",
+    s3_region: "eu-west-1",
+    s3_access_key: "AKIAUGAENTERPRISEKEY",
+    s3_secret_key: "secret-vault-key-test",
+    backup_retention_days: 60,
+    auto_backup_enabled: true,
+  }, adminToken);
+  assert.equal(updateStorage.status, 200);
+  assert.equal(updateStorage.body.driver, "s3");
+  assert.equal(updateStorage.body.s3_bucket, "ugadocs-sovereign-vault");
+  assert.equal(updateStorage.body.backup_retention_days, 60);
+  assert.equal(updateStorage.body.auto_backup_enabled, true);
+  console.log("✓ S3 storage configuration updated and verified");
+
+  // 7. Test Instant Sovereign Vault Backup Creation & Download
+  const createBackup = await post("/api/admin/storage/backup", {}, adminToken);
+  assert.equal(createBackup.status, 201);
+  const backup = createBackup.body.backup || createBackup.body;
+  assert.ok(backup.id, "Backup has unique ID");
+  assert.ok(backup.filename.startsWith("ugadocs_vault_"), "Backup filename matches vault naming pattern");
+  assert.ok(backup.size_bytes > 0, "Backup file has non-zero size");
+  assert.equal(backup.created_by, adminEmail);
+  console.log(`✓ Sovereign Vault Backup created: ${backup.filename} (${backup.size_bytes} bytes)`);
+
+  const listBackups = await get("/api/admin/storage/backups", adminToken);
+  assert.equal(listBackups.status, 200);
+  assert.ok(Array.isArray(listBackups.body.backups));
+  const foundBackup = listBackups.body.backups.find(b => b.id === backup.id);
+  assert.ok(foundBackup, "Newly created backup is listed in backups catalog");
+  console.log(`✓ Backups catalog lists ${listBackups.body.backups.length} backup archive(s)`);
+
+  const downloadBackup = await get(`/api/admin/storage/backups/${backup.id}/download`, adminToken);
+  assert.equal(downloadBackup.status, 200);
+  assert.ok(downloadBackup.headers["content-disposition"].includes(backup.filename));
+  assert.equal(typeof downloadBackup.body, "object", "Backup payload is valid JSON archive");
+  assert.ok(downloadBackup.body.backup_id === backup.id);
+  assert.ok(downloadBackup.body.state_json, "Backup contains state snapshot");
+  console.log("✓ Backup archive downloaded and verified (backup_id=" + backup.id + ")");
+
+  // 8. Test Audit Trail CSV Export
+  const csvExport = await get("/api/admin/audit/export?limit=100", adminToken);
+  assert.equal(csvExport.status, 200);
+  assert.ok(csvExport.headers["content-type"].includes("text/csv"));
+  assert.ok(csvExport.headers["content-disposition"].includes("ugadocs-audit-trail.csv"));
+  assert.ok(typeof csvExport.body === "string");
+  const csvLines = csvExport.body.trim().split("\n");
+  assert.ok(csvLines.length >= 2, "CSV has header and data rows");
+  assert.ok(csvLines[0].includes("timestamp") && csvLines[0].includes("action") && csvLines[0].includes("actor_email"));
+  assert.ok(
+    csvExport.body.includes("batch_migration_completed") ||
+    csvExport.body.includes("system_backup_created") ||
+    csvExport.body.includes("document_migrated") ||
+    csvExport.body.includes("storage_config_updated"),
+    "CSV contains recorded enterprise audit actions"
+  );
+  console.log(`✓ Audit trail CSV exported successfully (${csvLines.length} lines)`);
+
+  // 9. Test Non-Admin RBAC Protection
+  const memberEmail = `member_user_${Date.now()}@ugadocs.ug`;
+  const regMember = await post("/api/auth/register", {
+    email: memberEmail,
+    password: "Password123!",
+    display_name: "Regular Staff Member",
+  });
+  const memberToken = regMember.body.token;
+  assert.equal(regMember.body.user.is_admin, false);
+
+  await assert.rejects(
+    async () => await get("/api/admin/storage/config", memberToken),
+    (err) => err.statusCode === 403,
+    "Non-admin cannot access storage config"
+  );
+  await assert.rejects(
+    async () => await post("/api/admin/storage/backup", {}, memberToken),
+    (err) => err.statusCode === 403,
+    "Non-admin cannot create storage backup"
+  );
+  await assert.rejects(
+    async () => await get("/api/admin/audit/export", memberToken),
+    (err) => err.statusCode === 403,
+    "Non-admin cannot export audit logs"
+  );
+  console.log("✓ Strict RBAC confirmed: regular members are forbidden (403) from storage admin & audit export");
+
+  console.log("\n===============================================================================");
+  console.log("  ALL MIGRATION SUITE, S3 STORAGE, BACKUP & PDF READ-FIRST TESTS PASSED!       ");
+  console.log("===============================================================================");
+}
+
+main().catch((err) => {
+  console.error("FATAL TEST FAILURE:", err);
+  process.exit(1);
+});

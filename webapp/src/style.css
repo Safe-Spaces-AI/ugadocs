@@ -6942,6 +6942,34 @@ body.is-format-painting .page-wrap * {
   font-weight: 600;
   cursor: pointer;
 }
+.tap-to-edit-pill {
+  position: fixed;
+  bottom: 24px;
+  right: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #1a73e8;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+  padding: 10px 20px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 4px 16px rgba(26, 115, 232, 0.35), 0 2px 4px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  z-index: 1000;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.tap-to-edit-pill:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(26, 115, 232, 0.45);
+}
+.tap-to-edit-pill[hidden] {
+  display: none !important;
+}
+}
 .suggesting-banner button:hover { background: var(--accent-soft); }
 
 /* The version-preview bar. Same shape and rhythm as the two review banners it

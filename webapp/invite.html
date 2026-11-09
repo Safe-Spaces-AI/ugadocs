@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Collaboration Invitation - Ugadocs</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --card-bg: #ffffff;
+      --card-border: #dadce0;
+      --text: #202124;
+      --muted: #5f6368;
+      --primary: #1a73e8;
+      --primary-hover: #174ea6;
+      --primary-light: #e8f0fe;
+      --success: #188038;
+      --danger: #d93025;
+      --radius: 8px;
+      --radius-pill: 24px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .uganda-stripe {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);
+    }
+    .container {
+      width: 100%;
+      max-width: 460px;
+      padding: 24px;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 32px 28px;
+      box-shadow: 0 1px 3px rgba(60,64,67,0.12), 0 1px 2px rgba(60,64,67,0.24);
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--primary);
+      color: white;
+      border-radius: 4px;
+    }
+    .brand-name {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.5px;
+    }
+    .brand-tag {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      border: 1px solid #c2e7ff;
+    }
+    h2 {
+      margin: 0 0 10px 0;
+      font-size: 1.3rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    p {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+      margin: 0 0 20px 0;
+    }
+    .invite-box {
+      background: #f8fafd;
+      border: 1px solid #d2e3fc;
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+    .doc-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--primary);
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      background: var(--primary-light);
+      color: #174ea6;
+      border: 1px solid #c2e7ff;
+      border-radius: var(--radius-pill);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--card-border);
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.92rem;
+      margin-bottom: 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-light);
+    }
+    button {
+      width: 100%;
+      padding: 10px 16px;
+      border-radius: var(--radius-pill);
+      border: none;
+      font-size: 0.92rem;
+      font-weight: 600;
+      background: var(--primary);
+      color: #ffffff;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(60,64,67,0.3);
+      transition: background 0.15s;
+    }
+    button:hover {
+      background: var(--primary-hover);
+    }
+    .btn-secondary {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid var(--card-border);
+      box-shadow: none;
+      margin-top: 10px;
+    }
+    .btn-secondary:hover {
+      background: #f1f3f4;
+    }
+    .status {
+      padding: 10px 14px;
+      border-radius: 4px;
+      font-size: 0.88rem;
+      margin-top: 14px;
+      display: none;
+    }
+    .status.error {
+      display: block;
+      background: #fce8e6;
+      border: 1px solid #f5c2c7;
+      color: var(--danger);
+    }
+    .status.ok {
+      display: block;
+      background: #e6f4ea;
+      border: 1px solid #badbcc;
+      color: var(--success);
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="uganda-stripe"></div>
+  <div class="container">
+    <div class="card">
+      <div class="logo">
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">Ugadocs</span>
+          <span class="brand-tag">Uganda's Enterprise Docs</span>
+        </div>
+      </div>
+
+      <div id="loading-state">
+        <p>Validating collaboration invitation...</p>
+      </div>
+
+      <div id="invite-content" class="hidden">
+        <h2>Collaboration Invitation</h2>
+        <p>
+          <span id="inviter-name" style="font-weight:600;color:var(--text);"></span> has invited you to collaborate in real time on:
+        </p>
+        <div class="invite-box">
+          <div id="doc-title" class="doc-title">Document</div>
+          <div>Role: <span id="doc-role" class="badge">Editor</span></div>
+        </div>
+
+        <!-- Logged in state -->
+        <div id="logged-in-wrap" class="hidden">
+          <p style="font-size:0.86rem;margin-bottom:12px;">
+            Signed in as <strong id="logged-in-user"></strong>
+          </p>
+          <button id="accept-btn" type="button">Open &amp; Accept Collaboration</button>
+        </div>
+
+        <!-- Auth state (not logged in) -->
+        <div id="auth-wrap" class="hidden">
+          <p style="font-size:0.86rem;margin-bottom:14px;" id="auth-heading">
+            Sign in or create an account to start collaborating:
+          </p>
+          <form id="invite-auth-form">
+            <div id="name-field-wrap" class="hidden">
+              <label for="user-name">Full Name</label>
+              <input id="user-name" type="text" placeholder="Dr. Joshua Mukisa" />
+            </div>
+            <label for="user-email">Email Address</label>
+            <input id="user-email" type="email" required placeholder="user@company.ug" />
+            <label for="user-password">Password</label>
+            <input id="user-password" type="password" required minlength="6" placeholder="••••••••" />
+
+            <button type="submit" id="auth-submit-btn">Sign In &amp; Open Document</button>
+            <button type="button" class="btn-secondary" id="auth-toggle-btn">Need an account? Register</button>
+          </form>
+        </div>
+
+        <div id="status-box" class="status"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("token") || "";
+
+    let isRegister = false;
+    let inviteData = null;
+
+    function showStatus(msg, isError = false) {
+      const box = document.getElementById("status-box");
+      box.textContent = msg;
+      box.className = "status " + (isError ? "error" : "ok");
+    }
+
+    async function api(path, options = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+      const resp = await fetch(path, Object.assign({}, options, { headers, credentials: "same-origin" }));
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const err = (data && data.error && data.error.message) || data.message || ("HTTP " + resp.status);
+        throw new Error(err);
+      }
+      return data;
+    }
+
+    async function init() {
+      if (!token) {
+        document.getElementById("loading-state").innerHTML =
+          "<p style='color:var(--danger);'>No invitation token found in the URL.</p>";
+        return;
+      }
+
+      try {
+        inviteData = await api(`/api/invites/${encodeURIComponent(token)}`);
+        document.getElementById("loading-state").classList.add("hidden");
+        document.getElementById("invite-content").classList.remove("hidden");
+
+        document.getElementById("inviter-name").textContent = inviteData.inviter_name || "A collaborator";
+        document.getElementById("doc-title").textContent = inviteData.document_title || "Untitled Document";
+        document.getElementById("doc-role").textContent = inviteData.invite?.role || inviteData.role || "collaborator";
+
+        if (inviteData.invite && inviteData.invite.email) {
+          document.getElementById("user-email").value = inviteData.invite.email;
+        }
+
+        // Check if user is already signed in
+        try {
+          const me = await api("/api/auth/me");
+          document.getElementById("logged-in-user").textContent = `${me.user.name} (${me.user.email})`;
+          document.getElementById("logged-in-wrap").classList.remove("hidden");
+        } catch {
+          document.getElementById("auth-wrap").classList.remove("hidden");
+        }
+      } catch (err) {
+        document.getElementById("loading-state").innerHTML =
+          `<p style="color:var(--danger);">Invalid or expired invitation token: ${err.message}</p>`;
+      }
+    }
+
+    document.getElementById("accept-btn")?.addEventListener("click", async () => {
+      try {
+        const res = await api(`/api/invites/${encodeURIComponent(token)}/accept`, { method: "POST" });
+        showStatus("Opening document in Ugadocs...");
+        setTimeout(() => {
+          window.location.href = res.editor_url;
+        }, 600);
+      } catch (err) {
+        showStatus(err.message, true);
+      }
+    });
+
+    document.getElementById("auth-toggle-btn")?.addEventListener("click", () => {
+      isRegister = !isRegister;
+      document.getElementById("name-field-wrap").classList.toggle("hidden", !isRegister);
+      document.getElementById("auth-submit-btn").textContent = isRegister ? "Register & Open Document" : "Sign In & Open Document";
+      document.getElementById("auth-toggle-btn").textContent = isRegister ? "Already have an account? Sign In" : "Need an account? Register";
+    });
+
+    document.getElementById("invite-auth-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("user-email").value.trim();
+      const password = document.getElementById("user-password").value;
+      const display_name = document.getElementById("user-name").value.trim() || email.split("@")[0];
+
+      try {
+        const path = isRegister ? "/api/auth/register" : "/api/auth/login";
+        await api(path, {
+          method: "POST",
+          body: JSON.stringify({ email, password, display_name }),
+        });
+
+        const acceptRes = await api(`/api/invites/${encodeURIComponent(token)}/accept`, { method: "POST" });
+        showStatus("Welcome to Ugadocs! Opening document...");
+        setTimeout(() => {
+          window.location.href = acceptRes.editor_url;
+        }, 600);
+      } catch (err) {
+        showStatus(err.message, true);
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>

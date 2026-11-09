@@ -41,6 +41,7 @@
 
 pub mod access;
 pub mod fanout;
+pub mod hub;
 pub mod journal;
 pub mod relay;
 pub mod room;
@@ -51,10 +52,11 @@ pub mod websocket;
 pub use access::{Access, GrantRefusal, GrantVerifier};
 pub use access::{Admitted, JoinRefusal, JwtVerifier, Verified, role_capabilities};
 pub use fanout::Participants;
+pub use hub::HubServer;
 pub use journal::{Journal, JournalError, Recovered};
 pub use relay::{Handled, Relay};
 pub use room::{Room, RoomError};
-pub use serve::{Notice, accept_loop, participant};
+pub use serve::{Notice, accept_loop, participant, participant_after_handshake};
 
 #[cfg(test)]
 mod policy_tests;

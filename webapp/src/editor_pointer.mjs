@@ -825,6 +825,13 @@ export function createPointer(ed) {
     if (e.pointerType !== "touch" && tableGutter.clear()) ed.paintOverlayLayer();
   });
   ed.pagesEl.addEventListener("dblclick", (e) => {
+    if (ed.reviewMode === "viewing") {
+      if (typeof ed.setReviewMode === "function") {
+        ed.setReviewMode("editing");
+        ed.setStatus?.("Switched to editing mode");
+        return;
+      }
+    }
     const page = pageFromEvent(e);
     if (!page) return;
     // Double-click on an object enters its edit mode (container) or selects it

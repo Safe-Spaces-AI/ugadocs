@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# UgaDocs — Caddy Deployment with Automated HTTPS & WebSocket Proxying
+
+docs.yourdomain.ug, docs.go.ug {
+    # Automatic TLS with Let's Encrypt or ZeroSSL
+    # For internal/offline sovereign networks, replace with:
+    # tls internal
+    
+    # Large document imports quota
+    request_body {
+        max_size 100MB
+    }
+
+    # Security Headers
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+
+    # Reverse proxy to UgaDocs container or system service
+    # Caddy automatically forwards X-Forwarded-For, X-Forwarded-Proto, and handles WebSockets
+    reverse_proxy 127.0.0.1:8787 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+
+        # WebSocket session timeout extension for real-time collaboration
+        transport http {
+            read_buffer 16384
+            response_header_timeout 86400s
+        }
+    }
+
+    log {
+        output file /var/log/caddy/ugadocs_access.log {
+            roll_size 50mb
+            roll_keep 10
+        }
+    }
+}
+

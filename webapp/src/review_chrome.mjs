@@ -178,7 +178,7 @@ export function createCommentAffordance({ button, viewport, rect }) {
  * @param {{suggesting: Element|null, viewing: Element|null, viewingText: Element|null}} els
  * @returns {(mode: string, readOnlyReason: string) => void}
  */
-export function createReviewBanners({ suggesting, viewing, viewingText }) {
+export function createReviewBanners({ suggesting, viewing, viewingText, tapToEdit }) {
   const authored = viewingText?.textContent ?? "";
   return (mode, readOnlyReason) => {
     // Suggesting has NO banner (PROPOSAL D-6, audit REVIEW-08): the header chip
@@ -192,5 +192,6 @@ export function createReviewBanners({ suggesting, viewing, viewingText }) {
     document.body.dataset.editingMode = mode || "";
     if (viewing) viewing.hidden = mode !== "viewing";
     if (viewingText) viewingText.textContent = readOnlyReason || authored;
+    if (tapToEdit) tapToEdit.hidden = mode !== "viewing";
   };
 }

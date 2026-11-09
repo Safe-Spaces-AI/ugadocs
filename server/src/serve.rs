@@ -154,7 +154,21 @@ pub fn participant(
     // Cleared, not left: an established participant may sit idle, and a timeout that outlived
     // the handshake would disconnect a reader for reading.
     opening.set_read_timeout(None)?;
+    participant_after_handshake(stream, leftover, relay, notice)
+}
 
+/// Serves one connection whose RFC 6455 handshake has already completed, carrying any pipelined
+/// `leftover` bytes into the frame reader.
+///
+/// # Errors
+///
+/// A frame the codec refused, a poisoned lock, or a journal failure.
+pub fn participant_after_handshake(
+    stream: TcpStream,
+    leftover: Vec<u8>,
+    relay: &Shared,
+    notice: &dyn Fn(Notice),
+) -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
     let fanned = Framed::new(stream.try_clone()?, Role::Server);
     let mut answers = Framed::new(stream.try_clone()?, Role::Server);
     let mut frames = Frames::new(Unframed::new(stream, Role::Server, leftover));

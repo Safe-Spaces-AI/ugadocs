@@ -150,23 +150,34 @@ impl From<io::Error> for HandshakeError {
 pub fn accept<S: Read + Write>(stream: &mut S) -> Result<Vec<u8>, HandshakeError> {
     let (header, leftover) = read_header_block(stream)?;
     let header = String::from_utf8_lossy(&header);
+    accept_from_header(stream, &header)?;
+    Ok(leftover)
+}
+
+/// Completes the server half of the RFC 6455 handshake when the caller has already read `header`
+/// from `stream` (for example, to route by request path before upgrading).
+///
+/// # Errors
+///
+/// [`HandshakeError`].
+pub fn accept_from_header<W: Write>(stream: &mut W, header: &str) -> Result<(), HandshakeError> {
     let mut lines = header.lines();
     let request = lines.next().unwrap_or_default();
     if !request.starts_with("GET ") {
         return Err(HandshakeError::Header { name: "request" });
     }
-    if !header_contains(&header, "upgrade", "websocket") {
+    if !header_contains(header, "upgrade", "websocket") {
         return Err(HandshakeError::Header { name: "Upgrade" });
     }
-    if !header_contains(&header, "connection", "upgrade") {
+    if !header_contains(header, "connection", "upgrade") {
         return Err(HandshakeError::Header { name: "Connection" });
     }
-    if header_value(&header, "sec-websocket-version").as_deref() != Some("13") {
+    if header_value(header, "sec-websocket-version").as_deref() != Some("13") {
         return Err(HandshakeError::Header {
             name: "Sec-WebSocket-Version",
         });
     }
-    let Some(key) = header_value(&header, "sec-websocket-key") else {
+    let Some(key) = header_value(header, "sec-websocket-key") else {
         return Err(HandshakeError::Header {
             name: "Sec-WebSocket-Key",
         });
@@ -180,7 +191,7 @@ pub fn accept<S: Read + Write>(stream: &mut S) -> Result<Vec<u8>, HandshakeError
     );
     stream.write_all(response.as_bytes())?;
     stream.flush()?;
-    Ok(leftover)
+    Ok(())
 }
 
 /// Performs the client half of the handshake on `stream`.

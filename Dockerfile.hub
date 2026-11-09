@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Self-hosted OpenDoc Hub (`docs/184`, RM-55).
+#
+# Bundles:
+#   1. The compiled WASM document engine + web editor (`webapp/`);
+#   2. The `opendoc-hub` server binary (`server/src/bin/opendoc-hub.rs`) providing:
+#      - User accounts, authentication, workspaces, role-based sharing (`viewer`, `commenter`,
+#        `suggester`, `editor`, `owner`), and storage/AI usage quotas;
+#      - Multi-room real-time WebSocket collaboration (`/ws/rooms/<room_id>`) with Ed25519 JWT
+#        room grants and durable append-only room journals;
+#      - Server-side AI provider proxy (`/api/ai/completions`) supporting built-in local
+#        assistant, OpenAI-compatible, Ollama, Gemini, and Anthropic endpoints.
+
+FROM rust:1.96.0-slim-bookworm AS build
+
+ENV RUSTUP_TOOLCHAIN=1.96.0 \
+    CARGO_TERM_COLOR=never \
+    CARGO_NET_RETRY=3
+
+WORKDIR /src
+
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY tools ./tools
+COPY server ./server
+
+RUN cargo build --locked --release --package opendoc-relay --bin opendoc-hub
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 opendoc \
+    && useradd --system --uid 10001 --gid 10001 --home-dir /var/lib/opendoc-hub \
+       --shell /usr/sbin/nologin opendoc \
+    && mkdir -p /var/lib/opendoc-hub /opt/opendoc/webapp \
+    && chown -R opendoc:opendoc /var/lib/opendoc-hub /opt/opendoc
+
+COPY --from=build /src/target/release/opendoc-hub /usr/local/bin/opendoc-hub
+COPY webapp /opt/opendoc/webapp
+
+VOLUME ["/var/lib/opendoc-hub"]
+
+USER opendoc:opendoc
+WORKDIR /var/lib/opendoc-hub
+
+EXPOSE 8787
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8787/healthz >/dev/null || exit 1
+
+ENTRYPOINT ["opendoc-hub"]
+CMD ["serve", "/var/lib/opendoc-hub", "0.0.0.0:8787", "/opt/opendoc/webapp"]
+

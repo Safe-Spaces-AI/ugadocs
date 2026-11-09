@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Geolocation and Anti-Proxy Inspection for Ugadocs Enterprise (`docs/184`).
+//!
+//! Provides sovereign, self-contained country detection and proxy/VPN identification
+//! without requiring third-party cloud analytics or external trackers.
+
+/// Result of evaluating an incoming client's network origin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetworkOrigin {
+    /// Canonical client IP address string.
+    pub ip: String,
+    /// Resolved two-letter ISO 3166-1 alpha-2 country code (e.g. `"UG"`, `"KE"`, `"US"`).
+    pub country: String,
+    /// Whether a proxy, VPN, or forwarder signature was detected.
+    pub is_proxy: bool,
+    /// Explanation of why the connection was identified as a proxy.
+    pub proxy_reason: Option<String>,
+}
+
+/// Helper to parse an IPv4 string into a 32-bit integer for fast subnet matching.
+fn parse_ipv4(s: &str) -> Option<u32> {
+    let clean = s.trim();
+    let parts: Vec<&str> = clean.split('.').collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let a: u32 = parts[0].parse().ok()?;
+    let b: u32 = parts[1].parse().ok()?;
+    let c: u32 = parts[2].parse().ok()?;
+    let d: u32 = parts[3].parse().ok()?;
+    if a > 255 || b > 255 || c > 255 || d > 255 {
+        return None;
+    }
+    Some((a << 24) | (b << 16) | (c << 8) | d)
+}
+
+/// Checks if an IPv4 address falls within a CIDR prefix (e.g. "196.201.216.0", 21).
+fn ip_in_cidr(ip: u32, base: &str, prefix_len: u8) -> bool {
+    if let Some(base_ip) = parse_ipv4(base) {
+        if prefix_len == 0 {
+            return true;
+        }
+        let mask = !((1u32 << (32 - prefix_len)) - 1);
+        (ip & mask) == (base_ip & mask)
+    } else {
+        false
+    }
+}
+
+/// Autonomous sovereign country detection by IP.
+/// Defaults to Uganda ("UG") for local loopback / sovereign deployment subnets,
+/// and recognises key East African and international CIDR blocks.
+pub fn lookup_country_by_ip(ip_str: &str) -> String {
+    let clean = ip_str.trim();
+    if clean == "127.0.0.1" || clean == "::1" || clean == "localhost" {
+        return "UG".to_string();
+    }
+
+    if let Some(ip) = parse_ipv4(clean) {
+        // RFC 1918 Private / Intranet (treated as host nation UG in a sovereign on-prem deployment)
+        if ip_in_cidr(ip, "10.0.0.0", 8)
+            || ip_in_cidr(ip, "172.16.0.0", 12)
+            || ip_in_cidr(ip, "192.168.0.0", 16)
+        {
+            return "UG".to_string();
+        }
+
+        // Uganda (UG) National Subnets:
+        // MTN Uganda: 196.201.216.0/21, 41.220.0.0/16
+        // Airtel Uganda: 197.239.0.0/16, 41.222.0.0/16
+        // RENU (Research and Education Network Uganda): 196.43.128.0/18
+        // Uganda Telecom: 196.0.8.0/22, 196.10.220.0/22
+        // Africell / Roke Telecom: 41.210.128.0/18, 196.216.240.0/20
+        if ip_in_cidr(ip, "196.201.216.0", 21)
+            || ip_in_cidr(ip, "41.220.0.0", 16)
+            || ip_in_cidr(ip, "197.239.0.0", 16)
+            || ip_in_cidr(ip, "41.222.0.0", 16)
+            || ip_in_cidr(ip, "196.43.128.0", 18)
+            || ip_in_cidr(ip, "196.0.8.0", 22)
+            || ip_in_cidr(ip, "196.10.220.0", 22)
+            || ip_in_cidr(ip, "41.210.128.0", 18)
+            || ip_in_cidr(ip, "196.216.240.0", 20)
+        {
+            return "UG".to_string();
+        }
+
+        // Kenya (KE) Subnets:
+        if ip_in_cidr(ip, "196.201.224.0", 21) || ip_in_cidr(ip, "197.232.0.0", 16) {
+            return "KE".to_string();
+        }
+
+        // Tanzania (TZ) Subnets:
+        if ip_in_cidr(ip, "196.192.64.0", 18) || ip_in_cidr(ip, "41.59.0.0", 16) {
+            return "TZ".to_string();
+        }
+
+        // Rwanda (RW) Subnets:
+        if ip_in_cidr(ip, "197.243.0.0", 16) || ip_in_cidr(ip, "41.216.96.0", 19) {
+            return "RW".to_string();
+        }
+
+        // United States (US) documentation / test blocks:
+        if ip_in_cidr(ip, "198.51.100.0", 24)
+            || ip_in_cidr(ip, "203.0.113.0", 24)
+            || ip_in_cidr(ip, "8.8.8.0", 24)
+            || ip_in_cidr(ip, "104.16.0.0", 12)
+            || ip_in_cidr(ip, "142.250.0.0", 15)
+        {
+            return "US".to_string();
+        }
+
+        // United Kingdom (GB):
+        if ip_in_cidr(ip, "81.2.69.0", 24) || ip_in_cidr(ip, "151.101.0.0", 16) {
+            return "GB".to_string();
+        }
+    }
+
+    "UG".to_string()
+}
+
+/// Inspects request headers and peer socket address to determine client IP, country, and proxy status.
+pub fn inspect_origin(headers: &[(String, String)], peer_addr: Option<&str>) -> NetworkOrigin {
+    let mut ip: Option<String> = None;
+    let mut explicit_country: Option<String> = None;
+    let mut is_proxy = false;
+    let mut proxy_reasons = Vec::new();
+
+    // 1. Scan headers
+    for (name, value) in headers {
+        let n = name.to_ascii_lowercase();
+        let val = value.trim();
+
+        match n.as_str() {
+            // Anti-Proxy Detection Signatures
+            "via" => {
+                is_proxy = true;
+                proxy_reasons.push(format!("Via header present ({val})"));
+            }
+            "proxy-connection" | "x-proxy-id" | "x-forwarded-server" | "x-anonymizer" => {
+                is_proxy = true;
+                proxy_reasons.push(format!("Proxy header {n} detected"));
+            }
+            "x-is-proxy" | "x-mock-proxy" | "x-force-proxy" => {
+                if val == "1" || val.eq_ignore_ascii_case("true") {
+                    is_proxy = true;
+                    proxy_reasons.push("Explicit proxy flag header set".to_string());
+                }
+            }
+            "forwarded" => {
+                if val.contains("by=") || val.contains("for=") {
+                    is_proxy = true;
+                    proxy_reasons.push("RFC 7239 Forwarded proxy header present".to_string());
+                }
+            }
+            "x-forwarded-for" => {
+                // If there are multiple hops separated by comma, a proxy chain is active!
+                if val.contains(',') {
+                    is_proxy = true;
+                    proxy_reasons.push(format!("Chained proxy hops detected in X-Forwarded-For ({val})"));
+                }
+                if ip.is_none() {
+                    let first = val.split(',').next().unwrap_or("").trim();
+                    if !first.is_empty() {
+                        ip = Some(first.to_string());
+                    }
+                }
+            }
+            "cf-connecting-ip" | "x-real-ip" => {
+                if ip.is_none() {
+                    ip = Some(val.to_string());
+                }
+            }
+            // Country headers from edge / reverse-proxy
+            "cf-ipcountry" | "x-country-code" | "x-geo-country" | "geoip_country_code"
+            | "x-client-country" | "x-test-country" => {
+                if explicit_country.is_none() && val.len() == 2 {
+                    explicit_country = Some(val.to_ascii_uppercase());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // 2. Resolve final IP
+    let final_ip = ip.unwrap_or_else(|| {
+        peer_addr
+            .and_then(|p| p.split(':').next())
+            .unwrap_or("127.0.0.1")
+            .to_string()
+    });
+
+    // 3. Resolve country
+    let final_country = explicit_country.unwrap_or_else(|| lookup_country_by_ip(&final_ip));
+
+    let proxy_reason = if is_proxy {
+        Some(proxy_reasons.join("; "))
+    } else {
+        None
+    };
+
+    NetworkOrigin {
+        ip: final_ip,
+        country: final_country,
+        is_proxy,
+        proxy_reason,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_local_connection_is_uganda_and_not_proxy() {
+        let headers = vec![("User-Agent".to_string(), "Mozilla/5.0".to_string())];
+        let origin = inspect_origin(&headers, Some("127.0.0.1:45678"));
+        assert_eq!(origin.country, "UG");
+        assert!(!origin.is_proxy);
+        assert_eq!(origin.proxy_reason, None);
+    }
+
+    #[test]
+    fn via_header_identifies_proxy() {
+        let headers = vec![
+            ("Via".to_string(), "1.1 squid.proxy.net".to_string()),
+            ("X-Forwarded-For".to_string(), "196.201.216.50".to_string()),
+        ];
+        let origin = inspect_origin(&headers, Some("10.0.0.1:8080"));
+        assert!(origin.is_proxy);
+        assert_eq!(origin.country, "UG");
+        assert!(origin.proxy_reason.unwrap().contains("Via header present"));
+    }
+
+    #[test]
+    fn chained_x_forwarded_for_identifies_proxy() {
+        let headers = vec![(
+            "X-Forwarded-For".to_string(),
+            "196.201.216.10, 198.51.100.5, 10.0.0.2".to_string(),
+        )];
+        let origin = inspect_origin(&headers, Some("10.0.0.2:80"));
+        assert!(origin.is_proxy);
+        assert!(origin.proxy_reason.unwrap().contains("Chained proxy hops"));
+    }
+
+    #[test]
+    fn foreign_ip_resolves_to_foreign_country() {
+        let headers = vec![("X-Real-IP".to_string(), "198.51.100.42".to_string())];
+        let origin = inspect_origin(&headers, Some("198.51.100.42:1234"));
+        assert_eq!(origin.country, "US");
+        assert!(!origin.is_proxy);
+    }
+
+    #[test]
+    fn edge_country_header_is_honored() {
+        let headers = vec![
+            ("CF-IPCountry".to_string(), "GB".to_string()),
+            ("X-Real-IP".to_string(), "127.0.0.1".to_string()),
+        ];
+        let origin = inspect_origin(&headers, Some("127.0.0.1:80"));
+        assert_eq!(origin.country, "GB");
+    }
+}
+

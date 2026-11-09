@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Self-hosted OpenDoc Hub deployment (`docs/184`, RM-55).
+#
+# Usage:
+#   docker compose -f docker-compose.hub.yml up --build -d
+#
+# Opens the self-hosted Hub Dashboard at http://localhost:8787/hub and the
+# collaborative editor at http://localhost:8787/editor.html.
+
+services:
+  hub:
+    build:
+      context: .
+      dockerfile: Dockerfile.hub
+    ports:
+      - "${OPENDOC_HUB_PORT:-8787}:8787"
+    environment:
+      OPENDOC_AI_PROVIDER: "${OPENDOC_AI_PROVIDER:-builtin}"
+      OPENDOC_AI_BASE_URL: "${OPENDOC_AI_BASE_URL:-builtin://local-assistant}"
+      OPENDOC_AI_MODEL: "${OPENDOC_AI_MODEL:-opendoc-local-assistant-v1}"
+      OPENDOC_AI_API_KEY: "${OPENDOC_AI_API_KEY:-}"
+    volumes:
+      - hub-data:/var/lib/opendoc-hub
+      - ./webapp:/opt/opendoc/webapp:ro
+    restart: unless-stopped
+
+volumes:
+  hub-data:
+
