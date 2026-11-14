@@ -95,8 +95,17 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       padding: 0 24px;
+      overflow-x: auto;
+      white-space: nowrap;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .nav-tabs::-webkit-scrollbar {
+      display: none;
     }
     .nav-tab {
+      flex-shrink: 0;
+      white-space: nowrap;
       padding: 12px 16px;
       cursor: pointer;
       font-weight: 600;
@@ -107,6 +116,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       align-items: center;
       gap: 8px;
       transition: color 0.15s, border-color 0.15s;
+      touch-action: manipulation;
     }
     .nav-tab:hover {
       color: var(--primary);
@@ -272,6 +282,27 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: #ffffff; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; transition: border-color 0.15s, box-shadow 0.15s;
     }
     .doc-item:hover { border-color: var(--primary); box-shadow: 0 1px 4px rgba(26,115,232,0.15); }
+    button, input, select, textarea { touch-action: manipulation; }
+    @media (max-width: 768px) {
+      header { padding: 10px 16px; }
+      .container { margin: 16px auto; padding: 0 14px; }
+      .nav-tabs { padding: 0 14px; }
+    }
+    @media (max-width: 600px) {
+      header { padding: 8px 12px; flex-wrap: wrap; gap: 8px; }
+      .brand-wrap { gap: 8px; }
+      .brand-name { font-size: 1.15rem; }
+      .brand-tagline { display: none; }
+      #header-user { font-size: 0.8rem; gap: 6px; }
+      #header-user button, #header-user a { font-size: 0.8rem; padding: 6px 10px; }
+      .doc-item { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .doc-item > div:last-child { width: 100%; display: flex; justify-content: flex-end; gap: 8px; }
+      .modal { padding: 16px; max-height: 94vh; width: 95%; }
+      input, select, textarea { font-size: 16px; padding: 10px 12px; }
+      button { padding: 10px 16px; min-height: 42px; }
+      .metrics-grid { grid-template-columns: 1fr; }
+      #auth-view { margin: 20px auto !important; padding: 20px !important; }
+    }
   </style>
 </head>
 <body>
@@ -796,8 +827,10 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
+            <h3 style="margin:0;">💾 Sovereign Storage &amp; Cloud Backups</h3>
             <h3 style="margin:0;">💾 Sovereign Ugandan Storage &amp; In-Country Disaster Recovery (DR)</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Persist document journals and snapshot states to sovereign local storage or sync to S3-compatible cloud providers (AWS, MinIO, Cloudflare R2, GCS).
               Persist document journals and snapshot states strictly within Ugandan national borders (e.g. NITA-U National Data Centre Kampala, Raxio Tier III Namanve) with dual-site in-country Disaster Recovery (DR) replication to Jinja. Rejects foreign cloud storage (AWS/GCP/Azure) to preserve complete national data sovereignty.
             </p>
           </div>
@@ -810,6 +843,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <label for="storage-driver">Storage Backend Driver</label>
               <select id="storage-driver">
                 <option value="local">Sovereign Local Disk (Root Directory)</option>
+                <option value="s3">S3-Compatible Object Store (AWS / MinIO / R2)</option>
                 <option value="uganda_domestic">Ugandan In-Country Object Vault (MinIO/Ceph in Uganda)</option>
                 <option value="s3">Custom S3-Compatible Local Storage</option>
               </select>
@@ -819,6 +853,8 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <input id="storage-primary-dc" type="text" placeholder="NITA-U National Data Centre (Kampala)" />
             </div>
             <div style="flex:1;min-width:200px;">
+              <label for="storage-s3-endpoint">S3 Endpoint URL (leave blank for AWS)</label>
+              <input id="storage-s3-endpoint" type="text" placeholder="https://s3.eu-west-1.amazonaws.com or http://minio:9000" />
               <label for="storage-s3-endpoint">Primary Endpoint URL (Domestic MinIO / Ceph)</label>
               <input id="storage-s3-endpoint" type="text" placeholder="http://minio-kla.ugadocs.ug:9000 or http://10.0.10.50:9000" />
             </div>
@@ -830,12 +866,20 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
             </div>
             <div style="width:140px;">
               <label for="storage-s3-region">Region</label>
+              <input id="storage-s3-region" type="text" placeholder="eu-west-1" />
               <input id="storage-s3-region" type="text" placeholder="ug-central-1" />
             </div>
+          </div>
+          <div class="row">
+            <div style="flex:1;min-width:220px;">
+              <label for="storage-s3-access-key">S3 Access Key ID</label>
+              <input id="storage-s3-access-key" type="text" placeholder="AKIA..." />
             <div style="flex:1;min-width:180px;">
               <label for="storage-s3-access-key">Access Key ID</label>
               <input id="storage-s3-access-key" type="text" placeholder="Domestic Access Key" />
             </div>
+            <div style="flex:1;min-width:220px;">
+              <label for="storage-s3-secret-key">S3 Secret Access Key</label>
             <div style="flex:1;min-width:180px;">
               <label for="storage-s3-secret-key">Secret Access Key</label>
               <input id="storage-s3-secret-key" type="password" placeholder="Leave blank to keep current secret" />
@@ -878,6 +922,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <label for="storage-retention-days">Retention Days</label>
               <input id="storage-retention-days" type="number" min="0" placeholder="30" />
             </div>
+            <div style="display:flex;align-items:center;padding-top:12px;">
             <div style="display:flex;align-items:center;padding-top:14px;">
               <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;">
                 <input id="storage-auto-backup" type="checkbox" style="margin-bottom:0;" />
@@ -888,6 +933,8 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <button type="submit">Save Storage Configuration</button>
             </div>
           </div>
+          <div class="row" style="margin-top:12px;">
+            <button type="submit">Save Storage Configuration</button>
           <div style="margin-top:8px;">
             <span id="storage-status-msg" style="font-size:0.84rem;color:var(--text-secondary);"></span>
           </div>
@@ -899,6 +946,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
           <div>
             <h3 style="margin:0;">🗄️ Sovereign Vault Backups &amp; Snapshots</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Immutable state snapshots containing documents, permissions, and security policies ready for instant restoration.
               Immutable state snapshots containing documents, permissions, and security policies replicated in-country.
             </p>
           </div>
@@ -1955,6 +2003,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         document.getElementById("storage-dr-endpoint").value = cfg.dr_endpoint || "";
         document.getElementById("storage-dr-bucket").value = cfg.dr_bucket || "ugadocs-jinja-dr-vault";
         document.getElementById("storage-retention-days").value = cfg.backup_retention_days || 30;
+        document.getElementById("storage-auto-backup").checked = !!cfg.auto_backup_enabled;
         document.getElementById("storage-auto-backup").checked = Boolean(cfg.auto_backup_enabled);
 
         loadBackups();
@@ -1968,6 +2017,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         const res = await api("/api/admin/storage/backups");
         const tbody = document.getElementById("backups-tbody");
         if (!res.backups || !res.backups.length) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:24px;">No backups created yet. Click "Create Backup Vault Now" above to generate a snapshot.</td></tr>`;
           tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-secondary);padding:24px;">No backups created yet. Click "Create Backup Vault Now" above to generate a snapshot.</td></tr>`;
           return;
         }
@@ -2007,6 +2057,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
             primary_datacenter: document.getElementById("storage-primary-dc").value.trim() || "NITA-U National Data Centre (Kampala)",
             s3_endpoint: document.getElementById("storage-s3-endpoint").value.trim() || null,
             s3_bucket: document.getElementById("storage-s3-bucket").value.trim() || null,
+            s3_region: document.getElementById("storage-s3-region").value.trim() || null,
             s3_region: document.getElementById("storage-s3-region").value.trim() || "ug-central-1",
             s3_access_key: document.getElementById("storage-s3-access-key").value.trim() || null,
             s3_secret_key: document.getElementById("storage-s3-secret-key").value || null,

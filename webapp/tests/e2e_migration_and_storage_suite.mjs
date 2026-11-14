@@ -153,6 +153,7 @@ async function main() {
   console.log("✓ Initial storage configuration retrieved (driver=" + getStorage.body.driver + ")");
 
   // 6a. Verify Domestic Sovereignty Gate: Rejects Foreign AWS Endpoint
+  let foreignRejected = false;
   try {
     await put("/api/admin/storage/config", {
       driver: "s3",
@@ -161,12 +162,13 @@ async function main() {
       s3_region: "eu-west-1",
       enforce_domestic_only: true,
     }, adminToken);
-    assert.fail("Should have rejected foreign AWS cloud endpoint");
   } catch (err) {
     assert.equal(err.statusCode, 400, "Foreign AWS bucket rejected by sovereignty policy");
     assert.ok(JSON.stringify(err.response).includes("Foreign cloud endpoint rejected"));
-    console.log("✓ Sovereignty policy successfully blocked foreign AWS cloud endpoint");
+    foreignRejected = true;
   }
+  assert.ok(foreignRejected, "Sovereignty policy must reject foreign endpoint");
+  console.log("✓ Sovereignty policy successfully blocked foreign AWS cloud endpoint");
 
   // 6b. Configure Ugandan Domestic Storage with In-Country Jinja DR Replication
   const updateStorage = await put("/api/admin/storage/config", {

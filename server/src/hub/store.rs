@@ -623,6 +623,7 @@ impl Default for DocCollabConfig {
     }
 }
 
+/// Cloud storage, S3 object vault, and backup configuration.
 fn default_primary_datacenter() -> String {
     "NITA-U National Data Centre (Kampala)".to_string()
 }
@@ -654,9 +655,11 @@ fn default_dr_bucket() -> String {
 /// Cloud storage, domestic object vault, and in-country disaster recovery configuration.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StorageConfig {
+    /// Active storage driver: `"local"` or `"s3"`.
     /// Active storage driver: `"local"`, `"uganda_domestic"`, or `"s3"`.
     #[serde(default = "default_driver")]
     pub driver: String,
+    /// S3-compatible endpoint (e.g. `https://s3.af-south-1.amazonaws.com` or `http://localhost:9000`).
     /// Primary domestic datacenter / facility name.
     #[serde(default = "default_primary_datacenter")]
     pub primary_datacenter: String,
@@ -666,6 +669,7 @@ pub struct StorageConfig {
     /// S3 bucket name.
     #[serde(default = "default_s3_bucket")]
     pub s3_bucket: String,
+    /// S3 region (e.g. `af-south-1`, `us-east-1`).
     /// S3 region (e.g. `ug-central-1` or `ug-kampala`).
     #[serde(default = "default_s3_region")]
     pub s3_region: String,
