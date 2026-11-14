@@ -4421,9 +4421,9 @@
       <button data-i18n="viewingBanner.switchEditing" id="viewingBannerEdit" type="button">Switch to editing</button>
     </div>
 
-    <button id="tapToEditPill" class="tap-to-edit-pill" type="button" aria-label="Tap to edit document" hidden>
+    <button data-i18n-label="mobile.tapToEditAria" id="tapToEditPill" class="tap-to-edit-pill" type="button" aria-label="Tap to edit document" hidden>
       <span class="ms" aria-hidden="true">edit</span>
-      <span class="tap-to-edit-label">Tap to Edit</span>
+      <span data-i18n="mobile.tapToEdit" class="tap-to-edit-label">Tap to Edit</span>
     </button>
 
     <!-- VERSION PREVIEW (docs/139 §8.4). The same bar shape as the two review
@@ -5102,7 +5102,7 @@
              keeps the same picker and the two reflect each other (docs/124 §5).
              Priority 2: shed before the page count on a narrow window, kept
              ahead of the mode label. -->
-        <button data-i18n-title="ui.language.title" data-i18n-label="ui.language.label" id="languageStatus" type="button" class="footer-language" data-status-priority="2" title="Language" aria-label="Language" aria-haspopup="menu" aria-controls="languageMenu" aria-expanded="false"><span class="ms" aria-hidden="true">language</span><span id="languageStatusLabel" class="footer-language-label">English</span></button>
+        <button data-i18n-title="ui.language.title" data-i18n-label="ui.language.label" id="languageStatus" type="button" class="footer-language" data-status-priority="2" title="Language" aria-label="Language" aria-haspopup="menu" aria-controls="languageMenu" aria-expanded="false"><span class="ms" aria-hidden="true">language</span><span data-i18n="language.current" id="languageStatusLabel" class="footer-language-label">English</span></button>
         <span class="zoom">
           <button data-i18n-title="ui.zoomOut.title" data-i18n-label="ui.zoomOut.label" id="zoomOut" type="button" class="zbtn" title="Zoom out" aria-label="Zoom out"><span class="ms" aria-hidden="true">remove</span></button>
           <span class="zoom-value-control">

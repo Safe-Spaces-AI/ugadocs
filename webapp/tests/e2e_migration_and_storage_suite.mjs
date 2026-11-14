@@ -266,7 +266,34 @@ async function main() {
     (err) => err.statusCode === 403,
     "Non-admin cannot export audit logs"
   );
-  console.log("✓ Strict RBAC confirmed: regular members are forbidden (403) from storage admin & audit export");
+  await assert.rejects(
+    async () => await post("/api/admin/storage/restore", { backup_id: backup.id }, memberToken),
+    (err) => err.statusCode === 403,
+    "Non-admin cannot restore storage backups"
+  );
+  console.log("✓ Strict RBAC confirmed: regular members are forbidden (403) from storage admin & restore");
+
+  // 10. Test Disaster Recovery State Restoration (POST /api/admin/storage/restore)
+  await assert.rejects(
+    async () => await post("/api/admin/storage/restore", { backup_id: "nonexistent_backup_999" }, adminToken),
+    (err) => err.statusCode === 404,
+    "Restoring non-existent backup must return 404"
+  );
+
+  const restoreResult = await post("/api/admin/storage/restore", { backup_id: backup.id }, adminToken);
+  assert.equal(restoreResult.status, 200);
+  assert.equal(restoreResult.body.ok, true);
+  assert.ok(restoreResult.body.message.includes(backup.id));
+  console.log(`✓ Disaster recovery snapshot restore verified from backup_id=${backup.id}`);
+
+  // Verify that an audit record for the restore action was logged
+  const auditLogsAfterRestore = await get("/api/admin/audit?limit=20", adminToken);
+  assert.equal(auditLogsAfterRestore.status, 200);
+  const auditList = auditLogsAfterRestore.body.audit || [];
+  const restoreAudit = auditList.find(l => l.action === "system_backup_restored");
+  assert.ok(restoreAudit, "Audit record 'system_backup_restored' must be present in audit trail");
+  assert.equal(restoreAudit.actor_email, adminEmail);
+  console.log("✓ Disaster recovery restore logged in sovereign enterprise audit trail");
 
   console.log("\n===============================================================================");
   console.log("  ALL MIGRATION SUITE, S3 STORAGE, BACKUP & PDF READ-FIRST TESTS PASSED!       ");

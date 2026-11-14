@@ -433,22 +433,30 @@ pub struct AiServerConfig {
 
 impl Default for AiServerConfig {
     fn default() -> Self {
-        let provider = std::env::var("OPENDOC_AI_PROVIDER").unwrap_or_else(|_| "builtin".to_string());
-        let base_url = std::env::var("OPENDOC_AI_BASE_URL").unwrap_or_else(|_| match provider.as_str() {
-            "openai" => "https://api.openai.com/v1".to_string(),
-            "anthropic" => "https://api.anthropic.com".to_string(),
-            "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai".to_string(),
-            "ollama" => "http://localhost:11434/v1".to_string(),
-            _ => "builtin://local-assistant".to_string(),
-        });
-        let model = std::env::var("OPENDOC_AI_MODEL").unwrap_or_else(|_| match provider.as_str() {
-            "openai" => "gpt-4o-mini".to_string(),
-            "anthropic" => "claude-3-5-sonnet-latest".to_string(),
-            "gemini" => "gemini-2.5-flash".to_string(),
-            "ollama" => "llama3.2:3b".to_string(),
-            _ => "opendoc-local-assistant-v1".to_string(),
-        });
-        let api_key = std::env::var("OPENDOC_AI_API_KEY").unwrap_or_default();
+        let provider = std::env::var("UGADOCS_AI_PROVIDER")
+            .or_else(|_| std::env::var("OPENDOC_AI_PROVIDER"))
+            .unwrap_or_else(|_| "builtin".to_string());
+        let base_url = std::env::var("UGADOCS_AI_BASE_URL")
+            .or_else(|_| std::env::var("OPENDOC_AI_BASE_URL"))
+            .unwrap_or_else(|_| match provider.as_str() {
+                "openai" => "https://api.openai.com/v1".to_string(),
+                "anthropic" => "https://api.anthropic.com".to_string(),
+                "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai".to_string(),
+                "ollama" => "http://localhost:11434/v1".to_string(),
+                _ => "builtin://local-assistant".to_string(),
+            });
+        let model = std::env::var("UGADOCS_AI_MODEL")
+            .or_else(|_| std::env::var("OPENDOC_AI_MODEL"))
+            .unwrap_or_else(|_| match provider.as_str() {
+                "openai" => "gpt-4o-mini".to_string(),
+                "anthropic" => "claude-3-5-sonnet-latest".to_string(),
+                "gemini" => "gemini-2.5-flash".to_string(),
+                "ollama" => "llama3.2:3b".to_string(),
+                _ => "opendoc-local-assistant-v1".to_string(),
+            });
+        let api_key = std::env::var("UGADOCS_AI_API_KEY")
+            .or_else(|_| std::env::var("OPENDOC_AI_API_KEY"))
+            .unwrap_or_default();
         Self {
             enabled: true,
             provider,
@@ -930,20 +938,34 @@ impl HubStore {
         // Seed a default demo account + workspace if the store is brand new so self-hosters
         // can sign in immediately or register their own account.
         if store.users.is_empty() {
-            let _ = store.register_user("admin@ugadocs.ug", "Enterprise Admin", "ugadocs-admin");
-            let _ = store.register_user("ada@opendoc.local", "Ada Lovelace", "password123");
-            let _ = store.register_user("grace@opendoc.local", "Grace Hopper", "opendoc-team");
-            if let Some(mut adm) = store.user_by_email("admin@ugadocs.ug").cloned() {
+            let admin_email = std::env::var("UGADOCS_ADMIN_EMAIL")
+                .or_else(|_| std::env::var("OPENDOC_ADMIN_EMAIL"))
+                .unwrap_or_else(|_| "admin@ugadocs.ug".to_string());
+            let admin_pass = std::env::var("UGADOCS_ADMIN_PASSWORD")
+                .or_else(|_| std::env::var("OPENDOC_ADMIN_PASSWORD"))
+                .unwrap_or_else(|_| "ugadocs-admin".to_string());
+            let admin_name = std::env::var("UGADOCS_ADMIN_NAME")
+                .unwrap_or_else(|_| "Enterprise Admin".to_string());
+            let seed_demo = std::env::var("UGADOCS_SEED_DEMO_USERS")
+                .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+                .unwrap_or(true);
+
+            let _ = store.register_user(&admin_email, &admin_name, &admin_pass);
+            if let Some(mut adm) = store.user_by_email(&admin_email).cloned() {
                 adm.is_admin = true;
                 store.users.insert(adm.id.clone(), adm);
             }
-            if let Some(mut ada) = store.user_by_email("ada@opendoc.local").cloned() {
-                ada.is_admin = true;
-                store.users.insert(ada.id.clone(), ada.clone());
-                if let Some(grace) = store.user_by_email("grace@opendoc.local").cloned()
-                    && let Some(ws) = store.workspaces.values().next().cloned()
-                {
-                    let _ = store.add_workspace_member(&ada.id, &ws.id, &grace.email, "editor");
+            if seed_demo {
+                let _ = store.register_user("ada@opendoc.local", "Ada Lovelace", "password123");
+                let _ = store.register_user("grace@opendoc.local", "Grace Hopper", "opendoc-team");
+                if let Some(mut ada) = store.user_by_email("ada@opendoc.local").cloned() {
+                    ada.is_admin = true;
+                    store.users.insert(ada.id.clone(), ada.clone());
+                    if let Some(grace) = store.user_by_email("grace@opendoc.local").cloned()
+                        && let Some(ws) = store.workspaces.values().next().cloned()
+                    {
+                        let _ = store.add_workspace_member(&ada.id, &ws.id, &grace.email, "editor");
+                    }
                 }
             }
         } else {
@@ -1086,6 +1108,18 @@ impl HubStore {
             return Err(StoreError::BadRequest(
                 "An account with this email already exists.".to_string(),
             ));
+        }
+        if !self.users.is_empty()
+            && self.security_config.enforce_strict_domain
+            && !self.security_config.allowed_domains.is_empty()
+        {
+            let domain = email.rsplit('@').next().unwrap_or("");
+            if !self.security_config.allowed_domains.iter().any(|d| d.eq_ignore_ascii_case(domain)) {
+                return Err(StoreError::BadRequest(format!(
+                    "Registration restricted to approved email domain(s): [{}]",
+                    self.security_config.allowed_domains.join(", ")
+                )));
+            }
         }
         let user_id = generate_id("usr");
         let salt = generate_token("salt");
@@ -2684,6 +2718,96 @@ impl HubStore {
     #[must_use]
     pub fn list_backups(&self) -> &[BackupRecord] {
         &self.backups
+    }
+
+    /// Restores Hub state from an existing backup archive by backup ID.
+    pub fn restore_backup(
+        &mut self,
+        actor_id: &str,
+        actor_email: &str,
+        backup_id: &str,
+    ) -> Result<serde_json::Value, StoreError> {
+        let Some(path) = self.backup_path(backup_id) else {
+            return Err(StoreError::NotFound("Backup archive not found".to_string()));
+        };
+        let bytes = std::fs::read(&path)
+            .map_err(|e| StoreError::Io(format!("Failed to read backup archive: {e}")))?;
+        self.restore_backup_from_json(actor_id, actor_email, &bytes, Some(backup_id))
+    }
+
+    /// Restores Hub state from backup archive JSON bytes.
+    pub fn restore_backup_from_json(
+        &mut self,
+        actor_id: &str,
+        actor_email: &str,
+        backup_bytes: &[u8],
+        source_backup_id: Option<&str>,
+    ) -> Result<serde_json::Value, StoreError> {
+        let bundle: serde_json::Value = serde_json::from_slice(backup_bytes)
+            .map_err(|e| StoreError::BadRequest(format!("Invalid backup archive JSON: {e}")))?;
+
+        let state_str = bundle
+            .get("state_json")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| StoreError::BadRequest("Backup archive missing 'state_json'".to_string()))?;
+
+        let restored: PersistedState = serde_json::from_str(state_str)
+            .map_err(|e| StoreError::BadRequest(format!("Corrupted or incompatible hub state in backup: {e}")))?;
+
+        self.users = restored
+            .users
+            .into_iter()
+            .map(|(k, v)| (k, UserAccount::from(v)))
+            .collect();
+        self.sessions = restored.sessions;
+        self.workspaces = restored.workspaces;
+        self.documents = restored.documents;
+        self.room_to_doc = restored.room_to_doc;
+        self.invites = restored.invites;
+        self.email_config = restored.email_config;
+        self.email_log = restored.email_log;
+        self.security_config = restored.security_config;
+        self.collab_config = restored.collab_config;
+        self.storage_config = restored.storage_config;
+        self.mentions = restored.mentions;
+        self.ai_config = restored.ai_config;
+        self.ai_audit = restored.ai_audit;
+        self.email_groups = restored.email_groups;
+
+        if let Some(user) = self.users.get_mut(actor_id) {
+            user.is_admin = true;
+        }
+
+        let bid = source_backup_id
+            .or_else(|| bundle.get("backup_id").and_then(|v| v.as_str()))
+            .unwrap_or("");
+
+        let summary = serde_json::json!({
+            "ok": true,
+            "message": format!("Successfully restored system state from backup archive {bid}"),
+            "restored_at": unix_seconds(),
+            "restored_by": actor_email,
+            "backup_id": bid,
+            "users_count": self.users.len(),
+            "documents_count": self.documents.len(),
+            "workspaces_count": self.workspaces.len(),
+        });
+
+        self.record_audit(
+            actor_id,
+            actor_email,
+            "system_backup_restored",
+            "storage",
+            source_backup_id.unwrap_or("uploaded"),
+            &format!(
+                "Restored system backup: {} users, {} documents, {} workspaces",
+                self.users.len(), self.documents.len(), self.workspaces.len()
+            ),
+            None,
+        );
+
+        self.save_state()?;
+        Ok(summary)
     }
 
     /// Resolves path to a backup archive by ID.

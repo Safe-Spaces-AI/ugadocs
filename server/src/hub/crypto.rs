@@ -130,6 +130,8 @@ pub fn random_bytes_32(domain: &str) -> [u8; 32] {
         .map_or(0, |d| d.as_nanos());
     seed.extend_from_slice(&now_nanos.to_le_bytes());
     seed.extend_from_slice(&std::process::id().to_le_bytes());
+    let stack_val = 42u8;
+    seed.extend_from_slice(&((&raw const stack_val) as usize).to_le_bytes());
     #[cfg(unix)]
     {
         use std::io::Read as _;

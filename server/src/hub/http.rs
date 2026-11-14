@@ -308,7 +308,10 @@ impl HubServer {
         if let Some(cookie_hdr) = req.headers.get("cookie") {
             for part in cookie_hdr.split(';') {
                 let part = part.trim();
-                if let Some(val) = part.strip_prefix("opendoc_session=") {
+                if let Some(val) = part
+                    .strip_prefix("ugadocs_session=")
+                    .or_else(|| part.strip_prefix("opendoc_session="))
+                {
                     let trimmed = val.trim();
                     if let Some(user) = store.authenticate(trimmed) {
                         return Some((trimmed.to_owned(), user.clone()));
@@ -347,7 +350,7 @@ impl HubServer {
                 )
                 .with_header(
                     "Access-Control-Allow-Headers",
-                    "Content-Type, Authorization, X-AI-API-Key",
+                    "Content-Type, Authorization, X-AI-API-Key, X-Export-Format, X-Requested-With, X-Country-Code",
                 );
         }
 
@@ -403,6 +406,7 @@ impl HubServer {
             ("PUT", "/api/admin/storage/config") => self.handle_admin_put_storage_config(req),
             ("POST", "/api/admin/storage/backup") => self.handle_admin_create_backup(req),
             ("GET", "/api/admin/storage/backups") => self.handle_admin_list_backups(req),
+            ("POST", "/api/admin/storage/restore") => self.handle_admin_restore_backup(req),
             ("GET", "/api/admin/audit/export") => self.handle_admin_export_audit(req),
             ("GET", "/api/documents/migrate/providers") => self.handle_migrate_providers(req),
             ("POST", "/api/documents/migrate") => self.handle_migrate_document(req),
@@ -2966,6 +2970,34 @@ impl HubServer {
         )
     }
 
+    fn handle_admin_restore_backup(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required");
+        }
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let backup_id = body
+            .get("backup_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        if backup_id.is_empty() {
+            return HttpResponse::error(400, "bad_request", "backup_id is required");
+        }
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+
+        match store.restore_backup(&user.id, &user.email, backup_id) {
+            Ok(summary) => HttpResponse::json(200, &summary),
+            Err(err) => HttpResponse::store_err(&err),
+        }
+    }
+
     fn handle_admin_export_audit(&self, req: &HttpRequest) -> HttpResponse {
         let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
@@ -3183,8 +3215,11 @@ fn content_type_for(path: &Path) -> &'static str {
         "css" => "text/css; charset=utf-8",
         "json" | "map" => "application/json; charset=utf-8",
         "wasm" => "application/wasm",
+        "pdf" => "application/pdf",
         "svg" => "image/svg+xml",
         "png" => "image/png",
+        "webp" => "image/webp",
+        "jpeg" | "jpg" => "image/jpeg",
         "ico" => "image/x-icon",
         "woff2" => "font/woff2",
         "ttf" => "font/ttf",
@@ -3277,7 +3312,7 @@ fn parse_request_header(header_text: &str) -> Option<(String, String, BTreeMap<S
 
 fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Result<()> {
     let mut head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nX-Frame-Options: SAMEORIGIN\r\n",
         resp.status,
         resp.reason,
         resp.content_type,

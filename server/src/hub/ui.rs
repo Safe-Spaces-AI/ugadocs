@@ -2017,7 +2017,6 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         const res = await api("/api/admin/storage/backups");
         const tbody = document.getElementById("backups-tbody");
         if (!res.backups || !res.backups.length) {
-          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:24px;">No backups created yet. Click "Create Backup Vault Now" above to generate a snapshot.</td></tr>`;
           tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-secondary);padding:24px;">No backups created yet. Click "Create Backup Vault Now" above to generate a snapshot.</td></tr>`;
           return;
         }
@@ -2034,9 +2033,12 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
             <td>${drBadge}</td>
             <td>${b.created_by}</td>
             <td>
-              <a href="/api/admin/storage/backups/${b.id}/download" download="${b.filename}" style="text-decoration:none;">
-                <button type="button" class="secondary" style="padding:4px 10px;font-size:0.78rem;">⬇ Download</button>
-              </a>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <a href="/api/admin/storage/backups/${b.id}/download" download="${b.filename}" style="text-decoration:none;">
+                  <button type="button" class="secondary" style="padding:4px 8px;font-size:0.78rem;">⬇ Download</button>
+                </a>
+                <button type="button" class="secondary restore-backup-btn" data-id="${b.id}" data-filename="${b.filename}" style="padding:4px 8px;font-size:0.78rem;color:#b06000;border-color:#f9ab00;">🔄 Restore</button>
+              </div>
             </td>
           </tr>`;
         }).join("");
@@ -2091,6 +2093,32 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
 
     document.getElementById("refresh-backups-btn")?.addEventListener("click", () => {
       loadBackups();
+    });
+
+    document.getElementById("backups-tbody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".restore-backup-btn");
+      if (!btn) return;
+      const backupId = btn.dataset.id;
+      const filename = btn.dataset.filename || backupId;
+      const confirmed = window.confirm(
+        "Are you sure you want to restore the vault from " + filename + " (" + backupId + ")?\n\n" +
+        "This will restore documents, security policies, and access controls from this backup archive into the current vault."
+      );
+      if (!confirmed) return;
+      showStatus("Restoring system state from backup archive " + backupId + "...");
+      try {
+        const res = await api("/api/admin/storage/restore", {
+          method: "POST",
+          body: JSON.stringify({ backup_id: backupId }),
+        });
+        showStatus("Restore successful! " + (res.message || "State restored from archive."));
+        loadStats();
+        loadDocuments();
+        loadAuditLogs();
+        loadBackups();
+      } catch (err) {
+        showStatus("Restore failed: " + err.message, true);
+      }
     });
 
     // Auth Form

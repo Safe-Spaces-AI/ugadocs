@@ -70,3 +70,5 @@ hub-data/
 
 # The wasm render bench is outside the workspace; its lock is local only (docs/179 §2).
 /benchmarks/render-wasm/Cargo.lock
+/screenshots/
+
