@@ -357,8 +357,8 @@ impl HubServer {
         let m = req.method.as_str();
         let p = req.path.as_str();
 
-        match (m, p) {
-            ("GET", "/healthz") => HttpResponse::json(
+        if m == "GET" && p == "/healthz" {
+            return HttpResponse::json(
                 200,
                 &serde_json::json!({
                     "status": "ok",
@@ -366,7 +366,66 @@ impl HubServer {
                     "brand": "Ugadocs",
                     "tagline": "Uganda's Enterprise Docs",
                 }),
-            ),
+            );
+        }
+
+        // Platform-wide VPN and proxy security perimeter check
+        let origin = self.client_origin(req);
+        if origin.is_proxy {
+            let authed = self.authenticate(req);
+            let should_block = if let Ok(mut store) = self.store.lock() {
+                if store.security_config().block_all_proxies {
+                    let actor_email = authed
+                        .as_ref()
+                        .map(|(_, u)| u.email.clone())
+                        .unwrap_or_else(|| "guest".to_string());
+                    let actor_id = authed
+                        .as_ref()
+                        .map(|(_, u)| u.id.clone())
+                        .unwrap_or_else(|| "guest".to_string());
+                    let reason = origin
+                        .proxy_reason
+                        .as_deref()
+                        .unwrap_or("Proxy or VPN signature detected");
+                    store.record_audit(
+                        &actor_id,
+                        &actor_email,
+                        "security_proxy_blocked",
+                        "platform",
+                        p,
+                        &format!("Platform access denied: VPN/proxy detected ({reason})"),
+                        Some(&origin.ip),
+                    );
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if should_block {
+                return HttpResponse::json(
+                    403,
+                    &serde_json::json!({
+                        "error": {
+                            "code": "proxy_forbidden",
+                            "message": format!(
+                                "Access denied: proxy, VPN or anonymizer connections are strictly prohibited across this platform ({}).",
+                                origin.proxy_reason.as_deref().unwrap_or("Proxy/VPN detected")
+                            ),
+                            "origin": {
+                                "ip": origin.ip,
+                                "country": origin.country,
+                                "is_proxy": origin.is_proxy,
+                                "proxy_reason": origin.proxy_reason,
+                            }
+                        }
+                    }),
+                );
+            }
+        }
+
+        match (m, p) {
             ("GET", "/" | "/hub" | "/hub/") => HttpResponse::bytes(
                 200,
                 "text/html; charset=utf-8",
@@ -412,7 +471,14 @@ impl HubServer {
             ("POST", "/api/documents/migrate") => self.handle_migrate_document(req),
             ("GET", "/api/email-groups") => self.handle_list_email_groups(req),
             ("POST", "/api/email-groups") => self.handle_create_email_group(req),
+            ("GET", "/api/notifications") => self.handle_list_notifications(req),
+            ("POST", "/api/notifications/read-all") => self.handle_mark_all_notifications_read(req),
             _ => {
+                if let Some(rest) = p.strip_prefix("/api/notifications/") {
+                    if let Some(id) = rest.strip_suffix("/read") && m == "POST" {
+                        return self.handle_mark_notification_read(req, id);
+                    }
+                }
                 if let Some(group_id) = p.strip_prefix("/api/email-groups/") {
                     if m == "PUT" {
                         return self.handle_update_email_group(req, group_id);
@@ -444,6 +510,9 @@ impl HubServer {
                         if m == "GET" {
                             return self.handle_get_document_content(req, doc_id);
                         }
+                    }
+                    if let Some(doc_id) = rest.strip_suffix("/activity") && m == "GET" {
+                        return self.handle_get_document_activity(req, doc_id);
                     }
                     if let Some(doc_id) = rest.strip_suffix("/copy") && m == "POST" {
                         return self.handle_copy_document(req, doc_id);
@@ -1184,6 +1253,94 @@ impl HubServer {
         }
     }
 
+    fn handle_list_notifications(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let limit = parse_query_param(&req.query, "limit")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(50);
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        let notifs = store.list_notifications(&user.id, limit);
+        let unread_count = store.unread_notification_count(&user.id);
+        HttpResponse::json(
+            200,
+            &serde_json::json!({
+                "notifications": notifs,
+                "unread_count": unread_count,
+            }),
+        )
+    }
+
+    fn handle_mark_all_notifications_read(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.mark_all_notifications_read(&user.id) {
+            Ok(count) => HttpResponse::json(
+                200,
+                &serde_json::json!({
+                    "marked_read": count,
+                    "unread_count": 0,
+                }),
+            ),
+            Err(err) => HttpResponse::store_err(&err),
+        }
+    }
+
+    fn handle_mark_notification_read(&self, req: &HttpRequest, notif_id: &str) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.mark_notification_read(&user.id, notif_id) {
+            Ok(_) => HttpResponse::json(
+                200,
+                &serde_json::json!({
+                    "id": notif_id,
+                    "read": true,
+                    "unread_count": store.unread_notification_count(&user.id),
+                }),
+            ),
+            Err(err) => HttpResponse::store_err(&err),
+        }
+    }
+
+    fn handle_get_document_activity(&self, req: &HttpRequest, doc_id: &str) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let limit = parse_query_param(&req.query, "limit")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(50);
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        let Some(doc) = store.document(doc_id) else {
+            return HttpResponse::error(404, "not_found", "document not found");
+        };
+        let role = store.resolve_document_role(doc, Some(&user.id));
+        if role.as_deref() != Some("owner") && !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "only the document owner can inspect activity logs");
+        }
+        let activity = store.list_document_activity(doc_id, limit);
+        HttpResponse::json(
+            200,
+            &serde_json::json!({
+                "document_id": doc_id,
+                "document_name": doc.name,
+                "activity": activity,
+            }),
+        )
+    }
+
     fn handle_list_document_invites(&self, req: &HttpRequest, doc_id: &str) -> HttpResponse {
         let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
@@ -1433,6 +1590,15 @@ impl HubServer {
                     ("security_domain_blocked", "domain_forbidden")
                 }
             };
+            if violation.kind == crate::hub::store::SecurityViolationKind::Proxy {
+                let _ = store.notify_owner_action(
+                    &doc.id,
+                    "vpn_blocked",
+                    actor_id,
+                    Some(&origin.ip),
+                    &format!("attempted to access file over VPN/proxy ({})", violation.message),
+                );
+            }
             store.record_audit(
                 actor_id,
                 actor_email,
@@ -1495,6 +1661,21 @@ impl HubServer {
 
         if let Err(msg) = self.rooms.get_or_open(room_id) {
             return HttpResponse::error(400, "invalid_room", &msg);
+        }
+
+        if let Some(ref u) = authed {
+            if u.id != doc.owner_id {
+                let origin = self.client_origin(req);
+                if let Ok(mut store) = self.store.lock() {
+                    let _ = store.notify_owner_action(
+                        &doc.id,
+                        "login_accessed",
+                        &u.id,
+                        Some(&origin.ip),
+                        &format!("logged in and accessed the document room with role `{granted_role}`"),
+                    );
+                }
+            }
         }
 
         let exp = unix_seconds() + DEFAULT_ROOM_JWT_TTL_SECS;

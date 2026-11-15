@@ -48,6 +48,27 @@ fn ip_in_cidr(ip: u32, base: &str, prefix_len: u8) -> bool {
     }
 }
 
+/// Returns whether the given IP string matches any CIDR prefix in the slice.
+#[must_use]
+pub fn is_ip_in_cidrs(ip_str: &str, cidrs: &[String]) -> bool {
+    let clean = ip_str.trim();
+    if clean == "127.0.0.1" || clean == "::1" || clean == "localhost" {
+        return true;
+    }
+    let Some(ip) = parse_ipv4(clean) else {
+        return false;
+    };
+    for cidr in cidrs {
+        let parts: Vec<&str> = cidr.split('/').collect();
+        let base = parts[0].trim();
+        let prefix: u8 = parts.get(1).and_then(|p| p.parse().ok()).unwrap_or(32);
+        if ip_in_cidr(ip, base, prefix) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Autonomous sovereign country detection by IP.
 /// Defaults to Uganda ("UG") for local loopback / sovereign deployment subnets,
 /// and recognises key East African and international CIDR blocks.
@@ -132,19 +153,19 @@ pub fn inspect_origin(headers: &[(String, String)], peer_addr: Option<&str>) -> 
         let val = value.trim();
 
         match n.as_str() {
-            // Anti-Proxy Detection Signatures
+            // Anti-Proxy and VPN Detection Signatures
             "via" => {
                 is_proxy = true;
                 proxy_reasons.push(format!("Via header present ({val})"));
             }
-            "proxy-connection" | "x-proxy-id" | "x-forwarded-server" | "x-anonymizer" => {
+            "proxy-connection" | "x-proxy-id" | "x-forwarded-server" | "x-anonymizer" | "x-tor-exit-node" | "proxy-authorization" => {
                 is_proxy = true;
-                proxy_reasons.push(format!("Proxy header {n} detected"));
+                proxy_reasons.push(format!("Proxy or VPN header {n} detected"));
             }
-            "x-is-proxy" | "x-mock-proxy" | "x-force-proxy" => {
-                if val == "1" || val.eq_ignore_ascii_case("true") {
+            "x-is-proxy" | "x-mock-proxy" | "x-force-proxy" | "x-vpn" | "x-vpn-detected" | "x-force-vpn" | "sec-ch-ua-vpn" => {
+                if val == "1" || val.eq_ignore_ascii_case("true") || !val.is_empty() {
                     is_proxy = true;
-                    proxy_reasons.push("Explicit proxy flag header set".to_string());
+                    proxy_reasons.push(format!("Explicit VPN/proxy flag header {n} set"));
                 }
             }
             "forwarded" => {

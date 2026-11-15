@@ -135,6 +135,9 @@ pub fn render_owner_security_alert_email(
     let (action_verb, badge_color, badge_text) = match action {
         "downloaded" => ("downloaded", "#c5221f", "📥 Document Downloaded"),
         "copied" => ("copied", "#b06000", "📋 Document Copied"),
+        "share_attempt_blocked" => ("attempted to be shared (blocked)", "#d93025", "⚠️ Unauthorized Share Blocked"),
+        "login_accessed" => ("accessed", "#188038", "👁️ Document Accessed"),
+        "vpn_blocked" => ("attempted to access over VPN (blocked)", "#d93025", "🛡️ VPN Access Blocked"),
         _ => ("shared", "#1a73e8", "👥 Document Reshared"),
     };
 

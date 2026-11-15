@@ -285,6 +285,42 @@ pub struct MentionNotice {
     pub created_at: u64,
 }
 
+/// An in-app security and activity notification for document owners and users.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct InAppNotification {
+    /// Unique notification ID (`ntf_...`).
+    pub id: String,
+    /// Recipient user ID (e.g. document owner/creator).
+    pub recipient_user_id: String,
+    /// Target document ID.
+    #[serde(default)]
+    pub document_id: Option<String>,
+    /// Target document title/name.
+    #[serde(default)]
+    pub document_title: Option<String>,
+    /// Actor user ID who performed or attempted the action.
+    pub actor_id: String,
+    /// Actor display name.
+    pub actor_name: String,
+    /// Actor email address.
+    pub actor_email: String,
+    /// Event category:
+    /// `"share_attempt_blocked"`, `"shared"`, `"login_accessed"`, `"downloaded"`, `"copied"`, `"vpn_blocked"`
+    pub event_type: String,
+    /// Short notification title.
+    pub title: String,
+    /// Informational message text.
+    pub message: String,
+    /// IP address of actor.
+    #[serde(default)]
+    pub ip_address: Option<String>,
+    /// Whether the recipient has read/cleared the notification.
+    #[serde(default)]
+    pub read: bool,
+    /// Creation timestamp (seconds since Unix epoch).
+    pub created_at: u64,
+}
+
 /// A collaboration invitation for a document.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentInvite {
@@ -370,7 +406,7 @@ impl Default for DocumentSecurityPolicy {
         Self {
             allowed_domains: Vec::new(),
             allowed_countries: Vec::new(),
-            block_proxies: false,
+            block_proxies: true,
             watermark: None,
             restrict_resharing: false,
             notify_on_download: true,
@@ -592,7 +628,7 @@ impl Default for SecuritySettingsConfig {
         Self {
             geofence_enabled: false,
             default_allowed_countries: vec!["UG".to_string()],
-            block_all_proxies: false,
+            block_all_proxies: true,
             allowed_domains: vec!["ugadocs.ug".to_string(), "go.ug".to_string()],
             enforce_strict_domain: false,
             trusted_cidrs: vec![
@@ -790,6 +826,8 @@ struct PersistedState {
     ai_audit: Vec<AiAuditRecord>,
     #[serde(default)]
     email_groups: BTreeMap<String, EmailGroup>,
+    #[serde(default)]
+    notifications: Vec<InAppNotification>,
 }
 
 /// Errors returned by [`HubStore`] operations.
@@ -890,6 +928,7 @@ pub struct HubStore {
     ai_config: AiServerConfig,
     ai_audit: Vec<AiAuditRecord>,
     email_groups: BTreeMap<String, EmailGroup>,
+    notifications: Vec<InAppNotification>,
 }
 
 impl HubStore {
@@ -934,6 +973,7 @@ impl HubStore {
             ai_config: state.ai_config,
             ai_audit: state.ai_audit,
             email_groups: state.email_groups,
+            notifications: state.notifications,
         };
         // Seed a default demo account + workspace if the store is brand new so self-hosters
         // can sign in immediately or register their own account.
@@ -1053,6 +1093,7 @@ impl HubStore {
             ai_config: self.ai_config.clone(),
             ai_audit: self.ai_audit.clone(),
             email_groups: self.email_groups.clone(),
+            notifications: self.notifications.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&persisted)
             .map_err(|e| StoreError::Io(e.to_string()))?;
@@ -1557,6 +1598,13 @@ impl HubStore {
             .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
         let actor_role = self.resolve_document_role(doc, Some(actor_id));
         if actor_role.as_deref() != Some("owner") {
+            let _ = self.notify_owner_action(
+                doc_id,
+                "share_attempt_blocked",
+                actor_id,
+                None,
+                "attempted to change sharing permissions without owner authorization",
+            );
             return Err(StoreError::Forbidden(
                 "Only an owner of this document may change sharing permissions.".to_string(),
             ));
@@ -1596,6 +1644,17 @@ impl HubStore {
         doc.updated_at = unix_seconds();
         let updated = doc.clone();
         self.save_state()?;
+
+        if actor_id != updated.owner_id {
+            let _ = self.notify_owner_action(
+                doc_id,
+                "shared",
+                actor_id,
+                None,
+                &format!("updated document permissions (target: {target_email_or_id:?}, role: {role:?}, public: {public_role:?})"),
+            );
+        }
+
         Ok(updated)
     }
 
@@ -1618,20 +1677,46 @@ impl HubStore {
                 "Unknown collaboration role `{role}`."
             )));
         }
-        let (doc_name, allowed_domains, owner_id, notify_on_share) = {
+        let (doc_name, allowed_domains, owner_id, _notify_on_share) = {
             let doc = self
                 .documents
                 .get(doc_id)
                 .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
             let actor_role = self.resolve_document_role(doc, Some(inviter_id));
             if actor_role.as_deref() != Some("owner") && actor_role.as_deref() != Some("editor") {
+                let _ = self.notify_owner_action(
+                    doc_id,
+                    "share_attempt_blocked",
+                    inviter_id,
+                    None,
+                    &format!("attempted to share / invite {clean_email} as {role} without permission (role hierarchy violation)"),
+                );
                 return Err(StoreError::Forbidden(
-                    "Only an owner or editor may invite collaborators.".to_string(),
+                    "Hierarchy violation: only an owner or editor may invite collaborators.".to_string(),
+                ));
+            }
+            if actor_role.as_deref() == Some("editor") && role == "owner" {
+                let _ = self.notify_owner_action(
+                    doc_id,
+                    "share_attempt_blocked",
+                    inviter_id,
+                    None,
+                    &format!("editor attempted to escalate privilege by granting owner role to {clean_email}"),
+                );
+                return Err(StoreError::Forbidden(
+                    "Hierarchy violation: editors cannot grant owner permissions.".to_string(),
                 ));
             }
             if doc.security.restrict_resharing && doc.owner_id != inviter_id {
                 let is_admin = self.users.get(inviter_id).is_some_and(|u| u.is_admin);
                 if !is_admin {
+                    let _ = self.notify_owner_action(
+                        doc_id,
+                        "share_attempt_blocked",
+                        inviter_id,
+                        None,
+                        &format!("attempted to reshare with {clean_email} as {role} while resharing is restricted"),
+                    );
                     return Err(StoreError::Forbidden(
                         "Resharing is restricted: only the document owner can invite collaborators or share this document.".to_string(),
                     ));
@@ -1652,6 +1737,13 @@ impl HubStore {
                 email_domain == clean_d || email_domain.ends_with(&format!(".{clean_d}"))
             });
             if !matched {
+                let _ = self.notify_owner_action(
+                    doc_id,
+                    "share_attempt_blocked",
+                    inviter_id,
+                    None,
+                    &format!("attempted to invite outside organization domain(s) ({clean_email})"),
+                );
                 return Err(StoreError::BadRequest(format!(
                     "Cannot invite {clean_email}: document access is restricted to domain(s) [{}].",
                     allowed_domains.join(", ")
@@ -1731,7 +1823,7 @@ impl HubStore {
             None,
         );
 
-        if notify_on_share && owner_id != inviter_id {
+        if owner_id != inviter_id {
             let _ = self.notify_owner_action(
                 doc_id,
                 "shared",
@@ -2115,6 +2207,102 @@ impl HubStore {
         });
         self.save_state()?;
         Ok("notified")
+    }
+
+    /// Checks whether an IP is in the trusted network CIDR list.
+    #[must_use]
+    pub fn is_trusted_ip(&self, ip: &str) -> bool {
+        crate::hub::geo::is_ip_in_cidrs(ip, &self.security_config.trusted_cidrs)
+    }
+
+    /// Records an in-app notification for a user.
+    pub fn record_in_app_notification(
+        &mut self,
+        recipient_user_id: &str,
+        doc_id: Option<&str>,
+        doc_title: Option<&str>,
+        actor_id: &str,
+        actor_name: &str,
+        actor_email: &str,
+        event_type: &str,
+        title: &str,
+        message: &str,
+        ip_address: Option<&str>,
+    ) {
+        let notif = InAppNotification {
+            id: generate_id("ntf"),
+            recipient_user_id: recipient_user_id.to_string(),
+            document_id: doc_id.map(str::to_string),
+            document_title: doc_title.map(str::to_string),
+            actor_id: actor_id.to_string(),
+            actor_name: actor_name.to_string(),
+            actor_email: actor_email.to_string(),
+            event_type: event_type.to_string(),
+            title: title.to_string(),
+            message: message.to_string(),
+            ip_address: ip_address.map(str::to_string),
+            read: false,
+            created_at: unix_seconds(),
+        };
+        self.notifications.insert(0, notif);
+        if self.notifications.len() > 1000 {
+            self.notifications.truncate(1000);
+        }
+    }
+
+    /// Lists in-app notifications for a user.
+    #[must_use]
+    pub fn list_notifications(&self, user_id: &str, limit: usize) -> Vec<InAppNotification> {
+        self.notifications
+            .iter()
+            .filter(|n| n.recipient_user_id == user_id)
+            .take(limit)
+            .cloned()
+            .collect()
+    }
+
+    /// Counts unread in-app notifications for a user.
+    #[must_use]
+    pub fn unread_notification_count(&self, user_id: &str) -> usize {
+        self.notifications
+            .iter()
+            .filter(|n| n.recipient_user_id == user_id && !n.read)
+            .count()
+    }
+
+    /// Marks a single notification as read.
+    pub fn mark_notification_read(&mut self, user_id: &str, notif_id: &str) -> Result<bool, StoreError> {
+        if let Some(n) = self.notifications.iter_mut().find(|n| n.id == notif_id && n.recipient_user_id == user_id) {
+            n.read = true;
+            self.save_state()?;
+            Ok(true)
+        } else {
+            Err(StoreError::NotFound("Notification not found.".to_string()))
+        }
+    }
+
+    /// Marks all notifications for a user as read.
+    pub fn mark_all_notifications_read(&mut self, user_id: &str) -> Result<usize, StoreError> {
+        let mut count = 0;
+        for n in self.notifications.iter_mut().filter(|n| n.recipient_user_id == user_id && !n.read) {
+            n.read = true;
+            count += 1;
+        }
+        if count > 0 {
+            self.save_state()?;
+        }
+        Ok(count)
+    }
+
+    /// Lists in-app activity log entries for a specific document.
+    #[must_use]
+    pub fn list_document_activity(&self, doc_id: &str, limit: usize) -> Vec<InAppNotification> {
+        self.notifications
+            .iter()
+            .filter(|n| n.document_id.as_deref() == Some(doc_id))
+            .take(limit)
+            .cloned()
+            .collect()
     }
 
     /// Appends a message to a room's chat transcript.
@@ -2773,6 +2961,7 @@ impl HubStore {
         self.ai_config = restored.ai_config;
         self.ai_audit = restored.ai_audit;
         self.email_groups = restored.email_groups;
+        self.notifications = restored.notifications;
 
         if let Some(user) = self.users.get_mut(actor_id) {
             user.is_admin = true;
@@ -2901,6 +3090,20 @@ impl HubStore {
             return Ok(());
         }
 
+        let now = unix_seconds();
+        if action == "login_accessed" {
+            let is_duplicate = self.notifications.iter().any(|n| {
+                n.recipient_user_id == owner_id
+                    && n.document_id.as_deref() == Some(doc_id)
+                    && n.actor_id == actor_id
+                    && n.event_type == "login_accessed"
+                    && now.saturating_sub(n.created_at) < 300
+            });
+            if is_duplicate {
+                return Ok(());
+            }
+        }
+
         let owner = self
             .users
             .get(&owner_id)
@@ -2912,6 +3115,29 @@ impl HubStore {
         } else {
             ("Collaborator".to_string(), "collaborator".to_string())
         };
+
+        let notif_title = match action {
+            "downloaded" => "Document Downloaded",
+            "copied" => "Document Copied",
+            "shared" => "Document Shared",
+            "share_attempt_blocked" => "Unauthorized Share Attempt Blocked",
+            "login_accessed" => "Document Accessed",
+            "vpn_blocked" => "VPN Access Blocked",
+            _ => "Document Security Alert",
+        };
+
+        self.record_in_app_notification(
+            &owner_id,
+            Some(doc_id),
+            Some(&doc_name),
+            actor_id,
+            &actor_name,
+            &actor_email,
+            action,
+            notif_title,
+            &format!("{actor_name} ({actor_email}) {details} for \"{doc_name}\"."),
+            actor_ip,
+        );
 
         let (subj, body_html) = crate::hub::email::render_owner_security_alert_email(
             &owner.name,

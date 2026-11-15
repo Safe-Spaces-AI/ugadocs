@@ -296,8 +296,117 @@ async function main() {
   assert.equal(delRes.body.deleted, true);
   console.log(`✓ Deleted email group: ${groupId}`);
 
+  // 8. In-App Notification Feed & Activity Verification
+  console.log("\n[Test 6] In-App Notifications Feed & Activity Verification");
+  const notifRes = await get("/api/notifications", ownerToken);
+  assert.equal(notifRes.status, 200);
+  assert.ok(Array.isArray(notifRes.body.notifications));
+  assert.ok(notifRes.body.unread_count > 0, "Owner should have unread notifications");
+  console.log(`✓ Retrieved ${notifRes.body.notifications.length} in-app notification(s), unread: ${notifRes.body.unread_count}`);
+
+  const notifEventTypes = notifRes.body.notifications.map((n) => n.event_type);
+  assert.ok(notifEventTypes.includes("downloaded"), "In-app notifications must record downloaded event");
+  assert.ok(notifEventTypes.includes("copied"), "In-app notifications must record copied event");
+  assert.ok(notifEventTypes.includes("shared"), "In-app notifications must record shared event");
+  console.log("✓ In-app feed contains downloaded, copied, and shared events with document details");
+
+  // 9. Role Hierarchy Enforcement & Blocked Share Attempts
+  console.log("\n[Test 7] Role Hierarchy Enforcement & Unauthorized Share Logging");
+  const viewerToken = await obtainToken("consultant@external.com", "password123", "Consultant External");
+
+  // Attempt 7A: Viewer tries to invite/share
+  try {
+    await post(
+      `/api/documents/${docId}/invites`,
+      { email: "spy@competitor.com", role: "viewer" },
+      viewerToken
+    );
+    assert.fail("Viewer should NOT be able to invite collaborators!");
+  } catch (err) {
+    assert.equal(err.statusCode, 403);
+    assert.ok(
+      err.response?.error?.message?.includes("Hierarchy violation") ||
+      err.response?.error?.message?.includes("hierarchy") ||
+      err.response?.error?.message?.includes("permission"),
+      "Error must indicate hierarchy violation"
+    );
+    console.log("✓ Viewer invite rejected with 403 Hierarchy violation");
+  }
+
+  // Attempt 7B: Editor tries to grant owner role
+  try {
+    await post(
+      `/api/documents/${docId}/invites`,
+      { email: "friend@ministry.go.ug", role: "owner" },
+      collabToken
+    );
+    assert.fail("Editor should NOT be able to grant owner role!");
+  } catch (err) {
+    assert.equal(err.statusCode, 403);
+    assert.ok(
+      err.response?.error?.message?.includes("Hierarchy violation") ||
+      err.response?.error?.message?.includes("owner permissions"),
+      "Error must indicate editor cannot grant owner"
+    );
+    console.log("✓ Privilege escalation attempt rejected with 403 Hierarchy violation");
+  }
+
+  // Verify owner in-app notification logs captured the blocked share attempts
+  const updatedNotifs = await get("/api/notifications", ownerToken);
+  const blockedNotifs = updatedNotifs.body.notifications.filter((n) => n.event_type === "share_attempt_blocked");
+  assert.ok(blockedNotifs.length > 0, "Owner must receive in-app notifications of blocked share attempts");
+  console.log(`✓ Owner received ${blockedNotifs.length} in-app alert(s) for blocked share attempts:`, blockedNotifs[0].title);
+
+  // 10. Document-Specific Activity Log Endpoint
+  console.log("\n[Test 8] Document-Specific Activity Log Endpoint (/api/documents/:id/activity)");
+  const activityRes = await get(`/api/documents/${docId}/activity`, ownerToken);
+  assert.equal(activityRes.status, 200);
+  assert.equal(activityRes.body.document_id, docId);
+  assert.ok(Array.isArray(activityRes.body.activity));
+  assert.ok(activityRes.body.activity.length >= 3, "Activity log must contain at least 3 events");
+  console.log(`✓ Document activity log retrieved with ${activityRes.body.activity.length} event(s)`);
+
+  // Non-owner collaborator cannot access document activity
+  try {
+    await get(`/api/documents/${docId}/activity`, collabToken);
+    assert.fail("Non-owner should not be permitted to read document activity logs");
+  } catch (err) {
+    assert.equal(err.statusCode, 403);
+    console.log("✓ Non-owner document activity inspection rejected with 403 Forbidden");
+  }
+
+  // 11. Platform-Wide VPN & Proxy Blocking
+  console.log("\n[Test 9] Platform-Wide VPN & Proxy Perimeter Gate");
+  try {
+    await get("/api/documents", ownerToken, { "X-Vpn": "true" });
+    assert.fail("Request with X-Vpn should be blocked platform-wide!");
+  } catch (err) {
+    assert.equal(err.statusCode, 403);
+    assert.equal(err.response?.error?.code, "proxy_forbidden");
+    console.log("✓ Platform API access on VPN blocked with 403 proxy_forbidden");
+  }
+
+  try {
+    await get("/api/workspaces", ownerToken, { "Via": "1.1 anonymizer.vpn.net" });
+    assert.fail("Request with Via header should be blocked platform-wide!");
+  } catch (err) {
+    assert.equal(err.statusCode, 403);
+    assert.equal(err.response?.error?.code, "proxy_forbidden");
+    console.log("✓ Platform API access via anonymizer proxy blocked with 403 proxy_forbidden");
+  }
+
+  // 12. Mark All Notifications Read
+  console.log("\n[Test 10] Mark All Notifications Read");
+  const markReadRes = await post("/api/notifications/read-all", {}, ownerToken);
+  assert.equal(markReadRes.status, 200);
+  assert.equal(markReadRes.body.unread_count, 0);
+
+  const afterRead = await get("/api/notifications", ownerToken);
+  assert.equal(afterRead.body.unread_count, 0);
+  console.log("✓ All owner notifications successfully marked as read (unread_count: 0)");
+
   console.log("\n===============================================================================");
-  console.log("  ALL TESTS PASSED: EMAIL GROUPS, RESHARING & OWNER NOTIFICATIONS VERIFIED      ");
+  console.log("  ALL TESTS PASSED: EMAIL GROUPS, PRIVACY, VPN & IN-APP ALERTS VERIFIED        ");
   console.log("===============================================================================\n");
 }
 

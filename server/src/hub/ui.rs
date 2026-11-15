@@ -4,7 +4,7 @@
 
 /// Complete HTML document for Ugadocs account management, collaboration, workspace,
 /// security audit, email dispatch, and sovereign AI administration.
-pub const DASHBOARD_HTML: &str = r#"<!doctype html>
+pub const DASHBOARD_HTML: &str = r##"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -351,6 +351,9 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
     </div>
     <div class="nav-tab" data-tab="groups" id="nav-tab-groups">
       <span>👥 Email Groups</span>
+    </div>
+    <div class="nav-tab" data-tab="notifications" id="nav-tab-notifications">
+      <span>🔔 In-App Alerts &amp; Logs <span id="notif-badge" class="badge" style="display:none;background:#d93025;color:#fff;padding:2px 7px;border-radius:10px;font-size:11px;margin-left:4px;">0</span></span>
     </div>
     <div class="nav-tab" data-tab="ai">
       <span>🧠 Sovereign AI Copilot</span>
@@ -702,6 +705,40 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               </tr>
             </thead>
             <tbody id="groups-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: In-App Activity & Security Alerts -->
+    <section id="tab-notifications" class="tab-pane hidden">
+      <div class="card">
+        <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">🔔 In-App Activity &amp; Security Alerts</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Real-time audit log of file shares, collaborator logins, download alerts, and blocked attempts for your documents.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="secondary" id="mark-all-read-btn" type="button">✓ Mark All Read</button>
+            <button class="secondary" id="refresh-notifs-btn" type="button">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Status / Event</th>
+                <th>Document</th>
+                <th>Actor</th>
+                <th>IP / Origin</th>
+                <th>Time</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="notifications-tbody"></tbody>
           </table>
         </div>
       </div>
@@ -1086,6 +1123,31 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
     </div>
   </div>
 
+  <!-- Document Activity Modal -->
+  <div id="doc-activity-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:760px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 id="doc-activity-title" style="margin:0;">📜 Document Activity &amp; Security Log</h3>
+        <button type="button" class="secondary" id="doc-activity-close">Close</button>
+      </div>
+      <p id="doc-activity-subtitle" style="color:var(--text-secondary);font-size:0.86rem;margin:0 0 14px 0;"></p>
+      <div class="table-responsive" style="max-height:360px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>Actor</th>
+              <th>IP / Origin</th>
+              <th>Time</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="doc-activity-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     let registerMode = false;
     let currentUser = null;
@@ -1121,6 +1183,10 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       return d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
+    function escapeHtml(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
     // Navigation Tabs
     document.querySelectorAll(".nav-tab").forEach(tab => {
       tab.addEventListener("click", () => {
@@ -1136,6 +1202,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         if (tab.dataset.tab === "storage") loadStorage();
         if (tab.dataset.tab === "email") loadEmail();
         if (tab.dataset.tab === "groups") loadGroups();
+        if (tab.dataset.tab === "notifications") loadNotifications();
       });
     });
 
@@ -1182,6 +1249,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
 
       loadDocuments();
       loadAiConfig();
+      loadNotifications();
     }
 
     // Documents
@@ -1249,12 +1317,17 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
             <button type="button" class="secondary share-btn" data-id="${doc.id}">Share</button>
             <button type="button" class="secondary copy-btn" data-id="${doc.id}" title="Make a duplicate copy">Copy</button>
             <button type="button" class="secondary download-btn" data-id="${doc.id}" title="Download document snapshot">Download</button>
+            <button type="button" class="secondary activity-btn" data-id="${doc.id}" data-name="${escapeHtml(doc.name || '')}" title="View document activity & logs">Activity</button>
           </div>
         </div>`;
       }).join("");
 
       document.querySelectorAll(".share-btn").forEach(b => {
         b.addEventListener("click", () => openShareModal(b.dataset.id));
+      });
+
+      document.querySelectorAll(".activity-btn").forEach(b => {
+        b.addEventListener("click", () => openDocActivityModal(b.dataset.id, b.dataset.name));
       });
 
       document.querySelectorAll(".copy-btn").forEach(b => {
@@ -2121,6 +2194,125 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       }
     });
 
+    // In-App Activity & Security Alerts
+    async function loadNotifications() {
+      try {
+        const res = await api("/api/notifications?limit=100");
+        const tbody = document.getElementById("notifications-tbody");
+        const badge = document.getElementById("notif-badge");
+        if (badge) {
+          if (res.unread_count > 0) {
+            badge.textContent = res.unread_count;
+            badge.style.display = "inline-block";
+          } else {
+            badge.style.display = "none";
+          }
+        }
+        if (!tbody) return;
+        const notifs = res.notifications || [];
+        if (!notifs.length) {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:30px;">No alerts or activity logs yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = notifs.map(n => {
+          let badgeColor = "#1a73e8";
+          let icon = "📢";
+          if (n.event_type === "share_attempt_blocked" || n.event_type === "vpn_blocked") {
+            badgeColor = "#d93025";
+            icon = "⚠️";
+          } else if (n.event_type === "shared") {
+            badgeColor = "#1a73e8";
+            icon = "👥";
+          } else if (n.event_type === "login_accessed") {
+            badgeColor = "#188038";
+            icon = "👁️";
+          } else if (n.event_type === "downloaded") {
+            badgeColor = "#c5221f";
+            icon = "📥";
+          } else if (n.event_type === "copied") {
+            badgeColor = "#b06000";
+            icon = "📋";
+          }
+          const unreadBg = n.read ? "" : "background:rgba(26,115,232,0.06);font-weight:600;";
+          return `<tr style="${unreadBg}">
+            <td><span class="badge" style="background:${badgeColor};color:#fff;">${icon} ${escapeHtml(n.title)}</span></td>
+            <td><strong>${escapeHtml(n.document_title || "-")}</strong></td>
+            <td>${escapeHtml(n.actor_name)} &lt;${escapeHtml(n.actor_email)}&gt;</td>
+            <td><code>${escapeHtml(n.ip_address || "Internal")}</code></td>
+            <td style="font-size:0.82rem;color:var(--text-secondary);">${formatDate(n.created_at)}</td>
+            <td style="font-size:0.86rem;">${escapeHtml(n.message)}</td>
+          </tr>`;
+        }).join("");
+      } catch (err) {
+        console.warn("Failed to load notifications:", err);
+      }
+    }
+
+    document.getElementById("mark-all-read-btn")?.addEventListener("click", async () => {
+      try {
+        await api("/api/notifications/read-all", { method: "POST" });
+        showStatus("All notifications marked as read.");
+        loadNotifications();
+      } catch (err) {
+        showStatus("Failed to mark notifications read: " + err.message, true);
+      }
+    });
+
+    document.getElementById("refresh-notifs-btn")?.addEventListener("click", loadNotifications);
+
+    async function openDocActivityModal(docId, docName) {
+      const modal = document.getElementById("doc-activity-modal");
+      const title = document.getElementById("doc-activity-title");
+      const sub = document.getElementById("doc-activity-subtitle");
+      const tbody = document.getElementById("doc-activity-tbody");
+      if (!modal) return;
+      title.textContent = "📜 Activity Log: " + docName;
+      sub.textContent = "Detailed security & access trail for document " + docId;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;">Loading activity...</td></tr>`;
+      modal.classList.remove("hidden");
+      try {
+        const res = await api(`/api/documents/${encodeURIComponent(docId)}/activity`);
+        const act = res.activity || [];
+        if (!act.length) {
+          tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-secondary);padding:24px;">No recorded activity yet for this document.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = act.map(n => {
+          let badgeColor = "#1a73e8";
+          let icon = "📢";
+          if (n.event_type === "share_attempt_blocked" || n.event_type === "vpn_blocked") {
+            badgeColor = "#d93025";
+            icon = "⚠️";
+          } else if (n.event_type === "shared") {
+            badgeColor = "#1a73e8";
+            icon = "👥";
+          } else if (n.event_type === "login_accessed") {
+            badgeColor = "#188038";
+            icon = "👁️";
+          } else if (n.event_type === "downloaded") {
+            badgeColor = "#c5221f";
+            icon = "📥";
+          } else if (n.event_type === "copied") {
+            badgeColor = "#b06000";
+            icon = "📋";
+          }
+          return `<tr>
+            <td><span class="badge" style="background:${badgeColor};color:#fff;">${icon} ${escapeHtml(n.title)}</span></td>
+            <td>${escapeHtml(n.actor_name)} &lt;${escapeHtml(n.actor_email)}&gt;</td>
+            <td><code>${escapeHtml(n.ip_address || "Internal")}</code></td>
+            <td style="font-size:0.82rem;color:var(--text-secondary);">${formatDate(n.created_at)}</td>
+            <td style="font-size:0.86rem;">${escapeHtml(n.message)}</td>
+          </tr>`;
+        }).join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:var(--danger);padding:20px;">Failed to load activity: ${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    document.getElementById("doc-activity-close")?.addEventListener("click", () => {
+      document.getElementById("doc-activity-modal")?.classList.add("hidden");
+    });
+
     // Auth Form
     document.getElementById("auth-toggle").addEventListener("click", () => {
       registerMode = !registerMode;
@@ -2162,4 +2354,4 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
   </script>
 </body>
 </html>
-"#;
+"##;
