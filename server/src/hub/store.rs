@@ -1129,15 +1129,19 @@ impl HubStore {
         password: &str,
     ) -> Result<(UserAccount, Session), StoreError> {
         let email = email.trim().to_ascii_lowercase();
-        let name = name.trim();
+        let name_owned: String = if name.trim().is_empty() {
+            email.split('@').next().unwrap_or("User").to_string()
+        } else {
+            name.trim().to_string()
+        };
         if email.is_empty() || !email.contains('@') || email.len() > 128 {
             return Err(StoreError::BadRequest(
                 "Please provide a valid email address.".to_string(),
             ));
         }
-        if name.is_empty() || name.len() > 120 {
+        if name_owned.len() > 120 {
             return Err(StoreError::BadRequest(
-                "Display name must be between 1 and 120 characters.".to_string(),
+                "Display name must not exceed 120 characters.".to_string(),
             ));
         }
         if password.len() < 6 {
@@ -1147,7 +1151,7 @@ impl HubStore {
         }
         if self.user_by_email(&email).is_some() {
             return Err(StoreError::BadRequest(
-                "An account with this email already exists.".to_string(),
+                "An account with this email already exists. Please sign in instead.".to_string(),
             ));
         }
         if !self.users.is_empty()
@@ -1171,8 +1175,8 @@ impl HubStore {
         let account = UserAccount {
             id: user_id.clone(),
             email,
-            name: name.to_string(),
-            initials: derive_initials(name),
+            initials: derive_initials(&name_owned),
+            name: name_owned,
             color,
             password_hash,
             salt,

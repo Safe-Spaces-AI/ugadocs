@@ -376,6 +376,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           Uganda's Sovereign Enterprise Document Engine
         </p>
       </div>
+      <div id="auth-error-banner" class="status-msg error" style="margin-bottom:16px;padding:10px 14px;font-size:0.86rem;display:none;"></div>
       <form id="auth-form">
         <div id="register-name-wrap" class="hidden">
           <label for="auth-name">Full Name</label>
@@ -2312,6 +2313,27 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("doc-activity-modal")?.classList.add("hidden");
     });
 
+    const authErrorBanner = document.getElementById("auth-error-banner");
+    function setAuthError(msg, isAlreadyExists = false) {
+      if (!authErrorBanner) return;
+      if (!msg) {
+        authErrorBanner.textContent = "";
+        authErrorBanner.style.display = "none";
+        return;
+      }
+      authErrorBanner.style.display = "block";
+      if (isAlreadyExists) {
+        authErrorBanner.innerHTML = `${escapeHtml(msg)} <a href="javascript:void(0)" id="auth-switch-to-login" style="color:inherit;font-weight:700;text-decoration:underline;margin-left:6px;">Sign in now</a>`;
+        document.getElementById("auth-switch-to-login")?.addEventListener("click", () => {
+          if (registerMode) document.getElementById("auth-toggle").click();
+          setAuthError("");
+          document.getElementById("auth-password").focus();
+        });
+      } else {
+        authErrorBanner.textContent = msg;
+      }
+    }
+
     // Auth Form
     document.getElementById("auth-toggle").addEventListener("click", () => {
       registerMode = !registerMode;
@@ -2319,14 +2341,17 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("auth-submit").textContent = registerMode ? "Register & Enter" : "Sign In";
       document.getElementById("auth-toggle").textContent = registerMode ? "Existing Account? Sign In" : "Create Account";
       document.getElementById("register-name-wrap").classList.toggle("hidden", !registerMode);
+      setAuthError("");
     });
 
     document.getElementById("auth-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = document.getElementById("auth-email").value.trim();
       const password = document.getElementById("auth-password").value;
-      const display_name = document.getElementById("auth-name").value.trim();
+      const rawName = document.getElementById("auth-name").value.trim();
+      const display_name = rawName || email.split("@")[0] || "User";
 
+      setAuthError("");
       try {
         const path = registerMode ? "/api/auth/register" : "/api/auth/login";
         const res = await api(path, {
@@ -2337,6 +2362,8 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         showStatus("Signed in as " + currentUser.email);
         renderApp();
       } catch (err) {
+        const isExists = err.message.toLowerCase().includes("already exists");
+        setAuthError(err.message, isExists);
         showStatus(err.message, true);
       }
     });

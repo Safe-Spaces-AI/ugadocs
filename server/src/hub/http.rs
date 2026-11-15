@@ -609,16 +609,20 @@ impl HubServer {
         let email = body
             .get("email")
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("");
+            .unwrap_or("")
+            .trim();
         let password = body
             .get("password")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
+        let fallback_name = email.split('@').next().unwrap_or("User");
         let display_name = body
             .get("display_name")
             .or_else(|| body.get("name"))
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("");
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(fallback_name);
 
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
