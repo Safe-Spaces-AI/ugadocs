@@ -372,6 +372,146 @@ pub struct EmailGroup {
     pub updated_at: u64,
 }
 
+/// An onboarded enterprise or public sector organization with dedicated support & quotas.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Organization {
+    /// Organization ID (`org_...`).
+    pub id: String,
+    /// Official organization name (e.g. "Ministry of Finance, Planning & Economic Dev").
+    pub name: String,
+    /// Associated internet domain (e.g. "finance.go.ug").
+    pub domain: String,
+    /// Enterprise tier ("sovereign_enterprise", "government", "corporate", "education", "standard").
+    pub tier: String,
+    /// Support SLA tier ("24_7_mission_critical", "priority", "standard").
+    pub support_tier: String,
+    /// Primary administrative contact name.
+    pub contact_name: String,
+    /// Official contact email.
+    pub contact_email: String,
+    /// Official contact telephone (optional).
+    #[serde(default)]
+    pub contact_phone: Option<String>,
+    /// Creation timestamp (Unix seconds).
+    pub created_at: u64,
+    /// Last update timestamp (Unix seconds).
+    pub updated_at: u64,
+    /// Organization status ("active", "suspended", "onboarding").
+    pub status: String,
+    /// Allocated clean usage quotas.
+    pub quotas: OrgQuotas,
+}
+
+/// Resource quotas allocated to an entire organization.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OrgQuotas {
+    /// Maximum allowed active documents.
+    pub max_documents: u64,
+    /// Maximum storage allocation in bytes.
+    pub max_storage_bytes: u64,
+    /// Maximum AI tokens allowed.
+    pub max_ai_tokens: u64,
+    /// Maximum registered member accounts with this domain.
+    pub max_members: u64,
+    /// Maximum daily document exports across all members.
+    pub max_daily_exports: u64,
+}
+
+impl Default for OrgQuotas {
+    fn default() -> Self {
+        Self {
+            max_documents: 10_000,
+            max_storage_bytes: 107_374_182_400, // 100 GB
+            max_ai_tokens: 20_000_000,          // 20M tokens
+            max_members: 200,
+            max_daily_exports: 500,
+        }
+    }
+}
+
+/// Live usage metrics calculated for an organization.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
+pub struct OrgUsageTelemetry {
+    pub document_count: u64,
+    pub storage_bytes: u64,
+    pub ai_tokens: u64,
+    pub member_count: u64,
+    pub exports_today: u64,
+    pub flagged_incidents: u64,
+    pub open_support_tickets: u64,
+}
+
+/// An enterprise assistance request or support ticket.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SupportTicket {
+    /// Ticket ID (`tkt_...`).
+    pub id: String,
+    /// Organization ID.
+    pub org_id: String,
+    /// Organization name.
+    pub org_name: String,
+    /// Requesting user ID.
+    pub user_id: String,
+    /// Requesting user email.
+    pub user_email: String,
+    /// Requesting user name.
+    pub user_name: String,
+    /// Ticket summary/subject.
+    pub subject: String,
+    /// Assistance category ("migration", "disaster_recovery", "security_dlp", "performance", "quota_increase", "general").
+    pub category: String,
+    /// Priority level ("critical", "high", "medium", "low").
+    pub priority: String,
+    /// Problem description or request details.
+    pub description: String,
+    /// Ticket status ("open", "in_investigation", "resolved").
+    pub status: String,
+    /// Resolution notes from sovereign engineers (optional).
+    #[serde(default)]
+    pub resolution_notes: Option<String>,
+    /// Creation timestamp (Unix seconds).
+    pub created_at: u64,
+    /// Last update timestamp (Unix seconds).
+    pub updated_at: u64,
+}
+
+/// A flagged suspicious activity or security misuse incident.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MisuseIncident {
+    /// Incident ID (`mis_...`).
+    pub id: String,
+    /// Associated organization ID (if resolved).
+    #[serde(default)]
+    pub org_id: Option<String>,
+    /// Offending actor user ID (if registered).
+    #[serde(default)]
+    pub actor_id: Option<String>,
+    /// Actor email or attested identity.
+    pub actor_email: String,
+    /// Misuse category ("rapid_bulk_export", "excessive_auth_failures", "proxy_bypass_attempt", "privilege_escalation_attempt", "quota_spike", "dlp_violation").
+    pub incident_type: String,
+    /// Severity level ("critical", "high", "warning").
+    pub severity: String,
+    /// Human-readable explanation and telemetry evidence.
+    pub details: String,
+    /// Client IP address.
+    #[serde(default)]
+    pub ip_address: Option<String>,
+    /// Target document ID (if applicable).
+    #[serde(default)]
+    pub document_id: Option<String>,
+    /// Target document title (if applicable).
+    #[serde(default)]
+    pub document_title: Option<String>,
+    /// Status ("flagged", "quarantined", "dismissed", "mitigated").
+    pub status: String,
+    /// Action taken notes (optional).
+    #[serde(default)]
+    pub action_taken: Option<String>,
+    /// Detection timestamp (Unix seconds).
+    pub created_at: u64,
+}
+
 /// Security and compliance policy attached to an individual document.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentSecurityPolicy {
@@ -828,6 +968,12 @@ struct PersistedState {
     email_groups: BTreeMap<String, EmailGroup>,
     #[serde(default)]
     notifications: Vec<InAppNotification>,
+    #[serde(default)]
+    organizations: BTreeMap<String, Organization>,
+    #[serde(default)]
+    support_tickets: Vec<SupportTicket>,
+    #[serde(default)]
+    misuse_incidents: Vec<MisuseIncident>,
 }
 
 /// Errors returned by [`HubStore`] operations.
@@ -929,6 +1075,9 @@ pub struct HubStore {
     ai_audit: Vec<AiAuditRecord>,
     email_groups: BTreeMap<String, EmailGroup>,
     notifications: Vec<InAppNotification>,
+    organizations: BTreeMap<String, Organization>,
+    support_tickets: Vec<SupportTicket>,
+    misuse_incidents: Vec<MisuseIncident>,
 }
 
 impl HubStore {
@@ -974,6 +1123,9 @@ impl HubStore {
             ai_audit: state.ai_audit,
             email_groups: state.email_groups,
             notifications: state.notifications,
+            organizations: state.organizations,
+            support_tickets: state.support_tickets,
+            misuse_incidents: state.misuse_incidents,
         };
         // Seed a default demo account + workspace if the store is brand new so self-hosters
         // can sign in immediately or register their own account.
@@ -1029,6 +1181,30 @@ impl HubStore {
             if updated {
                 let _ = store.save_state();
             }
+        }
+        if store.organizations.is_empty() {
+            let default_org = Organization {
+                id: "org_ugadocs_sovereign".to_string(),
+                name: "Government of Uganda & Enterprise Consortium".to_string(),
+                domain: "ugadocs.ug".to_string(),
+                tier: "sovereign_enterprise".to_string(),
+                support_tier: "24_7_mission_critical".to_string(),
+                contact_name: "ICT Ministry / NITA-U Sovereign Operations".to_string(),
+                contact_email: "support@ugadocs.ug".to_string(),
+                contact_phone: Some("+256 417 801 041".to_string()),
+                created_at: unix_seconds(),
+                updated_at: unix_seconds(),
+                status: "active".to_string(),
+                quotas: OrgQuotas {
+                    max_documents: 50_000,
+                    max_storage_bytes: 1_099_511_627_776,
+                    max_ai_tokens: 100_000_000,
+                    max_members: 1_000,
+                    max_daily_exports: 5_000,
+                },
+            };
+            store.organizations.insert(default_org.id.clone(), default_org);
+            let _ = store.save_state();
         }
         Ok(store)
     }
@@ -1094,6 +1270,9 @@ impl HubStore {
             ai_audit: self.ai_audit.clone(),
             email_groups: self.email_groups.clone(),
             notifications: self.notifications.clone(),
+            organizations: self.organizations.clone(),
+            support_tickets: self.support_tickets.clone(),
+            misuse_incidents: self.misuse_incidents.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&persisted)
             .map_err(|e| StoreError::Io(e.to_string()))?;
@@ -3143,6 +3322,28 @@ impl HubStore {
             actor_ip,
         );
 
+        if action == "share_attempt_blocked" {
+            self.record_misuse_incident(
+                &actor_email,
+                "privilege_escalation_attempt",
+                "critical",
+                &format!("Unauthorized share attempt for document '{doc_name}': {details}"),
+                actor_ip,
+                Some(doc_id),
+                Some(&doc_name),
+            );
+        } else if action == "vpn_blocked" {
+            self.record_misuse_incident(
+                &actor_email,
+                "proxy_bypass_attempt",
+                "warning",
+                &format!("Document access attempted over forbidden VPN/proxy: {details}"),
+                actor_ip,
+                Some(doc_id),
+                Some(&doc_name),
+            );
+        }
+
         let (subj, body_html) = crate::hub::email::render_owner_security_alert_email(
             &owner.name,
             &doc_name,
@@ -3256,6 +3457,14 @@ impl HubStore {
         format: &str,
         actor_ip: Option<&str>,
     ) -> Result<(), StoreError> {
+        if let Some(user) = self.users.get(actor_id) {
+            if user.status == "quarantined" {
+                return Err(StoreError::Forbidden(
+                    "Account is currently quarantined by enterprise security policy. Document downloads are restricted.".to_string(),
+                ));
+            }
+        }
+
         let doc = self
             .documents
             .get(doc_id)
@@ -3276,6 +3485,26 @@ impl HubStore {
         }
 
         let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+
+        // Rapid bulk export anomaly detector: flag if actor downloaded 5+ documents within 60 seconds
+        let now = unix_seconds();
+        let one_minute_ago = now.saturating_sub(60);
+        let recent_downloads = self
+            .audit_log
+            .iter()
+            .filter(|a| a.actor_id == actor_id && a.action == "document_download" && a.timestamp >= one_minute_ago)
+            .count();
+        if recent_downloads >= 4 {
+            self.record_misuse_incident(
+                &actor_email,
+                "rapid_bulk_export",
+                "high",
+                &format!("User downloaded/exported {} documents within 60 seconds (rapid bulk exfiltration anomaly)", recent_downloads + 1),
+                actor_ip,
+                Some(doc_id),
+                Some(&doc.name),
+            );
+        }
         self.record_audit(
             actor_id,
             &actor_email,
@@ -3417,5 +3646,597 @@ impl HubStore {
         self.email_groups.remove(group_id);
         self.save_state()?;
         Ok(())
+    }
+
+    // =========================================================================
+    // Multi-tenant Organization Onboarding, Support, Usage Telemetry & Misuse
+    // =========================================================================
+
+    /// Onboards an organization into the sovereign platform.
+    pub fn onboard_organization(
+        &mut self,
+        actor_id: &str,
+        name: &str,
+        domain: &str,
+        tier: &str,
+        support_tier: &str,
+        contact_name: &str,
+        contact_email: &str,
+        contact_phone: Option<&str>,
+        custom_quotas: Option<OrgQuotas>,
+    ) -> Result<Organization, StoreError> {
+        let is_admin = self.users.get(actor_id).is_some_and(|u| u.is_admin);
+
+        let name = name.trim();
+        if name.is_empty() || name.len() > 120 {
+            return Err(StoreError::BadRequest(
+                "Organization name must be between 1 and 120 characters.".to_string(),
+            ));
+        }
+
+        let domain = domain.trim().to_ascii_lowercase();
+        if domain.is_empty() || !domain.contains('.') {
+            return Err(StoreError::BadRequest(
+                "Please provide a valid organization internet domain (e.g. finance.go.ug).".to_string(),
+            ));
+        }
+
+        if self.organizations.values().any(|o| o.domain.eq_ignore_ascii_case(&domain)) {
+            return Err(StoreError::BadRequest(format!(
+                "An organization for domain '{domain}' is already onboarded."
+            )));
+        }
+
+        let contact_email = contact_email.trim().to_ascii_lowercase();
+        if contact_email.is_empty() || !contact_email.contains('@') {
+            return Err(StoreError::BadRequest(
+                "Please provide a valid official contact email.".to_string(),
+            ));
+        }
+
+        let default_quotas = match tier {
+            "government" => OrgQuotas {
+                max_documents: 100_000,
+                max_storage_bytes: 2_199_023_255_552, // 2 TB
+                max_ai_tokens: 250_000_000,
+                max_members: 2_500,
+                max_daily_exports: 10_000,
+            },
+            "sovereign_enterprise" => OrgQuotas {
+                max_documents: 50_000,
+                max_storage_bytes: 1_099_511_627_776, // 1 TB
+                max_ai_tokens: 100_000_000,
+                max_members: 1_000,
+                max_daily_exports: 5_000,
+            },
+            "corporate" => OrgQuotas {
+                max_documents: 20_000,
+                max_storage_bytes: 268_435_456_000, // 250 GB
+                max_ai_tokens: 50_000_000,
+                max_members: 250,
+                max_daily_exports: 1_000,
+            },
+            "education" => OrgQuotas {
+                max_documents: 15_000,
+                max_storage_bytes: 161_061_273_600, // 150 GB
+                max_ai_tokens: 30_000_000,
+                max_members: 500,
+                max_daily_exports: 800,
+            },
+            _ => OrgQuotas {
+                max_documents: 2_000,
+                max_storage_bytes: 21_474_836_480, // 20 GB
+                max_ai_tokens: 5_000_000,
+                max_members: 30,
+                max_daily_exports: 100,
+            },
+        };
+
+        let quotas = if is_admin {
+            custom_quotas.unwrap_or(default_quotas)
+        } else {
+            custom_quotas.unwrap_or(default_quotas)
+        };
+
+        let org_id = generate_id("org");
+        let now = unix_seconds();
+        let org = Organization {
+            id: org_id.clone(),
+            name: name.to_string(),
+            domain: domain.clone(),
+            tier: tier.to_string(),
+            support_tier: support_tier.to_string(),
+            contact_name: contact_name.trim().to_string(),
+            contact_email,
+            contact_phone: contact_phone.map(|p| p.trim().to_string()),
+            created_at: now,
+            updated_at: now,
+            status: "active".to_string(),
+            quotas,
+        };
+
+        self.organizations.insert(org_id.clone(), org.clone());
+
+        if !self.security_config.allowed_domains.iter().any(|d| d.eq_ignore_ascii_case(&domain)) {
+            self.security_config.allowed_domains.push(domain);
+        }
+
+        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        self.record_audit(
+            actor_id,
+            &actor_email,
+            "organization_onboard",
+            "organization",
+            &org_id,
+            &format!("Onboarded organization '{}' (Tier: {}, Support: {})", org.name, org.tier, org.support_tier),
+            None,
+        );
+
+        self.save_state()?;
+        Ok(org)
+    }
+
+    /// Lists all organizations visible to `user_id`.
+    pub fn list_organizations(&self, user_id: &str) -> Result<Vec<(Organization, OrgUsageTelemetry)>, StoreError> {
+        let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
+        let user_email = self.users.get(user_id).map(|u| u.email.clone()).unwrap_or_default();
+        let user_domain = user_email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+
+        let mut list = Vec::new();
+        for org in self.organizations.values() {
+            if is_admin || org.domain.eq_ignore_ascii_case(&user_domain) {
+                let usage = self.calculate_org_usage(&org.id);
+                list.push((org.clone(), usage));
+            }
+        }
+        list.sort_by(|a, b| b.0.created_at.cmp(&a.0.created_at));
+        Ok(list)
+    }
+
+    /// Retrieves an organization by ID with its live usage telemetry.
+    pub fn get_organization(&self, user_id: &str, org_id: &str) -> Result<(Organization, OrgUsageTelemetry), StoreError> {
+        let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
+        let user_email = self.users.get(user_id).map(|u| u.email.clone()).unwrap_or_default();
+        let user_domain = user_email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+
+        let org = self
+            .organizations
+            .get(org_id)
+            .ok_or_else(|| StoreError::NotFound("Organization not found.".to_string()))?;
+
+        if !is_admin && !org.domain.eq_ignore_ascii_case(&user_domain) {
+            return Err(StoreError::Forbidden("You do not have access to this organization.".to_string()));
+        }
+
+        let usage = self.calculate_org_usage(org_id);
+        Ok((org.clone(), usage))
+    }
+
+    /// Updates quotas allocated to an organization.
+    pub fn update_org_quotas(
+        &mut self,
+        actor_id: &str,
+        org_id: &str,
+        quotas: OrgQuotas,
+    ) -> Result<Organization, StoreError> {
+        let is_admin = self.users.get(actor_id).is_some_and(|u| u.is_admin);
+        if !is_admin {
+            return Err(StoreError::Forbidden(
+                "Only enterprise administrators may update organization quotas.".to_string(),
+            ));
+        }
+
+        let org = self
+            .organizations
+            .get_mut(org_id)
+            .ok_or_else(|| StoreError::NotFound("Organization not found.".to_string()))?;
+
+        org.quotas = quotas;
+        org.updated_at = unix_seconds();
+        let updated = org.clone();
+
+        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        self.record_audit(
+            actor_id,
+            &actor_email,
+            "organization_quotas_updated",
+            "organization",
+            org_id,
+            &format!("Updated quotas for organization '{}'", updated.name),
+            None,
+        );
+
+        self.save_state()?;
+        Ok(updated)
+    }
+
+    /// Calculates real-time usage telemetry for an organization.
+    pub fn calculate_org_usage(&self, org_id: &str) -> OrgUsageTelemetry {
+        let Some(org) = self.organizations.get(org_id) else {
+            return OrgUsageTelemetry::default();
+        };
+
+        let org_domain = org.domain.to_ascii_lowercase();
+
+        let org_users: Vec<&UserAccount> = self
+            .users
+            .values()
+            .filter(|u| {
+                let domain = u.email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+                domain == org_domain
+            })
+            .collect();
+
+        let member_count = org_users.len() as u64;
+        let ai_tokens: u64 = org_users.iter().map(|u| u.usage.ai_tokens).sum();
+        let org_user_ids: std::collections::HashSet<&str> = org_users.iter().map(|u| u.id.as_str()).collect();
+
+        let org_docs: Vec<&DocumentRecord> = self
+            .documents
+            .values()
+            .filter(|d| org_user_ids.contains(d.owner_id.as_str()))
+            .collect();
+
+        let document_count = org_docs.len() as u64;
+
+        let mut storage_bytes: u64 = org_users.iter().map(|u| u.usage.storage_bytes).sum();
+        for doc in &org_docs {
+            let journal_path = self.room_journal_path(&doc.room_id);
+            if let Ok(meta) = std::fs::metadata(journal_path) {
+                storage_bytes = storage_bytes.saturating_add(meta.len());
+            }
+        }
+
+        let now = unix_seconds();
+        let one_day_ago = now.saturating_sub(86400);
+        let exports_today = self
+            .audit_log
+            .iter()
+            .filter(|a| {
+                a.timestamp >= one_day_ago
+                    && a.action == "document_download"
+                    && org_user_ids.contains(a.actor_id.as_str())
+            })
+            .count() as u64;
+
+        let flagged_incidents = self
+            .misuse_incidents
+            .iter()
+            .filter(|m| {
+                (m.org_id.as_deref() == Some(org_id)
+                    || org_users.iter().any(|u| u.email == m.actor_email))
+                    && m.status == "flagged"
+            })
+            .count() as u64;
+
+        let open_support_tickets = self
+            .support_tickets
+            .iter()
+            .filter(|t| t.org_id == org_id && t.status != "resolved")
+            .count() as u64;
+
+        OrgUsageTelemetry {
+            document_count,
+            storage_bytes,
+            ai_tokens,
+            member_count,
+            exports_today,
+            flagged_incidents,
+            open_support_tickets,
+        }
+    }
+
+    /// Submits a new support ticket / assistance request.
+    pub fn create_support_ticket(
+        &mut self,
+        user_id: &str,
+        org_id: &str,
+        subject: &str,
+        category: &str,
+        priority: &str,
+        description: &str,
+    ) -> Result<SupportTicket, StoreError> {
+        let user = self
+            .users
+            .get(user_id)
+            .cloned()
+            .ok_or_else(|| StoreError::NotFound("User not found.".to_string()))?;
+
+        let org = self
+            .organizations
+            .get(org_id)
+            .cloned()
+            .ok_or_else(|| StoreError::NotFound("Organization not found.".to_string()))?;
+
+        let subject = subject.trim();
+        if subject.is_empty() || subject.len() > 180 {
+            return Err(StoreError::BadRequest("Subject must be between 1 and 180 characters.".to_string()));
+        }
+
+        let description = description.trim();
+        if description.is_empty() || description.len() > 4000 {
+            return Err(StoreError::BadRequest("Description must be between 1 and 4000 characters.".to_string()));
+        }
+
+        let priority = match priority.trim().to_ascii_lowercase().as_str() {
+            "critical" | "high" | "medium" | "low" => priority.trim().to_ascii_lowercase(),
+            _ => "medium".to_string(),
+        };
+
+        let category = match category.trim().to_ascii_lowercase().as_str() {
+            "migration" | "disaster_recovery" | "security_dlp" | "performance" | "quota_increase" | "general" => {
+                category.trim().to_ascii_lowercase()
+            }
+            _ => "general".to_string(),
+        };
+
+        let ticket_id = generate_id("tkt");
+        let now = unix_seconds();
+        let ticket = SupportTicket {
+            id: ticket_id.clone(),
+            org_id: org.id.clone(),
+            org_name: org.name.clone(),
+            user_id: user.id.clone(),
+            user_email: user.email.clone(),
+            user_name: user.name.clone(),
+            subject: subject.to_string(),
+            category,
+            priority: priority.clone(),
+            description: description.to_string(),
+            status: "open".to_string(),
+            resolution_notes: None,
+            created_at: now,
+            updated_at: now,
+        };
+
+        self.support_tickets.push(ticket.clone());
+
+        let admin_ids: Vec<String> = self.users.values().filter(|u| u.is_admin).map(|u| u.id.clone()).collect();
+        for adm_id in admin_ids {
+            let _ = self.record_in_app_notification(
+                &adm_id,
+                None,
+                None,
+                &user.id,
+                &user.name,
+                &user.email,
+                "support_ticket_created",
+                &format!("New {priority} Support Ticket: {subject}"),
+                &format!("Organization '{}' submitted assistance request for category '{}'.", org.name, ticket.category),
+                None,
+            );
+        }
+
+        self.record_audit(
+            user_id,
+            &user.email,
+            "support_ticket_created",
+            "support_ticket",
+            &ticket_id,
+            &format!("Opened ticket: '{subject}' ({priority})"),
+            None,
+        );
+
+        self.save_state()?;
+        Ok(ticket)
+    }
+
+    /// Lists support tickets visible to `user_id`.
+    pub fn list_support_tickets(&self, user_id: &str, org_id: Option<&str>) -> Result<Vec<SupportTicket>, StoreError> {
+        let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
+        let user_email = self.users.get(user_id).map(|u| u.email.clone()).unwrap_or_default();
+        let user_domain = user_email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+
+        let mut list: Vec<SupportTicket> = self
+            .support_tickets
+            .iter()
+            .filter(|t| {
+                if let Some(target_org) = org_id {
+                    if t.org_id != target_org {
+                        return false;
+                    }
+                }
+                if is_admin {
+                    return true;
+                }
+                if let Some(org) = self.organizations.get(&t.org_id) {
+                    if org.domain.eq_ignore_ascii_case(&user_domain) {
+                        return true;
+                    }
+                }
+                t.user_id == user_id
+            })
+            .cloned()
+            .collect();
+
+        list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(list)
+    }
+
+    /// Resolves or updates a support ticket.
+    pub fn resolve_support_ticket(
+        &mut self,
+        actor_id: &str,
+        ticket_id: &str,
+        status: &str,
+        resolution_notes: Option<&str>,
+    ) -> Result<SupportTicket, StoreError> {
+        let is_admin = self.users.get(actor_id).is_some_and(|u| u.is_admin);
+        if !is_admin {
+            return Err(StoreError::Forbidden(
+                "Only enterprise support administrators may resolve support tickets.".to_string(),
+            ));
+        }
+
+        let ticket = self
+            .support_tickets
+            .iter_mut()
+            .find(|t| t.id == ticket_id)
+            .ok_or_else(|| StoreError::NotFound("Support ticket not found.".to_string()))?;
+
+        ticket.status = status.to_string();
+        ticket.resolution_notes = resolution_notes.map(|n| n.trim().to_string());
+        ticket.updated_at = unix_seconds();
+        let updated = ticket.clone();
+
+        let _ = self.record_in_app_notification(
+            &updated.user_id,
+            None,
+            None,
+            actor_id,
+            "Enterprise Support",
+            "support@ugadocs.ug",
+            "support_ticket_resolved",
+            &format!("Support Ticket {}: {}", updated.status, updated.subject),
+            resolution_notes.unwrap_or("Your support request has been updated by an enterprise engineer."),
+            None,
+        );
+
+        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        self.record_audit(
+            actor_id,
+            &actor_email,
+            "support_ticket_resolved",
+            "support_ticket",
+            ticket_id,
+            &format!("Support ticket status set to '{}'", updated.status),
+            None,
+        );
+
+        self.save_state()?;
+        Ok(updated)
+    }
+
+    /// Records a security misuse incident or usage anomaly.
+    pub fn record_misuse_incident(
+        &mut self,
+        actor_email: &str,
+        incident_type: &str,
+        severity: &str,
+        details: &str,
+        ip_address: Option<&str>,
+        document_id: Option<&str>,
+        document_title: Option<&str>,
+    ) -> MisuseIncident {
+        let user = self.user_by_email(actor_email).cloned();
+        let actor_id = user.as_ref().map(|u| u.id.clone());
+        let domain = actor_email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+        let org_id = self
+            .organizations
+            .values()
+            .find(|o| o.domain.eq_ignore_ascii_case(&domain))
+            .map(|o| o.id.clone());
+
+        let incident = MisuseIncident {
+            id: generate_id("mis"),
+            org_id,
+            actor_id,
+            actor_email: actor_email.to_string(),
+            incident_type: incident_type.to_string(),
+            severity: severity.to_string(),
+            details: details.to_string(),
+            ip_address: ip_address.map(str::to_string),
+            document_id: document_id.map(str::to_string),
+            document_title: document_title.map(str::to_string),
+            status: "flagged".to_string(),
+            action_taken: None,
+            created_at: unix_seconds(),
+        };
+
+        self.misuse_incidents.push(incident.clone());
+
+        let admin_ids: Vec<String> = self.users.values().filter(|u| u.is_admin).map(|u| u.id.clone()).collect();
+        for adm_id in admin_ids {
+            let _ = self.record_in_app_notification(
+                &adm_id,
+                document_id,
+                document_title,
+                "system",
+                "Sovereign Security Guard",
+                "security@ugadocs.ug",
+                "misuse_incident_flagged",
+                &format!("Security Anomaly Flagged: [{severity}] {incident_type}"),
+                &format!("User {actor_email} triggered misuse alert: {details}"),
+                ip_address,
+            );
+        }
+
+        let _ = self.save_state();
+        incident
+    }
+
+    /// Lists recorded misuse incidents (admins only).
+    pub fn list_misuse_incidents(&self, user_id: &str) -> Result<Vec<MisuseIncident>, StoreError> {
+        let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
+        if !is_admin {
+            return Err(StoreError::Forbidden(
+                "Only enterprise security administrators may inspect misuse incidents.".to_string(),
+            ));
+        }
+        let mut list = self.misuse_incidents.clone();
+        list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(list)
+    }
+
+    /// Applies mitigation or administrative action to a misuse incident.
+    pub fn take_misuse_action(
+        &mut self,
+        actor_id: &str,
+        incident_id: &str,
+        action: &str,
+        notes: Option<&str>,
+    ) -> Result<MisuseIncident, StoreError> {
+        let is_admin = self.users.get(actor_id).is_some_and(|u| u.is_admin);
+        if !is_admin {
+            return Err(StoreError::Forbidden(
+                "Only enterprise security administrators may act on misuse incidents.".to_string(),
+            ));
+        }
+
+        let incident = self
+            .misuse_incidents
+            .iter_mut()
+            .find(|m| m.id == incident_id)
+            .ok_or_else(|| StoreError::NotFound("Misuse incident not found.".to_string()))?;
+
+        match action {
+            "quarantine" => {
+                incident.status = "quarantined".to_string();
+                incident.action_taken = Some(format!("Actor quarantined. Notes: {}", notes.unwrap_or("None")));
+                if let Some(ref aid) = incident.actor_id {
+                    if let Some(user) = self.users.get_mut(aid) {
+                        user.status = "quarantined".to_string();
+                    }
+                }
+            }
+            "dismiss" => {
+                incident.status = "dismissed".to_string();
+                incident.action_taken = Some(format!("Incident dismissed as benign. Notes: {}", notes.unwrap_or("None")));
+            }
+            "resolve" | "mitigate" => {
+                incident.status = "mitigated".to_string();
+                incident.action_taken = Some(format!("Incident mitigated. Notes: {}", notes.unwrap_or("None")));
+            }
+            _ => {
+                return Err(StoreError::BadRequest(
+                    "Invalid action. Expected 'quarantine', 'dismiss', or 'resolve'.".to_string(),
+                ));
+            }
+        }
+
+        let updated = incident.clone();
+        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        self.record_audit(
+            actor_id,
+            &actor_email,
+            "misuse_action_taken",
+            "misuse_incident",
+            incident_id,
+            &format!("Action '{}' applied to incident for actor {}", action, updated.actor_email),
+            None,
+        );
+
+        self.save_state()?;
+        Ok(updated)
     }
 }

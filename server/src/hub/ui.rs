@@ -344,6 +344,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     <div class="nav-tab" data-tab="accounts" id="nav-tab-accounts">
       <span>Account Management Suite</span>
     </div>
+    <div class="nav-tab" data-tab="organizations" id="nav-tab-organizations">
+      <span>Organizations &amp; Support</span>
+    </div>
     <div class="nav-tab" data-tab="audit">
       <span>Security &amp; Audit Trail</span>
     </div>
@@ -1013,6 +1016,105 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         </div>
       </div>
     </section>
+
+    <!-- Tab: Enterprise Organizations, Quotas & Support Desk -->
+    <section id="tab-organizations" class="tab-pane hidden">
+      <div class="card">
+        <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">Enterprise Organizations, Usage Quotas &amp; Support Desk</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Multi-tenant organization onboarding, clean resource allocation ceilings, real-time telemetry, dedicated enterprise support desk, and automated security misuse monitoring.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="primary" id="open-onboard-org-btn" type="button">+ Onboard Organization</button>
+            <button class="secondary" id="open-support-ticket-btn" type="button">+ Open Support Ticket</button>
+            <button class="secondary" id="refresh-orgs-btn" type="button">Refresh Data</button>
+          </div>
+        </div>
+
+        <!-- Telemetry Summary Cards -->
+        <div id="orgs-telemetry-summary" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:12px;margin-bottom:18px;"></div>
+
+        <!-- Organizations Table -->
+        <div class="table-responsive">
+          <table id="organizations-table">
+            <thead>
+              <tr>
+                <th>Organization &amp; Domain</th>
+                <th>Tier &amp; SLA</th>
+                <th>Primary Contact</th>
+                <th>Clean Quotas &amp; Live Usage</th>
+                <th>Incidents / Support</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="organizations-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Automated Misuse & Anomaly Monitoring -->
+      <div class="card" id="misuse-incidents-card">
+        <div class="space-between" style="margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">Automated Misuse Monitoring &amp; Threat Quarantine</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Real-time anomaly detection for rapid bulk exports, proxy/VPN bypass attempts, privilege escalation bursts, and quota abuse with instant quarantine enforcement.
+            </p>
+          </div>
+          <button class="secondary" id="refresh-misuse-btn" type="button">Refresh Incidents</button>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Incident ID &amp; Severity</th>
+                <th>Misuse Category</th>
+                <th>Offending Actor</th>
+                <th>Telemetry Evidence &amp; Details</th>
+                <th>IP / Origin</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="misuse-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Enterprise Support & Assistance Desk -->
+      <div class="card">
+        <div class="space-between" style="margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">Sovereign Enterprise Support &amp; Assistance Desk</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Dedicated 24/7 technical assistance for document migrations, disaster recovery failover, security DLP policy audits, and quota adjustments.
+            </p>
+          </div>
+          <button class="secondary" id="refresh-tickets-btn" type="button">Refresh Tickets</button>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Organization</th>
+                <th>Submitter</th>
+                <th>Category</th>
+                <th>Priority</th>
+                <th>Subject &amp; Details</th>
+                <th>Status</th>
+                <th>Resolution Notes</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="support-tickets-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer style="margin-top:auto;border-top:1px solid var(--border);background:#ffffff;">
@@ -1160,6 +1262,220 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     </div>
   </div>
 
+  <!-- Onboard Organization Modal -->
+  <div id="org-onboard-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:580px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Onboard Organization &amp; Allocate Quotas</h3>
+        <button type="button" class="secondary" id="org-onboard-close">Close</button>
+      </div>
+      <form id="org-onboard-form">
+        <div class="row">
+          <div style="flex:1;">
+            <label for="onboard-org-name">Organization Name *</label>
+            <input id="onboard-org-name" type="text" placeholder="e.g. Uganda Revenue Authority" required />
+          </div>
+          <div style="flex:1;">
+            <label for="onboard-org-domain">Domain Name *</label>
+            <input id="onboard-org-domain" type="text" placeholder="e.g. ura.go.ug" required />
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:1;">
+            <label for="onboard-org-tier">Enterprise Tier</label>
+            <select id="onboard-org-tier">
+              <option value="sovereign_enterprise">Sovereign Enterprise</option>
+              <option value="government">Government &amp; Public Sector</option>
+              <option value="corporate">Corporate Private Sector</option>
+              <option value="education">Academic &amp; Higher Education</option>
+              <option value="standard">Standard Organization</option>
+            </select>
+          </div>
+          <div style="flex:1;">
+            <label for="onboard-org-sla">Support SLA Tier</label>
+            <select id="onboard-org-sla">
+              <option value="sovereign_24_7">24/7 Mission-Critical SLA</option>
+              <option value="priority">Priority SLA (4-hour response)</option>
+              <option value="standard">Standard SLA (Next business day)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:1;">
+            <label for="onboard-org-contact-name">Primary Contact Name</label>
+            <input id="onboard-org-contact-name" type="text" placeholder="e.g. Sarah Namubiru" />
+          </div>
+          <div style="flex:1;">
+            <label for="onboard-org-contact-email">Contact Email</label>
+            <input id="onboard-org-contact-email" type="email" placeholder="contact@domain.go.ug" />
+          </div>
+          <div style="flex:1;">
+            <label for="onboard-org-contact-phone">Phone (Optional)</label>
+            <input id="onboard-org-contact-phone" type="text" placeholder="+256 700 000 000" />
+          </div>
+        </div>
+
+        <div style="background:#f8fafd;border:1px solid #d2e3fc;border-radius:var(--radius);padding:12px;margin:12px 0;">
+          <h4 style="margin:0 0 8px 0;font-size:0.86rem;color:var(--primary);">Clean Quota Ceilings Allocation</h4>
+          <div class="row">
+            <div style="flex:1;">
+              <label for="onboard-org-max-docs" style="font-size:0.78rem;">Max Documents</label>
+              <input id="onboard-org-max-docs" type="number" value="10000" min="10" />
+            </div>
+            <div style="flex:1;">
+              <label for="onboard-org-max-storage-gb" style="font-size:0.78rem;">Storage Allocation (GB)</label>
+              <input id="onboard-org-max-storage-gb" type="number" value="100" min="1" />
+            </div>
+            <div style="flex:1;">
+              <label for="onboard-org-max-ai-tokens-m" style="font-size:0.78rem;">AI Tokens (Millions)</label>
+              <input id="onboard-org-max-ai-tokens-m" type="number" value="20" min="1" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:6px;">
+            <div style="flex:1;">
+              <label for="onboard-org-max-members" style="font-size:0.78rem;">Max Member Accounts</label>
+              <input id="onboard-org-max-members" type="number" value="200" min="1" />
+            </div>
+            <div style="flex:1;">
+              <label for="onboard-org-max-exports" style="font-size:0.78rem;">Daily Document Exports</label>
+              <input id="onboard-org-max-exports" type="number" value="500" min="10" />
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="org-onboard-cancel">Cancel</button>
+          <button type="submit">Onboard &amp; Activate Organization</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Open Support Ticket Modal -->
+  <div id="org-support-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:540px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Submit Enterprise Support Request</h3>
+        <button type="button" class="secondary" id="org-support-close">Close</button>
+      </div>
+      <form id="org-support-form">
+        <label for="support-ticket-org-select">Organization</label>
+        <select id="support-ticket-org-select" required></select>
+
+        <div class="row">
+          <div style="flex:1;">
+            <label for="support-ticket-category">Assistance Category</label>
+            <select id="support-ticket-category">
+              <option value="migration">Document Migration &amp; Import</option>
+              <option value="disaster_recovery">Disaster Recovery &amp; Backup</option>
+              <option value="security_dlp">Security &amp; DLP Policies</option>
+              <option value="performance">Performance &amp; Scalability</option>
+              <option value="quota_increase">Quota Increase Request</option>
+              <option value="general">General Enterprise Support</option>
+            </select>
+          </div>
+          <div style="flex:1;">
+            <label for="support-ticket-priority">Priority</label>
+            <select id="support-ticket-priority">
+              <option value="standard">Standard</option>
+              <option value="high">High</option>
+              <option value="critical">Critical (Service Interruption)</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="support-ticket-subject">Subject *</label>
+        <input id="support-ticket-subject" type="text" placeholder="Brief summary of request" required />
+
+        <label for="support-ticket-description">Description &amp; Problem Details *</label>
+        <textarea id="support-ticket-description" rows="4" placeholder="Detailed technical description, affected documents, or requested quota increase" required></textarea>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="org-support-cancel">Cancel</button>
+          <button type="submit">Dispatch Support Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Resolve Support Ticket Modal -->
+  <div id="ticket-resolve-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Update Support Ticket Status</h3>
+        <button type="button" class="secondary" id="ticket-resolve-close">Close</button>
+      </div>
+      <form id="ticket-resolve-form">
+        <div id="resolve-ticket-info" style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:12px;"></div>
+        <label for="resolve-ticket-status">Ticket Status</label>
+        <select id="resolve-ticket-status">
+          <option value="resolved">Resolved</option>
+          <option value="in_investigation">Under Investigation</option>
+          <option value="open">Re-open / Keep Open</option>
+        </select>
+        <label for="resolve-ticket-notes">Resolution Notes / Response</label>
+        <textarea id="resolve-ticket-notes" rows="4" placeholder="Actions taken by engineering or response to organization contact"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="ticket-resolve-cancel">Cancel</button>
+          <button type="submit">Save Ticket Update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Adjust Organization Quotas Modal -->
+  <div id="org-quotas-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Adjust Organization Quotas</h3>
+        <button type="button" class="secondary" id="org-quotas-close">Close</button>
+      </div>
+      <form id="org-quotas-form">
+        <div id="quotas-org-info" style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:12px;"></div>
+        <label for="quotas-max-docs">Max Documents</label>
+        <input id="quotas-max-docs" type="number" min="10" required />
+        <label for="quotas-max-storage-gb">Max Storage Allocation (GB)</label>
+        <input id="quotas-max-storage-gb" type="number" min="1" required />
+        <label for="quotas-max-ai-tokens-m">Max AI Tokens (Millions)</label>
+        <input id="quotas-max-ai-tokens-m" type="number" min="1" required />
+        <label for="quotas-max-members">Max Member Accounts</label>
+        <input id="quotas-max-members" type="number" min="1" required />
+        <label for="quotas-max-exports">Max Daily Document Exports</label>
+        <input id="quotas-max-exports" type="number" min="10" required />
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="org-quotas-cancel">Cancel</button>
+          <button type="submit">Update Quota Ceilings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Misuse Action Modal -->
+  <div id="misuse-action-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:460px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Mitigate Misuse Incident</h3>
+        <button type="button" class="secondary" id="misuse-action-close">Close</button>
+      </div>
+      <form id="misuse-action-form">
+        <div id="misuse-action-info" style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:12px;"></div>
+        <label for="misuse-action-select">Remediation Action</label>
+        <select id="misuse-action-select">
+          <option value="quarantine">Quarantine Offending Account (Restrict downloads &amp; actions)</option>
+          <option value="mitigate">Mark Mitigated (Threat neutralized)</option>
+          <option value="dismiss">Dismiss False Positive</option>
+        </select>
+        <label for="misuse-action-notes">Administrative Notes</label>
+        <textarea id="misuse-action-notes" rows="3" placeholder="Reason for action or investigative conclusion"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="misuse-action-cancel">Cancel</button>
+          <button type="submit">Execute Mitigation</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script type="module">
     let registerMode = false;
     let currentUser = null;
@@ -1215,6 +1531,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         if (tab.dataset.tab === "email") loadEmail();
         if (tab.dataset.tab === "groups") loadGroups();
         if (tab.dataset.tab === "notifications") loadNotifications();
+        if (tab.dataset.tab === "organizations") loadOrganizations();
       });
     });
 
@@ -2374,6 +2691,469 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         currentUser = null;
         renderAuth();
       } catch {}
+    });
+
+    // Organizations, Quotas, Misuse & Support Desk
+    let organizationsList = [];
+    let currentEditingOrgId = null;
+    let currentResolvingTicketId = null;
+    let currentMisuseIncidentId = null;
+
+    async function loadOrganizations() {
+      try {
+        const orgsRes = await api("/api/organizations");
+        organizationsList = orgsRes.organizations || [];
+        renderOrganizations(organizationsList);
+
+        const orgSelect = document.getElementById("support-ticket-org-select");
+        if (orgSelect) {
+          orgSelect.innerHTML = organizationsList.map(item => {
+            const org = item.organization || item;
+            return `<option value="${escapeHtml(org.id)}">${escapeHtml(org.name)} (${escapeHtml(org.domain)})</option>`;
+          }).join("");
+        }
+
+        if (currentUser && currentUser.is_admin) {
+          const misuseCard = document.getElementById("misuse-incidents-card");
+          if (misuseCard) misuseCard.classList.remove("hidden");
+          const misuseRes = await api("/api/admin/misuse/incidents");
+          renderMisuseIncidents(misuseRes.incidents || []);
+          loadOrganizationsTelemetrySummary();
+        } else {
+          const misuseCard = document.getElementById("misuse-incidents-card");
+          if (misuseCard) misuseCard.classList.add("hidden");
+        }
+
+        const ticketsRes = await api("/api/organizations/support/all");
+        renderSupportTickets(ticketsRes.tickets || []);
+      } catch (err) {
+        showStatus("Could not load organization data: " + err.message, true);
+      }
+    }
+
+    async function loadOrganizationsTelemetrySummary() {
+      try {
+        const summary = await api("/api/admin/usage/telemetry");
+        const totals = summary.totals || {};
+        const host = document.getElementById("orgs-telemetry-summary");
+        if (!host) return;
+        const formatBytes = (bytes) => {
+          if (!bytes) return "0 MB";
+          const gb = bytes / (1024 * 1024 * 1024);
+          if (gb >= 1) return gb.toFixed(2) + " GB";
+          return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+        };
+        host.innerHTML = `
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Active Orgs</div>
+            <div style="font-size:1.35rem;font-weight:700;color:var(--primary);margin-top:2px;">${totals.organizations || 0}</div>
+          </div>
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Total Documents</div>
+            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${totals.documents || 0}</div>
+          </div>
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Total Storage Used</div>
+            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${formatBytes(totals.storage_bytes || 0)}</div>
+          </div>
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">AI Tokens Consumed</div>
+            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${(totals.ai_tokens || 0).toLocaleString()}</div>
+          </div>
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Flagged Misuse Incidents</div>
+            <div style="font-size:1.35rem;font-weight:700;color:${(totals.flagged_incidents || 0) > 0 ? '#d93025' : '#1e8e3e'};margin-top:2px;">${totals.flagged_incidents || 0}</div>
+          </div>
+        `;
+      } catch {}
+    }
+
+    function renderOrganizations(items) {
+      const tbody = document.getElementById("organizations-tbody");
+      if (!tbody) return;
+      if (!items || !items.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:24px;">No organizations onboarded yet.</td></tr>`;
+        return;
+      }
+      const formatBytes = (b) => {
+        if (!b) return "0 MB";
+        const gb = b / (1024 * 1024 * 1024);
+        if (gb >= 1) return gb.toFixed(2) + " GB";
+        return (b / (1024 * 1024)).toFixed(1) + " MB";
+      };
+
+      tbody.innerHTML = items.map(item => {
+        const org = item.organization || item;
+        const telem = item.telemetry || {};
+        const q = org.quotas || {};
+
+        const docPct = Math.min(100, Math.round(((telem.document_count || 0) / (q.max_documents || 10000)) * 100));
+        const storagePct = Math.min(100, Math.round(((telem.storage_bytes || 0) / (q.max_storage_bytes || 107374182400)) * 100));
+        const aiPct = Math.min(100, Math.round(((telem.ai_tokens || 0) / (q.max_ai_tokens || 20000000)) * 100));
+
+        const tierBadge = `<span class="badge" style="background:#1a73e8;color:#fff;font-size:0.72rem;">${escapeHtml(org.tier.replace(/_/g, " "))}</span>`;
+        const slaBadge = `<span class="badge" style="background:#5f6368;color:#fff;font-size:0.72rem;margin-left:4px;">${escapeHtml(org.support_tier.replace(/_/g, " "))}</span>`;
+
+        const incidentsBadge = (telem.flagged_incidents || 0) > 0
+          ? `<span class="badge" style="background:#d93025;color:#fff;font-weight:700;">${telem.flagged_incidents} Flagged Misuse</span>`
+          : `<span class="badge" style="background:#e6f4ea;color:#137333;">Clean (0 incidents)</span>`;
+
+        const ticketsBadge = (telem.open_support_tickets || 0) > 0
+          ? `<span class="badge" style="background:#fef7e0;color:#b06000;margin-top:4px;">${telem.open_support_tickets} Open Tickets</span>`
+          : `<span class="badge" style="background:#f1f3f4;color:#5f6368;margin-top:4px;">0 Open Tickets</span>`;
+
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:600;color:var(--text);">${escapeHtml(org.name)}</div>
+              <div style="font-size:0.82rem;color:var(--primary);font-family:monospace;">@${escapeHtml(org.domain)}</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:2px;">ID: <code>${escapeHtml(org.id)}</code></div>
+            </td>
+            <td>
+              <div>${tierBadge}</div>
+              <div style="margin-top:4px;">${slaBadge}</div>
+            </td>
+            <td>
+              <div style="font-size:0.86rem;font-weight:500;">${escapeHtml(org.contact_name)}</div>
+              <div style="font-size:0.82rem;color:var(--text-secondary);">&lt;${escapeHtml(org.contact_email)}&gt;</div>
+              ${org.contact_phone ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${escapeHtml(org.contact_phone)}</div>` : ""}
+            </td>
+            <td style="min-width:240px;">
+              <div style="font-size:0.8rem;margin-bottom:2px;display:flex;justify-content:space-between;">
+                <span>Docs: <b>${telem.document_count || 0}</b> / ${q.max_documents || 10000}</span>
+                <span style="color:var(--text-secondary);">${docPct}%</span>
+              </div>
+              <div style="background:#e8eaed;border-radius:3px;height:5px;width:100%;overflow:hidden;margin-bottom:6px;">
+                <div style="background:${docPct > 80 ? '#d93025' : 'var(--primary)'};width:${docPct}%;height:100%;"></div>
+              </div>
+
+              <div style="font-size:0.8rem;margin-bottom:2px;display:flex;justify-content:space-between;">
+                <span>Storage: <b>${formatBytes(telem.storage_bytes || 0)}</b> / ${formatBytes(q.max_storage_bytes || 107374182400)}</span>
+                <span style="color:var(--text-secondary);">${storagePct}%</span>
+              </div>
+              <div style="background:#e8eaed;border-radius:3px;height:5px;width:100%;overflow:hidden;margin-bottom:6px;">
+                <div style="background:${storagePct > 80 ? '#d93025' : '#1e8e3e'};width:${storagePct}%;height:100%;"></div>
+              </div>
+
+              <div style="font-size:0.78rem;color:var(--text-secondary);">
+                AI Tokens: <b>${(telem.ai_tokens || 0).toLocaleString()}</b> / ${(q.max_ai_tokens || 20000000).toLocaleString()} (${aiPct}%) &middot; Members: <b>${telem.member_count || 0}</b>/${q.max_members || 200} &middot; Exports Today: <b>${telem.exports_today || 0}</b>/${q.max_daily_exports || 500}
+              </div>
+            </td>
+            <td>
+              <div>${incidentsBadge}</div>
+              <div>${ticketsBadge}</div>
+            </td>
+            <td>
+              <div style="display:flex;gap:4px;flex-direction:column;">
+                ${currentUser && currentUser.is_admin ? `<button class="secondary" onclick="openQuotasModal('${escapeHtml(org.id)}')" style="padding:3px 8px;font-size:0.75rem;">Edit Quotas</button>` : ""}
+                <button class="secondary" onclick="openSupportModalForOrg('${escapeHtml(org.id)}')" style="padding:3px 8px;font-size:0.75rem;">New Ticket</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderMisuseIncidents(incidents) {
+      const tbody = document.getElementById("misuse-tbody");
+      if (!tbody) return;
+      if (!incidents || !incidents.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:24px;">No security misuse or anomalies detected. System operating normally.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = incidents.map(inc => {
+        const sevColor = inc.severity === "critical" ? "#d93025" : (inc.severity === "high" ? "#ea8600" : "#f9ab00");
+        const statusBadge = inc.status === "flagged"
+          ? `<span class="badge" style="background:#fce8e6;color:#c5221f;font-weight:700;">Flagged Active</span>`
+          : (inc.status === "quarantined"
+            ? `<span class="badge" style="background:#5f6368;color:#fff;font-weight:700;">Account Quarantined</span>`
+            : `<span class="badge" style="background:#e6f4ea;color:#137333;">${escapeHtml(inc.status)}</span>`);
+
+        return `
+          <tr>
+            <td>
+              <span class="badge" style="background:${sevColor};color:#fff;font-size:0.72rem;text-transform:uppercase;">${escapeHtml(inc.severity)}</span>
+              <div style="font-size:0.78rem;font-family:monospace;margin-top:4px;">${escapeHtml(inc.id)}</div>
+            </td>
+            <td>
+              <div style="font-weight:600;font-size:0.86rem;">${escapeHtml(inc.incident_type.replace(/_/g, " "))}</div>
+              ${inc.document_title ? `<div style="font-size:0.78rem;color:var(--text-secondary);">Doc: ${escapeHtml(inc.document_title)}</div>` : ""}
+            </td>
+            <td>
+              <div style="font-weight:500;font-size:0.86rem;">${escapeHtml(inc.actor_email)}</div>
+              ${inc.actor_id ? `<div style="font-size:0.76rem;color:var(--text-secondary);">ID: <code>${escapeHtml(inc.actor_id)}</code></div>` : ""}
+            </td>
+            <td style="max-width:280px;font-size:0.82rem;">
+              <div>${escapeHtml(inc.details)}</div>
+              ${inc.action_taken ? `<div style="margin-top:4px;padding:3px 6px;background:#f1f3f4;border-radius:3px;color:var(--text-secondary);font-size:0.78rem;">Action: ${escapeHtml(inc.action_taken)}</div>` : ""}
+            </td>
+            <td>
+              <div style="font-family:monospace;font-size:0.8rem;">${escapeHtml(inc.ip_address || "Internal")}</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);">${formatDate(inc.created_at)}</div>
+            </td>
+            <td>${statusBadge}</td>
+            <td>
+              ${inc.status === "flagged" ? `
+                <div style="display:flex;gap:4px;flex-direction:column;">
+                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'quarantine')" style="padding:3px 8px;font-size:0.75rem;background:#fce8e6;color:#c5221f;">Quarantine</button>
+                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'mitigate')" style="padding:3px 8px;font-size:0.75rem;">Mitigate</button>
+                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'dismiss')" style="padding:3px 8px;font-size:0.75rem;">Dismiss</button>
+                </div>
+              ` : `<span style="font-size:0.78rem;color:var(--text-secondary);">Remediated</span>`}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderSupportTickets(tickets) {
+      const tbody = document.getElementById("support-tickets-tbody");
+      if (!tbody) return;
+      if (!tickets || !tickets.length) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-secondary);padding:24px;">No support tickets recorded.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = tickets.map(t => {
+        const prioColor = t.priority === "critical" ? "#d93025" : (t.priority === "high" ? "#ea8600" : (t.priority === "standard" ? "#1a73e8" : "#5f6368"));
+        const statusBadge = t.status === "open"
+          ? `<span class="badge" style="background:#e6f4ea;color:#137333;font-weight:700;">Open</span>`
+          : (t.status === "in_investigation"
+            ? `<span class="badge" style="background:#fef7e0;color:#b06000;font-weight:700;">Under Investigation</span>`
+            : `<span class="badge" style="background:#f1f3f4;color:#5f6368;">Resolved</span>`);
+
+        return `
+          <tr>
+            <td><code>${escapeHtml(t.id)}</code></td>
+            <td>
+              <div style="font-weight:600;font-size:0.86rem;">${escapeHtml(t.org_name)}</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);"><code>${escapeHtml(t.org_id)}</code></div>
+            </td>
+            <td>
+              <div style="font-size:0.86rem;">${escapeHtml(t.user_name)}</div>
+              <div style="font-size:0.78rem;color:var(--text-secondary);">&lt;${escapeHtml(t.user_email)}&gt;</div>
+            </td>
+            <td><span class="badge" style="background:#e8f0fe;color:#174ea6;">${escapeHtml(t.category.replace(/_/g, " "))}</span></td>
+            <td><span class="badge" style="background:${prioColor};color:#fff;font-size:0.72rem;text-transform:uppercase;">${escapeHtml(t.priority)}</span></td>
+            <td style="max-width:260px;">
+              <div style="font-weight:600;font-size:0.86rem;">${escapeHtml(t.subject)}</div>
+              <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t.description)}</div>
+              <div style="font-size:0.74rem;color:var(--text-secondary);margin-top:2px;">${formatDate(t.created_at)}</div>
+            </td>
+            <td>${statusBadge}</td>
+            <td style="max-width:200px;font-size:0.8rem;">
+              ${t.resolution_notes ? escapeHtml(t.resolution_notes) : `<span style="color:var(--text-secondary);font-style:italic;">Pending response</span>`}
+            </td>
+            <td>
+              <button class="secondary" onclick="openTicketResolveModal('${escapeHtml(t.id)}', '${escapeHtml(t.status)}', '${escapeHtml(t.subject)}')" style="padding:3px 8px;font-size:0.75rem;">
+                ${t.status === "resolved" ? "Update Notes" : "Resolve / Respond"}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // Modal controls & handlers
+    window.openQuotasModal = function(orgId) {
+      currentEditingOrgId = orgId;
+      const found = organizationsList.find(i => (i.organization ? i.organization.id : i.id) === orgId);
+      const org = found ? (found.organization || found) : null;
+      if (!org) return;
+      document.getElementById("quotas-org-info").textContent = `${org.name} (${org.domain}) [${org.id}]`;
+      const q = org.quotas || {};
+      document.getElementById("quotas-max-docs").value = q.max_documents || 10000;
+      document.getElementById("quotas-max-storage-gb").value = Math.round((q.max_storage_bytes || 107374182400) / (1024 * 1024 * 1024));
+      document.getElementById("quotas-max-ai-tokens-m").value = Math.round((q.max_ai_tokens || 20000000) / 1000000);
+      document.getElementById("quotas-max-members").value = q.max_members || 200;
+      document.getElementById("quotas-max-exports").value = q.max_daily_exports || 500;
+      document.getElementById("org-quotas-modal").classList.remove("hidden");
+    };
+
+    window.openSupportModalForOrg = function(orgId) {
+      const orgSelect = document.getElementById("support-ticket-org-select");
+      if (orgSelect && orgId) orgSelect.value = orgId;
+      document.getElementById("org-support-modal").classList.remove("hidden");
+    };
+
+    window.openTicketResolveModal = function(ticketId, currentStatus, subject) {
+      currentResolvingTicketId = ticketId;
+      document.getElementById("resolve-ticket-info").textContent = `Ticket: ${ticketId} - ${subject}`;
+      document.getElementById("resolve-ticket-status").value = currentStatus || "resolved";
+      document.getElementById("resolve-ticket-notes").value = "";
+      document.getElementById("ticket-resolve-modal").classList.remove("hidden");
+    };
+
+    window.openMisuseActionModal = function(incidentId, action) {
+      currentMisuseIncidentId = incidentId;
+      document.getElementById("misuse-action-info").textContent = `Incident: ${incidentId}`;
+      document.getElementById("misuse-action-select").value = action || "quarantine";
+      document.getElementById("misuse-action-notes").value = "";
+      document.getElementById("misuse-action-modal").classList.remove("hidden");
+    };
+
+    // Close buttons
+    document.getElementById("org-onboard-close")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.add("hidden"));
+    document.getElementById("org-onboard-cancel")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.add("hidden"));
+    document.getElementById("open-onboard-org-btn")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.remove("hidden"));
+
+    document.getElementById("org-support-close")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.add("hidden"));
+    document.getElementById("org-support-cancel")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.add("hidden"));
+    document.getElementById("open-support-ticket-btn")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.remove("hidden"));
+
+    document.getElementById("ticket-resolve-close")?.addEventListener("click", () => document.getElementById("ticket-resolve-modal")?.classList.add("hidden"));
+    document.getElementById("ticket-resolve-cancel")?.addEventListener("click", () => document.getElementById("ticket-resolve-modal")?.classList.add("hidden"));
+
+    document.getElementById("org-quotas-close")?.addEventListener("click", () => document.getElementById("org-quotas-modal")?.classList.add("hidden"));
+    document.getElementById("org-quotas-cancel")?.addEventListener("click", () => document.getElementById("org-quotas-modal")?.classList.add("hidden"));
+
+    document.getElementById("misuse-action-close")?.addEventListener("click", () => document.getElementById("misuse-action-modal")?.classList.add("hidden"));
+    document.getElementById("misuse-action-cancel")?.addEventListener("click", () => document.getElementById("misuse-action-modal")?.classList.add("hidden"));
+
+    document.getElementById("refresh-orgs-btn")?.addEventListener("click", loadOrganizations);
+    document.getElementById("refresh-misuse-btn")?.addEventListener("click", loadOrganizations);
+    document.getElementById("refresh-tickets-btn")?.addEventListener("click", loadOrganizations);
+
+    // Form Submissions
+    document.getElementById("org-onboard-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const name = document.getElementById("onboard-org-name").value.trim();
+        const domain = document.getElementById("onboard-org-domain").value.trim();
+        const tier = document.getElementById("onboard-org-tier").value;
+        const support_tier = document.getElementById("onboard-org-sla").value;
+        const contact_name = document.getElementById("onboard-org-contact-name").value.trim();
+        const contact_email = document.getElementById("onboard-org-contact-email").value.trim();
+        const contact_phone = document.getElementById("onboard-org-contact-phone").value.trim() || null;
+
+        const max_documents = parseInt(document.getElementById("onboard-org-max-docs").value, 10) || 10000;
+        const max_storage_bytes = (parseInt(document.getElementById("onboard-org-max-storage-gb").value, 10) || 100) * 1024 * 1024 * 1024;
+        const max_ai_tokens = (parseInt(document.getElementById("onboard-org-max-ai-tokens-m").value, 10) || 20) * 1000000;
+        const max_members = parseInt(document.getElementById("onboard-org-max-members").value, 10) || 200;
+        const max_daily_exports = parseInt(document.getElementById("onboard-org-max-exports").value, 10) || 500;
+
+        await api("/api/organizations/onboard", {
+          method: "POST",
+          body: JSON.stringify({
+            name,
+            domain,
+            tier,
+            support_tier,
+            contact_name,
+            contact_email,
+            contact_phone,
+            quotas: {
+              max_documents,
+              max_storage_bytes,
+              max_ai_tokens,
+              max_members,
+              max_daily_exports,
+            }
+          })
+        });
+
+        document.getElementById("org-onboard-modal").classList.add("hidden");
+        showStatus("Organization " + name + " onboarded and activated successfully");
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to onboard organization: " + err.message, true);
+      }
+    });
+
+    document.getElementById("org-support-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const org_id = document.getElementById("support-ticket-org-select").value;
+        const category = document.getElementById("support-ticket-category").value;
+        const priority = document.getElementById("support-ticket-priority").value;
+        const subject = document.getElementById("support-ticket-subject").value.trim();
+        const description = document.getElementById("support-ticket-description").value.trim();
+
+        await api(`/api/organizations/${encodeURIComponent(org_id)}/support`, {
+          method: "POST",
+          body: JSON.stringify({ category, priority, subject, description })
+        });
+
+        document.getElementById("org-support-modal").classList.add("hidden");
+        document.getElementById("support-ticket-subject").value = "";
+        document.getElementById("support-ticket-description").value = "";
+        showStatus("Enterprise support ticket dispatched successfully");
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to submit support ticket: " + err.message, true);
+      }
+    });
+
+    document.getElementById("ticket-resolve-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentResolvingTicketId) return;
+      try {
+        const status = document.getElementById("resolve-ticket-status").value;
+        const resolution_notes = document.getElementById("resolve-ticket-notes").value.trim();
+
+        await api(`/api/organizations/support/${encodeURIComponent(currentResolvingTicketId)}/resolve`, {
+          method: "PUT",
+          body: JSON.stringify({ status, resolution_notes })
+        });
+
+        document.getElementById("ticket-resolve-modal").classList.add("hidden");
+        showStatus("Support ticket updated successfully");
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to update support ticket: " + err.message, true);
+      }
+    });
+
+    document.getElementById("org-quotas-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentEditingOrgId) return;
+      try {
+        const max_documents = parseInt(document.getElementById("quotas-max-docs").value, 10);
+        const max_storage_bytes = parseInt(document.getElementById("quotas-max-storage-gb").value, 10) * 1024 * 1024 * 1024;
+        const max_ai_tokens = parseInt(document.getElementById("quotas-max-ai-tokens-m").value, 10) * 1000000;
+        const max_members = parseInt(document.getElementById("quotas-max-members").value, 10);
+        const max_daily_exports = parseInt(document.getElementById("quotas-max-exports").value, 10);
+
+        await api(`/api/organizations/${encodeURIComponent(currentEditingOrgId)}/quotas`, {
+          method: "PUT",
+          body: JSON.stringify({
+            quotas: {
+              max_documents,
+              max_storage_bytes,
+              max_ai_tokens,
+              max_members,
+              max_daily_exports,
+            }
+          })
+        });
+
+        document.getElementById("org-quotas-modal").classList.add("hidden");
+        showStatus("Organization quotas updated successfully");
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to update quotas: " + err.message, true);
+      }
+    });
+
+    document.getElementById("misuse-action-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentMisuseIncidentId) return;
+      try {
+        const action = document.getElementById("misuse-action-select").value;
+        const notes = document.getElementById("misuse-action-notes").value.trim();
+
+        await api(`/api/admin/misuse/incidents/${encodeURIComponent(currentMisuseIncidentId)}/action`, {
+          method: "POST",
+          body: JSON.stringify({ action, notes })
+        });
+
+        document.getElementById("misuse-action-modal").classList.add("hidden");
+        showStatus("Misuse incident mitigation applied: " + action);
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to apply misuse action: " + err.message, true);
+      }
     });
 
     checkAuth();

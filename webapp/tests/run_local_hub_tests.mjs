@@ -67,6 +67,7 @@ async function main() {
     await runScript(path.resolve("webapp", "tests", "e2e_security_geofence_suite.mjs"));
     await runScript(path.resolve("webapp", "tests", "e2e_migration_and_storage_suite.mjs"));
     await runScript(path.resolve("webapp", "tests", "e2e_email_groups_and_alerts_suite.mjs"));
+    await runScript(path.resolve("webapp", "tests", "e2e_org_support_and_misuse_suite.mjs"));
 
     console.log("\n>>> ALL LOCAL HUB E2E TEST SUITES PASSED! <<<\n");
   } finally {

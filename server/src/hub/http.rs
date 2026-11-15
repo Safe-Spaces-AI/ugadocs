@@ -20,8 +20,8 @@ use crate::hub::geo::{self, NetworkOrigin};
 use crate::hub::rooms::RoomRegistry;
 use crate::hub::store::{
     AiServerConfig, AuthorSummary, DocCollabConfig, DocumentRecord, DocumentSecurityPolicy,
-    HubStore, RoomChatMessage, SecuritySettingsConfig, StorageConfig, StoreError, UserAccount,
-    unix_seconds,
+    HubStore, OrgQuotas, RoomChatMessage, SecuritySettingsConfig, StorageConfig, StoreError,
+    UserAccount, unix_seconds,
 };
 use crate::hub::ui::DASHBOARD_HTML;
 
@@ -473,7 +473,37 @@ impl HubServer {
             ("POST", "/api/email-groups") => self.handle_create_email_group(req),
             ("GET", "/api/notifications") => self.handle_list_notifications(req),
             ("POST", "/api/notifications/read-all") => self.handle_mark_all_notifications_read(req),
+            ("POST", "/api/organizations/onboard") => self.handle_onboard_organization(req),
+            ("GET", "/api/organizations") => self.handle_list_organizations(req),
+            ("GET", "/api/organizations/support/all") => self.handle_list_all_support_tickets(req),
+            ("GET", "/api/admin/misuse/incidents") => self.handle_admin_list_misuse(req),
+            ("GET", "/api/admin/usage/telemetry") => self.handle_admin_usage_telemetry(req),
             _ => {
+                if let Some(rest) = p.strip_prefix("/api/organizations/support/") {
+                    if let Some(ticket_id) = rest.strip_suffix("/resolve") && m == "PUT" {
+                        return self.handle_resolve_support_ticket(req, ticket_id);
+                    }
+                }
+                if let Some(rest) = p.strip_prefix("/api/organizations/") {
+                    if let Some(org_id) = rest.strip_suffix("/quotas") && m == "PUT" {
+                        return self.handle_update_org_quotas(req, org_id);
+                    }
+                    if let Some(org_id) = rest.strip_suffix("/support") {
+                        if m == "POST" {
+                            return self.handle_create_org_support_ticket(req, org_id);
+                        } else if m == "GET" {
+                            return self.handle_list_org_support_tickets(req, org_id);
+                        }
+                    }
+                    if m == "GET" && !rest.contains('/') {
+                        return self.handle_get_organization(req, rest);
+                    }
+                }
+                if let Some(rest) = p.strip_prefix("/api/admin/misuse/incidents/") {
+                    if let Some(incident_id) = rest.strip_suffix("/action") && m == "POST" {
+                        return self.handle_admin_misuse_action(req, incident_id);
+                    }
+                }
                 if let Some(rest) = p.strip_prefix("/api/notifications/") {
                     if let Some(id) = rest.strip_suffix("/read") && m == "POST" {
                         return self.handle_mark_notification_read(req, id);
@@ -3214,6 +3244,285 @@ impl HubServer {
             "Content-Disposition",
             "attachment; filename=\"ugadocs-audit-trail.csv\"",
         )
+    }
+
+    fn handle_onboard_organization(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "sign in to onboard an organization");
+        };
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let name = body.get("name").and_then(serde_json::Value::as_str).unwrap_or("").trim();
+        let domain = body.get("domain").and_then(serde_json::Value::as_str).unwrap_or("").trim();
+        if name.is_empty() || domain.is_empty() {
+            return HttpResponse::error(400, "missing_fields", "organization name and domain are required");
+        }
+        let tier = body.get("tier").and_then(serde_json::Value::as_str).unwrap_or("sovereign_enterprise");
+        let support_tier = body.get("support_tier").and_then(serde_json::Value::as_str).unwrap_or("sovereign_24_7");
+        let contact_name = body.get("contact_name").and_then(serde_json::Value::as_str).unwrap_or(&user.name);
+        let contact_email = body.get("contact_email").and_then(serde_json::Value::as_str).unwrap_or(&user.email);
+        let contact_phone = body.get("contact_phone").and_then(serde_json::Value::as_str);
+
+        let quotas = body.get("quotas").and_then(|q| {
+            serde_json::from_value::<OrgQuotas>(q.clone()).ok()
+        });
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+
+        match store.onboard_organization(&user.id, name, domain, tier, support_tier, contact_name, contact_email, contact_phone, quotas) {
+            Ok(org) => {
+                let telemetry = store.calculate_org_usage(&org.id);
+                HttpResponse::json(201, &serde_json::json!({
+                    "organization": org,
+                    "telemetry": telemetry,
+                }))
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_list_organizations(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "sign in to view organizations");
+        };
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+
+        match store.list_organizations(&user.id) {
+            Ok(list) => {
+                let mapped: Vec<serde_json::Value> = list
+                    .into_iter()
+                    .map(|(org, telemetry)| {
+                        serde_json::json!({
+                            "organization": org,
+                            "telemetry": telemetry,
+                        })
+                    })
+                    .collect();
+                HttpResponse::json(200, &serde_json::json!({ "organizations": mapped }))
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_get_organization(&self, req: &HttpRequest, org_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.get_organization(&user.id, org_id) {
+            Ok((org, telemetry)) => {
+                HttpResponse::json(200, &serde_json::json!({
+                    "organization": org,
+                    "telemetry": telemetry,
+                }))
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_update_org_quotas(&self, req: &HttpRequest, org_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "admin authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required to adjust quotas");
+        }
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let Ok(quotas) = serde_json::from_value::<OrgQuotas>(body.get("quotas").cloned().unwrap_or(body)) else {
+            return HttpResponse::error(400, "invalid_quotas", "malformed quota parameters");
+        };
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.update_org_quotas(&user.id, org_id, quotas) {
+            Ok(org) => {
+                let telemetry = store.calculate_org_usage(org_id);
+                HttpResponse::json(200, &serde_json::json!({
+                    "organization": org,
+                    "telemetry": telemetry,
+                }))
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_create_org_support_ticket(&self, req: &HttpRequest, org_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "sign in to submit support request");
+        };
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let subject = body.get("subject").and_then(serde_json::Value::as_str).unwrap_or("").trim();
+        let description = body.get("description").and_then(serde_json::Value::as_str).unwrap_or("").trim();
+        if subject.is_empty() || description.is_empty() {
+            return HttpResponse::error(400, "missing_fields", "subject and description are required");
+        }
+        let category = body.get("category").and_then(serde_json::Value::as_str).unwrap_or("general");
+        let priority = body.get("priority").and_then(serde_json::Value::as_str).unwrap_or("standard");
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.create_support_ticket(&user.id, org_id, subject, category, priority, description) {
+            Ok(ticket) => HttpResponse::json(201, &serde_json::json!({ "ticket": ticket })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_list_org_support_tickets(&self, req: &HttpRequest, org_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.list_support_tickets(&user.id, Some(org_id)) {
+            Ok(tickets) => HttpResponse::json(200, &serde_json::json!({ "tickets": tickets })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_list_all_support_tickets(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.list_support_tickets(&user.id, None) {
+            Ok(tickets) => HttpResponse::json(200, &serde_json::json!({ "tickets": tickets })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_resolve_support_ticket(&self, req: &HttpRequest, ticket_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let notes = body.get("resolution_notes").or_else(|| body.get("notes")).and_then(serde_json::Value::as_str);
+        let status = body.get("status").and_then(serde_json::Value::as_str).unwrap_or("resolved");
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.resolve_support_ticket(&user.id, ticket_id, status, notes) {
+            Ok(ticket) => HttpResponse::json(200, &serde_json::json!({ "ticket": ticket })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_admin_list_misuse(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "admin authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "admin privileges required");
+        }
+        let org_filter = parse_query_param(&req.query, "org_id");
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.list_misuse_incidents(&user.id) {
+            Ok(mut incidents) => {
+                if let Some(ref org_id) = org_filter {
+                    incidents.retain(|i| i.org_id.as_deref() == Some(org_id));
+                }
+                HttpResponse::json(200, &serde_json::json!({ "incidents": incidents }))
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_admin_misuse_action(&self, req: &HttpRequest, incident_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "admin authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "admin privileges required");
+        }
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let action = body.get("action").and_then(serde_json::Value::as_str).unwrap_or("quarantine");
+        let notes = body.get("notes").and_then(serde_json::Value::as_str);
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.take_misuse_action(&user.id, incident_id, action, notes) {
+            Ok(incident) => HttpResponse::json(200, &serde_json::json!({ "incident": incident })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_admin_usage_telemetry(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "admin authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "admin privileges required");
+        }
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.list_organizations(&user.id) {
+            Ok(pairs) => {
+                let mut total_docs = 0u64;
+                let mut total_storage = 0u64;
+                let mut total_ai_tokens = 0u64;
+                let mut total_members = 0u64;
+                let mut total_exports = 0u64;
+                let mut total_incidents = 0u64;
+
+                let breakdown: Vec<serde_json::Value> = pairs
+                    .iter()
+                    .map(|(org, t)| {
+                        total_docs += t.document_count;
+                        total_storage += t.storage_bytes;
+                        total_ai_tokens += t.ai_tokens;
+                        total_members += t.member_count;
+                        total_exports += t.exports_today;
+                        total_incidents += t.flagged_incidents;
+                        serde_json::json!({
+                            "organization_id": org.id,
+                            "organization_name": org.name,
+                            "domain": org.domain,
+                            "tier": org.tier,
+                            "support_tier": org.support_tier,
+                            "telemetry": t,
+                            "quotas": org.quotas,
+                        })
+                    })
+                    .collect();
+
+                HttpResponse::json(200, &serde_json::json!({
+                    "totals": {
+                        "organizations": pairs.len(),
+                        "documents": total_docs,
+                        "storage_bytes": total_storage,
+                        "ai_tokens": total_ai_tokens,
+                        "members": total_members,
+                        "exports_today": total_exports,
+                        "flagged_incidents": total_incidents,
+                    },
+                    "organizations": breakdown,
+                }))
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
     }
 }
 
