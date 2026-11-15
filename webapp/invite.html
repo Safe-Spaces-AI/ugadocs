@@ -39,6 +39,16 @@
       right: 0;
       height: 4px;
       background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);
+      z-index: 100;
+    }
+    .uganda-stripe-bottom {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);
+      z-index: 100;
     }
     .container {
       width: 100%;
@@ -220,11 +230,7 @@
   <div class="container">
     <div class="card">
       <div class="logo">
-        <div class="brand-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
-          </svg>
-        </div>
+        <img src="/brand-icon.png" alt="Ugadocs" style="width:32px;height:32px;object-fit:contain;border-radius:4px;" />
         <div>
           <span class="brand-name">Ugadocs</span>
           <span class="brand-tag">Uganda's Enterprise Docs</span>
@@ -380,5 +386,6 @@
 
     init();
   </script>
+  <div class="uganda-stripe-bottom"></div>
 </body>
 </html>

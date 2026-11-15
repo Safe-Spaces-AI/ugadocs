@@ -133,12 +133,12 @@ pub fn render_owner_security_alert_email(
     details: &str,
 ) -> (String, String) {
     let (action_verb, badge_color, badge_text) = match action {
-        "downloaded" => ("downloaded", "#c5221f", "📥 Document Downloaded"),
-        "copied" => ("copied", "#b06000", "📋 Document Copied"),
-        "share_attempt_blocked" => ("attempted to be shared (blocked)", "#d93025", "⚠️ Unauthorized Share Blocked"),
-        "login_accessed" => ("accessed", "#188038", "👁️ Document Accessed"),
-        "vpn_blocked" => ("attempted to access over VPN (blocked)", "#d93025", "🛡️ VPN Access Blocked"),
-        _ => ("shared", "#1a73e8", "👥 Document Reshared"),
+        "downloaded" => ("downloaded", "#c5221f", "Document Downloaded"),
+        "copied" => ("copied", "#b06000", "Document Copied"),
+        "share_attempt_blocked" => ("attempted to be shared (blocked)", "#d93025", "Unauthorized Share Blocked"),
+        "login_accessed" => ("accessed", "#188038", "Document Accessed"),
+        "vpn_blocked" => ("attempted to access over VPN (blocked)", "#d93025", "VPN Access Blocked"),
+        _ => ("shared", "#1a73e8", "Document Reshared"),
     };
 
     let subject = format!("[Ugadocs Alert] Document \"{doc_title}\" was {action_verb} by {actor_name}");
@@ -261,7 +261,7 @@ pub fn render_test_email(recipient: &str) -> (String, String) {
   <div style="max-width:500px;margin:auto;background:#fff;border:1px solid #dadce0;border-radius:8px;padding:24px;">
     <h2 style="color:#1a73e8;margin-top:0;">Ugadocs Email Dispatch</h2>
     <p>This is a test notification confirming email delivery service configuration for <strong>{recipient}</strong>.</p>
-    <p style="color:#188038;font-weight:600;">✓ Delivery mechanism operational</p>
+    <p style="color:#188038;font-weight:600;">Delivery mechanism operational</p>
     <hr style="border:0;border-top:1px solid #dadce0;margin:16px 0;">
     <small style="color:#5f6368;">Ugadocs-uganda's Enterprise Docs</small>
   </div>

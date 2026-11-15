@@ -11106,6 +11106,7 @@ body:not(.doc-loaded) .drop-title {
    place. Getting the ladder wrong must stay visible, so the clip is gone and the
    spec now measures `.foot-right` against its own box as well. */
 .footer {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -11118,6 +11119,17 @@ body:not(.doc-loaded) .drop-title {
   background: var(--bg);
   z-index: 2;
   min-width: 0;
+}
+
+.footer::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);
+  pointer-events: none;
 }
 
 .foot-left,

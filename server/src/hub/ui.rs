@@ -10,6 +10,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Ugadocs-uganda's Enterprise Docs</title>
+  <link rel="icon" type="image/png" href="/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
+  <link rel="apple-touch-icon" href="/brand-icon.png" />
   <style>
     :root {
       --bg: #f8f9fa;
@@ -42,6 +45,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
     }
     .uganda-stripe {
       height: 4px;
@@ -130,6 +136,8 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       max-width: 1240px;
       margin: 24px auto;
       padding: 0 20px;
+      flex: 1;
+      width: 100%;
     }
     .card {
       background: var(--surface);
@@ -309,11 +317,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
   <div class="uganda-stripe"></div>
   <header>
     <div class="brand-wrap">
-      <div class="brand-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
-        </svg>
-      </div>
+      <img src="/brand-icon.png" alt="Ugadocs" style="width:32px;height:32px;object-fit:contain;border-radius:4px;" />
       <div>
         <span class="brand-name">Ugadocs</span>
         <span class="brand-tagline">Uganda's Enterprise Docs</span>
@@ -332,31 +336,31 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
   <!-- Navigation Tabs (Authenticated Only) -->
   <nav class="nav-tabs hidden" id="hub-nav">
     <div class="nav-tab active" data-tab="docs">
-      <span>📄 Documents &amp; Collaboration</span>
+      <span>Documents &amp; Collaboration</span>
     </div>
     <div class="nav-tab" data-tab="migrate" id="nav-tab-migrate">
-      <span>🚀 Document Migration Suite</span>
+      <span>Document Migration Suite</span>
     </div>
     <div class="nav-tab" data-tab="accounts" id="nav-tab-accounts">
-      <span>👥 Account Management Suite</span>
+      <span>Account Management Suite</span>
     </div>
     <div class="nav-tab" data-tab="audit">
-      <span>🛡️ Security &amp; Audit Trail</span>
+      <span>Security &amp; Audit Trail</span>
     </div>
     <div class="nav-tab" data-tab="storage" id="nav-tab-storage">
-      <span>💾 Storage &amp; Cloud Backups</span>
+      <span>Storage &amp; Cloud Backups</span>
     </div>
     <div class="nav-tab" data-tab="email">
-      <span>✉️ Email Dispatch</span>
+      <span>Email Dispatch</span>
     </div>
     <div class="nav-tab" data-tab="groups" id="nav-tab-groups">
-      <span>👥 Email Groups</span>
+      <span>Email Groups</span>
     </div>
     <div class="nav-tab" data-tab="notifications" id="nav-tab-notifications">
-      <span>🔔 In-App Alerts &amp; Logs <span id="notif-badge" class="badge" style="display:none;background:#d93025;color:#fff;padding:2px 7px;border-radius:10px;font-size:11px;margin-left:4px;">0</span></span>
+      <span>In-App Alerts &amp; Logs <span id="notif-badge" class="badge" style="display:none;background:#d93025;color:#fff;padding:2px 7px;border-radius:10px;font-size:11px;margin-left:4px;">0</span></span>
     </div>
     <div class="nav-tab" data-tab="ai">
-      <span>🧠 Sovereign AI Copilot</span>
+      <span>Sovereign AI Copilot</span>
     </div>
   </nav>
 
@@ -366,6 +370,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     <!-- Auth View -->
     <section id="auth-view" class="card" style="max-width:440px;margin:60px auto;padding:32px;">
       <div style="text-align:center;margin-bottom:20px;">
+        <img src="/brand-icon.png" alt="Ugadocs" style="width:68px;height:68px;object-fit:contain;margin-bottom:12px;" />
         <h2 id="auth-title" style="margin:0 0 6px 0;">Sign in to Ugadocs</h2>
         <p style="color:var(--text-secondary);font-size:0.88rem;margin:0;">
           Uganda's Sovereign Enterprise Document Engine
@@ -395,7 +400,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           <input id="new-doc-title" type="text" placeholder="New document title..." style="width:220px;margin-bottom:0;" />
           <button id="create-doc-btn" type="button">+ New Document</button>
           <button id="import-doc-btn" type="button" class="secondary" title="Import external Word DOCX, ODT, RTF, TXT, PDF">
-            📥 Import External Document
+            Import External Document
           </button>
           <input type="file" id="import-doc-input" accept=".docx,.odt,.rtf,.txt,.json,.pdf" style="display:none;" />
         </div>
@@ -500,7 +505,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     <!-- Tab 3: Security & Activity Audit Trail -->
     <section id="tab-audit" class="tab-pane hidden">
       <div id="security-config-card" class="card hidden" style="margin-bottom:20px;">
-        <h3 style="margin:0 0 6px 0;">🛡️ Organization Perimeter Security, Geofencing &amp; Anti-Proxy Policy</h3>
+        <h3 style="margin:0 0 6px 0;">Organization Perimeter Security, Geofencing &amp; Anti-Proxy Policy</h3>
         <p style="color:var(--text-secondary);font-size:0.84rem;margin:0 0 14px 0;">
           Enforce national geofencing, reject anonymous VPN/proxy tunnels, and restrict organizational access to trusted domains.
         </p>
@@ -552,7 +557,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           </div>
           <div class="row">
             <button class="secondary" id="refresh-audit-btn" type="button">↻ Refresh Trail</button>
-            <button id="audit-export-csv-btn" type="button" style="background:var(--success);">📥 Export CSV</button>
+            <button id="audit-export-csv-btn" type="button" style="background:var(--success);">Export CSV</button>
           </div>
         </div>
 
@@ -663,7 +668,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;">👥 Email Distribution Groups</h3>
+            <h3 style="margin:0;">Email Distribution Groups</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Create custom distribution lists of colleagues and teams to quickly share documents and restrict access.
             </p>
@@ -715,13 +720,13 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
           <div>
-            <h3 style="margin:0;">🔔 In-App Activity &amp; Security Alerts</h3>
+            <h3 style="margin:0;">In-App Activity &amp; Security Alerts</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Real-time audit log of file shares, collaborator logins, download alerts, and blocked attempts for your documents.
             </p>
           </div>
           <div style="display:flex;gap:8px;">
-            <button class="secondary" id="mark-all-read-btn" type="button">✓ Mark All Read</button>
+            <button class="secondary" id="mark-all-read-btn" type="button">Mark All Read</button>
             <button class="secondary" id="refresh-notifs-btn" type="button">↻ Refresh</button>
           </div>
         </div>
@@ -799,7 +804,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">🚀 Universal Document Migration Suite</h3>
+            <h3 style="margin:0;">Universal Document Migration Suite</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Migrate existing documents from Google Docs, Google Drive, Microsoft Office 365, or bulk document archives directly into Ugadocs.
             </p>
@@ -810,7 +815,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:20px;margin-top:16px;">
           <!-- Card 1: Google Docs / Drive -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">📄 Google Docs &amp; Drive Importer</h4>
+            <h4 style="margin:0 0 8px 0;">Google Docs &amp; Drive Importer</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
               Paste any Google Docs shareable URL or document ID. Ugadocs downloads the complete DOCX stream with headings, formatting, and tables intact.
             </p>
@@ -821,13 +826,13 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
               <input id="gdocs-title" type="text" placeholder="Leave empty to use document name" />
               <label for="gdocs-auth">Google OAuth / Bearer Token (optional for private docs)</label>
               <input id="gdocs-auth" type="password" placeholder="Bearer ya29.a0AfH6SM..." />
-              <button type="submit" style="width:100%;margin-top:4px;">📥 Migrate Google Doc</button>
+              <button type="submit" style="width:100%;margin-top:4px;">Migrate Google Doc</button>
             </form>
           </div>
 
           <!-- Card 2: External Web URL -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">🌐 External Document URL Importer</h4>
+            <h4 style="margin:0 0 8px 0;">External Document URL Importer</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
               Import documents hosted on web servers, SharePoint, OneDrive, or internal intranet URLs (DOCX, ODT, RTF, PDF, TXT).
             </p>
@@ -838,13 +843,13 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
               <input id="ext-title" type="text" placeholder="Budget 2026 Report" />
               <label for="ext-auth">Authorization Header / Bearer (optional)</label>
               <input id="ext-auth" type="password" placeholder="Bearer secret-token" />
-              <button type="submit" style="width:100%;margin-top:4px;">🌐 Ingest Remote Document</button>
+              <button type="submit" style="width:100%;margin-top:4px;">Ingest Remote Document</button>
             </form>
           </div>
 
           <!-- Card 3: Batch Local Files Archive -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">📁 Batch Enterprise Documents Migration</h4>
+            <h4 style="margin:0 0 8px 0;">Batch Enterprise Documents Migration</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
               Select multiple documents simultaneously to migrate legacy folder archives into Ugadocs in one operation.
             </p>
@@ -852,7 +857,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
               <label for="batch-files-input">Select Multiple Documents (.docx, .odt, .pdf, .txt)</label>
               <input id="batch-files-input" type="file" multiple accept=".docx,.odt,.rtf,.txt,.json,.pdf" style="margin-bottom:8px;" />
               <div id="batch-progress" style="margin-bottom:8px;font-size:0.82rem;color:var(--primary);font-weight:600;"></div>
-              <button type="submit" style="width:100%;">📦 Batch Migrate Selected Files</button>
+              <button type="submit" style="width:100%;">Batch Migrate Selected Files</button>
             </form>
           </div>
         </div>
@@ -864,14 +869,13 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">💾 Sovereign Storage &amp; Cloud Backups</h3>
-            <h3 style="margin:0;">💾 Sovereign Ugandan Storage &amp; In-Country Disaster Recovery (DR)</h3>
+            <h3 style="margin:0;">Sovereign Ugandan Storage &amp; In-Country Disaster Recovery (DR)</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Persist document journals and snapshot states to sovereign local storage or sync to S3-compatible cloud providers (AWS, MinIO, Cloudflare R2, GCS).
               Persist document journals and snapshot states strictly within Ugandan national borders (e.g. NITA-U National Data Centre Kampala, Raxio Tier III Namanve) with dual-site in-country Disaster Recovery (DR) replication to Jinja. Rejects foreign cloud storage (AWS/GCP/Azure) to preserve complete national data sovereignty.
             </p>
           </div>
-          <button id="create-backup-btn" type="button" style="background:var(--success);">📦 Create Backup Vault Now</button>
+          <button id="create-backup-btn" type="button" style="background:var(--success);">Create Backup Vault Now</button>
         </div>
 
         <form id="storage-config-form" style="margin-top:16px;">
@@ -926,7 +930,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           <!-- In-Country Data Sovereignty & Secondary DR Replication Section -->
           <div style="background:#f8fafd;border:1px solid #d2e3fc;border-radius:var(--radius);padding:14px;margin-top:14px;">
             <h4 style="margin:0 0 8px 0;font-size:0.9rem;color:var(--primary);display:flex;align-items:center;gap:6px;">
-              <span>🇺🇬 In-Country Dual-Site Disaster Recovery (DR) &amp; Sovereignty Enforcement</span>
+              <span>In-Country Dual-Site Disaster Recovery (DR) &amp; Sovereignty Enforcement</span>
             </h4>
             <div class="row">
               <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;font-weight:600;">
@@ -981,7 +985,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;">🗄️ Sovereign Vault Backups &amp; Snapshots</h3>
+            <h3 style="margin:0;">Sovereign Vault Backups &amp; Snapshots</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Immutable state snapshots containing documents, permissions, and security policies ready for instant restoration.
               Immutable state snapshots containing documents, permissions, and security policies replicated in-country.
@@ -1009,6 +1013,13 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       </div>
     </section>
   </main>
+
+  <footer style="margin-top:auto;border-top:1px solid var(--border);background:#ffffff;">
+    <div style="padding:16px 24px;text-align:center;color:var(--text-secondary);font-size:0.82rem;">
+      Ugadocs Uganda's Enterprise Docs &middot; Sovereign In-Country Infrastructure
+    </div>
+    <div class="uganda-stripe"></div>
+  </footer>
 
   <!-- Share / Invite Modal -->
   <div id="share-modal" class="modal-backdrop">
@@ -1065,7 +1076,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       </div>
 
       <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
-      <h4 style="margin:0 0 8px 0;font-size:0.86rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px;">🛡️ Perimeter Security, Domain Restriction &amp; Geofencing</h4>
+      <h4 style="margin:0 0 8px 0;font-size:0.86rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px;">Perimeter Security, Domain Restriction &amp; Geofencing</h4>
       
       <div style="margin-bottom:12px;">
         <label for="share-sec-domains">Restricted Email Domains (comma-separated, e.g. finance.go.ug, statehouse.go.ug)</label>
@@ -1090,7 +1101,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div style="margin-bottom:12px;padding:10px;background:var(--surface-variant);border-radius:var(--radius-sm);">
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;margin-bottom:6px;">
           <input id="share-sec-restrict-resharing" type="checkbox" style="margin-bottom:0;" />
-          <strong>🔒 Restrict Resharing</strong> (Only document owner can invite collaborators or share)
+          <strong>Restrict Resharing</strong> (Only document owner can invite collaborators or share)
         </label>
         <div style="margin-left:22px;display:flex;flex-direction:column;gap:4px;font-size:0.8rem;color:var(--text-secondary);">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
@@ -1127,7 +1138,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
   <div id="doc-activity-modal" class="modal-backdrop hidden">
     <div class="modal" style="max-width:760px;">
       <div class="space-between" style="margin-bottom:14px;">
-        <h3 id="doc-activity-title" style="margin:0;">📜 Document Activity &amp; Security Log</h3>
+        <h3 id="doc-activity-title" style="margin:0;">Document Activity &amp; Security Log</h3>
         <button type="button" class="secondary" id="doc-activity-close">Close</button>
       </div>
       <p id="doc-activity-subtitle" style="color:var(--text-secondary);font-size:0.86rem;margin:0 0 14px 0;"></p>
@@ -1282,20 +1293,20 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         let badges = [];
         badges.push(`<span class="badge badge-primary">${role}</span>`);
         if (isPdf) {
-          badges.push(`<span class="badge" style="background:#fce8e6;color:#c5221f;border:1px solid #fad2cf;">📄 PDF Read-First</span>`);
+          badges.push(`<span class="badge" style="background:#fce8e6;color:#c5221f;border:1px solid #fad2cf;">PDF Read-First</span>`);
         }
         if (doc.security) {
           if (doc.security.geofenced_countries && doc.security.geofenced_countries.length > 0) {
-            badges.push(`<span class="badge" style="background:#e8f0fe;color:#1967d2;border:1px solid #c2e7ff;">🌍 ${doc.security.geofenced_countries.join(", ")} Geofenced</span>`);
+            badges.push(`<span class="badge" style="background:#e8f0fe;color:#1967d2;border:1px solid #c2e7ff;">${doc.security.geofenced_countries.join(", ")} Geofenced</span>`);
           }
           if (doc.security.block_proxies) {
-            badges.push(`<span class="badge" style="background:#fef7e0;color:#b06000;border:1px solid #fce8b2;">🛡️ Strict Anti-Proxy</span>`);
+            badges.push(`<span class="badge" style="background:#fef7e0;color:#b06000;border:1px solid #fce8b2;">Strict Anti-Proxy</span>`);
           }
           if (doc.security.allowed_domains && doc.security.allowed_domains.length > 0) {
-            badges.push(`<span class="badge" style="background:#e6f4ea;color:#137333;border:1px solid #ceead6;">🔒 ${doc.security.allowed_domains.join(", ")} Only</span>`);
+            badges.push(`<span class="badge" style="background:#e6f4ea;color:#137333;border:1px solid #ceead6;">${doc.security.allowed_domains.join(", ")} Only</span>`);
           }
           if (doc.security.watermark) {
-            badges.push(`<span class="badge" style="background:#f1f3f4;color:#3c4043;border:1px solid #dadce0;">🏷️ Watermarked</span>`);
+            badges.push(`<span class="badge" style="background:#f1f3f4;color:#3c4043;border:1px solid #dadce0;">Watermarked</span>`);
           }
         }
 
@@ -2095,7 +2106,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         }
         tbody.innerHTML = res.backups.map(b => {
           const drBadge = b.dr_replication && b.dr_replication.startsWith("replicated")
-            ? `<span class="badge badge-success">🇺🇬 ${b.dr_replication}</span>`
+            ? `<span class="badge badge-success">${b.dr_replication}</span>`
             : `<span class="badge" style="background:#e8eaed;color:#3c4043;">${b.dr_replication || "domestic local"}</span>`;
           return `<tr>
             <td><code>${b.id}</code></td>
@@ -2108,9 +2119,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             <td>
               <div style="display:flex;gap:6px;align-items:center;">
                 <a href="/api/admin/storage/backups/${b.id}/download" download="${b.filename}" style="text-decoration:none;">
-                  <button type="button" class="secondary" style="padding:4px 8px;font-size:0.78rem;">⬇ Download</button>
+                  <button type="button" class="secondary" style="padding:4px 8px;font-size:0.78rem;">Download</button>
                 </a>
-                <button type="button" class="secondary restore-backup-btn" data-id="${b.id}" data-filename="${b.filename}" style="padding:4px 8px;font-size:0.78rem;color:#b06000;border-color:#f9ab00;">🔄 Restore</button>
+                <button type="button" class="secondary restore-backup-btn" data-id="${b.id}" data-filename="${b.filename}" style="padding:4px 8px;font-size:0.78rem;color:#b06000;border-color:#f9ab00;">Restore</button>
               </div>
             </td>
           </tr>`;
@@ -2216,26 +2227,20 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         }
         tbody.innerHTML = notifs.map(n => {
           let badgeColor = "#1a73e8";
-          let icon = "📢";
           if (n.event_type === "share_attempt_blocked" || n.event_type === "vpn_blocked") {
             badgeColor = "#d93025";
-            icon = "⚠️";
           } else if (n.event_type === "shared") {
             badgeColor = "#1a73e8";
-            icon = "👥";
           } else if (n.event_type === "login_accessed") {
             badgeColor = "#188038";
-            icon = "👁️";
           } else if (n.event_type === "downloaded") {
             badgeColor = "#c5221f";
-            icon = "📥";
           } else if (n.event_type === "copied") {
             badgeColor = "#b06000";
-            icon = "📋";
           }
           const unreadBg = n.read ? "" : "background:rgba(26,115,232,0.06);font-weight:600;";
           return `<tr style="${unreadBg}">
-            <td><span class="badge" style="background:${badgeColor};color:#fff;">${icon} ${escapeHtml(n.title)}</span></td>
+            <td><span class="badge" style="background:${badgeColor};color:#fff;">${escapeHtml(n.title)}</span></td>
             <td><strong>${escapeHtml(n.document_title || "-")}</strong></td>
             <td>${escapeHtml(n.actor_name)} &lt;${escapeHtml(n.actor_email)}&gt;</td>
             <td><code>${escapeHtml(n.ip_address || "Internal")}</code></td>
@@ -2266,7 +2271,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       const sub = document.getElementById("doc-activity-subtitle");
       const tbody = document.getElementById("doc-activity-tbody");
       if (!modal) return;
-      title.textContent = "📜 Activity Log: " + docName;
+      title.textContent = "Activity Log: " + docName;
       sub.textContent = "Detailed security & access trail for document " + docId;
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;">Loading activity...</td></tr>`;
       modal.classList.remove("hidden");
@@ -2279,25 +2284,19 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         }
         tbody.innerHTML = act.map(n => {
           let badgeColor = "#1a73e8";
-          let icon = "📢";
           if (n.event_type === "share_attempt_blocked" || n.event_type === "vpn_blocked") {
             badgeColor = "#d93025";
-            icon = "⚠️";
           } else if (n.event_type === "shared") {
             badgeColor = "#1a73e8";
-            icon = "👥";
           } else if (n.event_type === "login_accessed") {
             badgeColor = "#188038";
-            icon = "👁️";
           } else if (n.event_type === "downloaded") {
             badgeColor = "#c5221f";
-            icon = "📥";
           } else if (n.event_type === "copied") {
             badgeColor = "#b06000";
-            icon = "📋";
           }
           return `<tr>
-            <td><span class="badge" style="background:${badgeColor};color:#fff;">${icon} ${escapeHtml(n.title)}</span></td>
+            <td><span class="badge" style="background:${badgeColor};color:#fff;">${escapeHtml(n.title)}</span></td>
             <td>${escapeHtml(n.actor_name)} &lt;${escapeHtml(n.actor_email)}&gt;</td>
             <td><code>${escapeHtml(n.ip_address || "Internal")}</code></td>
             <td style="font-size:0.82rem;color:var(--text-secondary);">${formatDate(n.created_at)}</td>
