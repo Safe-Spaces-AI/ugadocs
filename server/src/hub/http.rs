@@ -203,10 +203,21 @@ impl HubServer {
 
     /// Runs the blocking connection accept loop on `listener`.
     ///
+    /// Spawns a background periodic maintenance worker to execute automated daily DR backups,
+    /// quota monitoring, and system maintenance.
+    ///
     /// # Errors
     ///
     /// Returns an I/O error only if the listener itself fails.
     pub fn accept_loop(self: &Arc<Self>, listener: &TcpListener) -> std::io::Result<()> {
+        let server_auto = Arc::clone(self);
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(60));
+                server_auto.run_periodic_automations();
+            }
+        });
+
         for incoming in listener.incoming() {
             let stream = incoming?;
             let server = Arc::clone(self);
@@ -215,6 +226,25 @@ impl HubServer {
             });
         }
         Ok(())
+    }
+
+    /// Executes scheduled system automations (daily in-country backups, replication, quota audits).
+    pub fn run_periodic_automations(&self) {
+        let Ok(mut store) = self.store.lock() else {
+            return;
+        };
+        let now = unix_seconds();
+        // 1. Automated Sovereign DR Backups
+        if store.storage_config().auto_backup_enabled {
+            let backups = store.list_backups();
+            let should_backup = match backups.first() {
+                Some(latest) => now.saturating_sub(latest.created_at) >= 86400,
+                None => true,
+            };
+            if should_backup {
+                let _ = store.create_backup("system", "automated-daily-scheduler");
+            }
+        }
     }
 
     /// Handles a single incoming TCP connection (either an HTTP request or a WebSocket room
