@@ -1132,9 +1132,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         <button type="button" class="secondary" id="share-modal-close">Close</button>
       </div>
 
-      <label for="share-target-email">Invite People by Email</label>
+      <label for="share-target-email">Invite People by Email or Local Network IP (LAN)</label>
       <div class="row" style="margin-bottom:10px;">
-        <input id="share-target-email" type="email" placeholder="colleague@ministry.go.ug" style="margin-bottom:0;flex:1;" />
+        <input id="share-target-email" type="text" placeholder="colleague@ministry.go.ug or 192.168.1.50" style="margin-bottom:0;flex:1;" />
         <select id="share-target-role" style="margin-bottom:0;width:130px;">
           <option value="editor">Editor</option>
           <option value="commenter">Commenter</option>
@@ -2104,17 +2104,17 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     document.getElementById("share-invite-btn").addEventListener("click", async () => {
       if (!activeShareDocId) return;
       const role = document.getElementById("share-target-role").value;
-      const singleEmail = document.getElementById("share-target-email").value.trim();
+      const singleTarget = document.getElementById("share-target-email").value.trim();
       const groupSelect = document.getElementById("share-group-select").value;
       const checkedEmails = Array.from(document.querySelectorAll(".share-group-email-cb:checked")).map(cb => cb.value);
 
       let payload = { role };
       if (groupSelect && checkedEmails.length > 0) {
         payload.selected_emails = checkedEmails;
-      } else if (singleEmail) {
-        payload.email = singleEmail;
+      } else if (singleTarget) {
+        payload.email = singleTarget;
       } else {
-        showStatus("Please enter an email or select members from an email group.", true);
+        showStatus("Please enter an email, local network IP, or select members from an email group.", true);
         return;
       }
 
@@ -2130,7 +2130,11 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         });
         const count = res.count || 1;
         const fb = document.getElementById("share-invite-feedback");
-        fb.textContent = `Dispatched ${count} invitation(s) as ${role}! Latest link: ${window.location.origin}${res.invite_url}`;
+        if (res.is_local_lan) {
+          fb.textContent = `Generated local LAN invitation for ${res.target || singleTarget} as ${role}! Link: ${window.location.origin}${res.invite_url}`;
+        } else {
+          fb.textContent = `Dispatched ${count} invitation(s) as ${role}! Latest link: ${window.location.origin}${res.invite_url}`;
+        }
         fb.classList.remove("hidden");
         document.getElementById("share-target-email").value = "";
         loadInvitesList(activeShareDocId);

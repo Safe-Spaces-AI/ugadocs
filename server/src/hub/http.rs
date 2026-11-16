@@ -1073,11 +1073,11 @@ impl HubServer {
             }
         }
 
-        // Collect recipient emails from:
-        // 1. "selected_emails": ["a@b.com"]
-        // 2. "emails": ["a@b.com", "c@d.com"]
-        // 3. "group_id": look up group and use its emails
-        // 4. "email": "a@b.com, c@d.com" or "a@b.com"
+        // Collect recipient targets from:
+        // 1. "selected_emails": ["a@b.com", "192.168.1.50"]
+        // 2. "emails": ["a@b.com", "10.0.0.12"]
+        // 3. "group_id": look up group and use its members
+        // 4. "email": "a@b.com, 192.168.1.50"
         let mut recipients: Vec<String> = Vec::new();
         if let Some(arr) = body.get("selected_emails").and_then(serde_json::Value::as_array) {
             for item in arr {
@@ -1104,16 +1104,20 @@ impl HubServer {
             }
         }
 
-        recipients.retain(|e| !e.is_empty() && e.contains('@'));
+        recipients.retain(|e| !e.is_empty() && (e.contains('@') || crate::hub::store::is_ip_or_lan_target(e)));
         if recipients.is_empty() {
-            return HttpResponse::error(400, "missing_email", "at least one valid recipient email is required");
+            return HttpResponse::error(
+                400,
+                "missing_target",
+                "at least one valid recipient email or local network IP (e.g. 192.168.1.50) is required",
+            );
         }
 
         let mut created_invites = Vec::new();
         let mut last_err = None;
 
-        for email in &recipients {
-            match store.create_email_invite(&user.id, doc_id, email, role) {
+        for target in &recipients {
+            match store.create_email_invite(&user.id, doc_id, target, role) {
                 Ok(invite) => created_invites.push(invite),
                 Err(err) => {
                     last_err = Some(err);
@@ -1137,6 +1141,8 @@ impl HubServer {
                 "invites": created_invites,
                 "count": created_invites.len(),
                 "invite_url": invite_url,
+                "target": last_invite.email,
+                "is_local_lan": crate::hub::store::is_ip_or_lan_target(&last_invite.email),
             }),
         )
     }

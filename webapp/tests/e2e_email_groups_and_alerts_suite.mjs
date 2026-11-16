@@ -202,6 +202,29 @@ async function main() {
   assert.equal(ownerInviteRes.status, 201);
   console.log("✓ Owner successfully invited new collaborator while resharing remains restricted to others");
 
+  // Test 3B: Sharing to a Local Network IP Address (LAN peer)
+  console.log("\n[Test 3B] Sharing to a Local Network IP Address (LAN)");
+  const lanInviteRes = await post(
+    `/api/documents/${docId}/invites`,
+    {
+      email: "192.168.1.50",
+      role: "editor",
+    },
+    ownerToken
+  );
+  assert.equal(lanInviteRes.status, 201);
+  assert.equal(lanInviteRes.body.target, "192.168.1.50");
+  assert.equal(lanInviteRes.body.is_local_lan, true);
+  assert.ok(lanInviteRes.body.invite_url.includes("token="));
+  console.log(`✓ Owner successfully shared document with local network peer at 192.168.1.50: ${lanInviteRes.body.invite_url}`);
+
+  // LAN peer accepts the invitation token
+  const lanPeerToken = await obtainToken("lan_officer@district.go.ug", "password123", "LAN District Officer");
+  const lanInviteToken = lanInviteRes.body.invite.token;
+  const lanAcceptRes = await post(`/api/invites/${lanInviteToken}/accept`, {}, lanPeerToken);
+  assert.equal(lanAcceptRes.status, 200);
+  console.log("✓ Local network peer successfully accepted token and gained document access");
+
   // 6. Owner Security Alert Notifications
   console.log("\n[Test 4] Owner Notifications on Download, Copy and Reshare");
 
@@ -377,6 +400,12 @@ async function main() {
 
   // 11. Platform-Wide VPN & Proxy Blocking
   console.log("\n[Test 9] Platform-Wide VPN & Proxy Perimeter Gate");
+  const curSec = await get("/api/admin/security/config", adminToken);
+  const secCfg = {
+    ...(curSec.body?.config || curSec.body || {}),
+    block_all_proxies: true,
+  };
+  await put("/api/admin/security/config", secCfg, adminToken);
   try {
     await get("/api/documents", ownerToken, { "X-Vpn": "true" });
     assert.fail("Request with X-Vpn should be blocked platform-wide!");

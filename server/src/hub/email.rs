@@ -271,7 +271,26 @@ pub fn render_test_email(recipient: &str) -> (String, String) {
     (subject, html)
 }
 
+/// Converts basic HTML email markup to clean plain text for multipart MIME delivery.
+#[must_use]
+pub fn html_to_plain_text(html: &str) -> String {
+    let mut plain = String::new();
+    let mut in_tag = false;
+    for c in html.chars() {
+        if c == '<' {
+            in_tag = true;
+        } else if c == '>' {
+            in_tag = false;
+            plain.push(' ');
+        } else if !in_tag {
+            plain.push(c);
+        }
+    }
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Dispatches an email via SMTP if configured, or securely logs it to the Hub outbox journal.
+/// Conforms to RFC 2046 and Cloudflare Email Service deliverability standards with multipart/alternative (HTML + plain text).
 pub fn dispatch_email(
     config: &EmailServerConfig,
     to: &str,
@@ -317,9 +336,12 @@ pub fn dispatch_email(
     let _ = stream.write_all(b"DATA\r\n");
     let _ = stream.read(&mut buf);
 
+    let plain_body = html_to_plain_text(html_body);
+    let boundary = "ugadocs_boundary_849204_mime";
+
     let msg = format!(
-        "From: \"{}\" <{}>\r\nTo: <{}>\r\nSubject: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n{}\r\n.\r\n",
-        config.from_name, config.from_email, to, subject, html_body
+        "From: \"{}\" <{}>\r\nTo: <{}>\r\nSubject: {}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"{}\"\r\n\r\n--{}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n{}\r\n\r\n--{}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n{}\r\n\r\n--{}--\r\n.\r\n",
+        config.from_name, config.from_email, to, subject, boundary, boundary, plain_body, boundary, html_body, boundary
     );
     let _ = stream.write_all(msg.as_bytes());
     let _ = stream.read(&mut buf);

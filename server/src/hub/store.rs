@@ -1841,18 +1841,22 @@ impl HubStore {
         Ok(updated)
     }
 
-    /// Creates or updates an email collaboration invitation (`viewer`, `commenter`, `suggester`, `editor`).
+    /// Creates an invitation for a collaborator targeting an email address or local network IP (LAN).
+    /// Dispatches an email notification if it is an email address, or records a local LAN token grant if targeting an IP.
     pub fn create_email_invite(
         &mut self,
         inviter_id: &str,
         doc_id: &str,
-        target_email: &str,
+        target_input: &str,
         role: &str,
     ) -> Result<DocumentInvite, StoreError> {
-        let clean_email = target_email.trim().to_ascii_lowercase();
-        if clean_email.is_empty() || !clean_email.contains('@') {
+        let clean_target = target_input.trim().to_ascii_lowercase();
+        let is_email = clean_target.contains('@');
+        let is_lan_ip = is_ip_or_lan_target(&clean_target);
+
+        if clean_target.is_empty() || (!is_email && !is_lan_ip) {
             return Err(StoreError::BadRequest(
-                "A valid email address is required.".to_string(),
+                "A valid email address or local network IP (e.g. 192.168.1.50) is required.".to_string(),
             ));
         }
         if role_capabilities(role).is_none() {
@@ -1872,7 +1876,7 @@ impl HubStore {
                     "share_attempt_blocked",
                     inviter_id,
                     None,
-                    &format!("attempted to share / invite {clean_email} as {role} without permission (role hierarchy violation)"),
+                    &format!("attempted to share / invite {clean_target} as {role} without permission (role hierarchy violation)"),
                 );
                 return Err(StoreError::Forbidden(
                     "Hierarchy violation: only an owner or editor may invite collaborators.".to_string(),
@@ -1884,7 +1888,7 @@ impl HubStore {
                     "share_attempt_blocked",
                     inviter_id,
                     None,
-                    &format!("editor attempted to escalate privilege by granting owner role to {clean_email}"),
+                    &format!("editor attempted to escalate privilege by granting owner role to {clean_target}"),
                 );
                 return Err(StoreError::Forbidden(
                     "Hierarchy violation: editors cannot grant owner permissions.".to_string(),
@@ -1898,7 +1902,7 @@ impl HubStore {
                         "share_attempt_blocked",
                         inviter_id,
                         None,
-                        &format!("attempted to reshare with {clean_email} as {role} while resharing is restricted"),
+                        &format!("attempted to reshare with {clean_target} as {role} while resharing is restricted"),
                     );
                     return Err(StoreError::Forbidden(
                         "Resharing is restricted: only the document owner can invite collaborators or share this document.".to_string(),
@@ -1913,8 +1917,8 @@ impl HubStore {
             )
         };
 
-        if !allowed_domains.is_empty() {
-            let email_domain = clean_email.split('@').nth(1).unwrap_or("").to_ascii_lowercase();
+        if is_email && !allowed_domains.is_empty() {
+            let email_domain = clean_target.split('@').nth(1).unwrap_or("").to_ascii_lowercase();
             let matched = allowed_domains.iter().any(|d| {
                 let clean_d = d.trim().trim_start_matches('@').to_ascii_lowercase();
                 email_domain == clean_d || email_domain.ends_with(&format!(".{clean_d}"))
@@ -1925,25 +1929,30 @@ impl HubStore {
                     "share_attempt_blocked",
                     inviter_id,
                     None,
-                    &format!("attempted to invite outside organization domain(s) ({clean_email})"),
+                    &format!("attempted to invite outside organization domain(s) ({clean_target})"),
                 );
                 return Err(StoreError::BadRequest(format!(
-                    "Cannot invite {clean_email}: document access is restricted to domain(s) [{}].",
+                    "Cannot invite {clean_target}: document access is restricted to domain(s) [{}].",
                     allowed_domains.join(", ")
                 )));
             }
         }
 
         let now = unix_seconds();
-        let (status, accepted_at, accepted_by) = if let Some(existing_user) = self.user_by_email(&clean_email).cloned() {
-            let doc = self
-                .documents
-                .get_mut(doc_id)
-                .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
-            doc.acl.insert(existing_user.id.clone(), role.to_string());
-            doc.updated_at = now;
-            ("accepted".to_string(), Some(now), Some(existing_user.id))
+        let (status, accepted_at, accepted_by) = if is_email {
+            if let Some(existing_user) = self.user_by_email(&clean_target).cloned() {
+                let doc = self
+                    .documents
+                    .get_mut(doc_id)
+                    .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
+                doc.acl.insert(existing_user.id.clone(), role.to_string());
+                doc.updated_at = now;
+                ("accepted".to_string(), Some(now), Some(existing_user.id))
+            } else {
+                ("pending".to_string(), None, None)
+            }
         } else {
+            // Local LAN IP / host target - issued as pending token grant
             ("pending".to_string(), None, None)
         };
 
@@ -1964,7 +1973,7 @@ impl HubStore {
             id: invite_id.clone(),
             document_id: doc_id.to_string(),
             inviter_id: inviter_id.to_string(),
-            email: clean_email.clone(),
+            email: clean_target.clone(),
             role: role.to_string(),
             token: token.clone(),
             status,
@@ -1974,46 +1983,74 @@ impl HubStore {
         };
         self.invites.insert(invite_id.clone(), invite.clone());
 
-        // Dispatch email notification
         let invite_url = format!("/invite.html?token={token}");
-        let (email_subj, email_body) =
-            crate::hub::email::render_invite_email(&inviter_name, &doc_name, role, &invite_url);
-        let delivery_status = match crate::hub::email::dispatch_email(
-            &self.email_config,
-            &clean_email,
-            &email_subj,
-            &email_body,
-        ) {
-            Ok(s) => s,
-            Err(e) => format!("failed: {e}"),
-        };
-        self.record_dispatched_email(
-            &clean_email,
-            &email_subj,
-            &email_body,
-            &delivery_status,
-            None,
-        );
 
-        // Record audit entry
-        self.record_audit(
-            inviter_id,
-            &inviter_email,
-            "invite_create",
-            "document",
-            doc_id,
-            &format!("Invited {clean_email} as {role}"),
-            None,
-        );
-
-        if owner_id != inviter_id {
-            let _ = self.notify_owner_action(
-                doc_id,
-                "shared",
-                inviter_id,
+        if is_email {
+            // Dispatch email notification
+            let (email_subj, email_body) =
+                crate::hub::email::render_invite_email(&inviter_name, &doc_name, role, &invite_url);
+            let delivery_status = match crate::hub::email::dispatch_email(
+                &self.email_config,
+                &clean_target,
+                &email_subj,
+                &email_body,
+            ) {
+                Ok(s) => s,
+                Err(e) => format!("failed: {e}"),
+            };
+            self.record_dispatched_email(
+                &clean_target,
+                &email_subj,
+                &email_body,
+                &delivery_status,
                 None,
-                &format!("Invited {clean_email} as {role}"),
             );
+            self.record_audit(
+                inviter_id,
+                &inviter_email,
+                "invite_create",
+                "document",
+                doc_id,
+                &format!("Invited {clean_target} as {role}"),
+                None,
+            );
+            if owner_id != inviter_id {
+                let _ = self.notify_owner_action(
+                    doc_id,
+                    "shared",
+                    inviter_id,
+                    None,
+                    &format!("Invited {clean_target} as {role}"),
+                );
+            }
+        } else {
+            // Local network IP / host grant
+            let delivery_status = "local_lan_token".to_string();
+            self.record_dispatched_email(
+                &clean_target,
+                &format!("Local LAN Access Link for \"{doc_name}\""),
+                &invite_url,
+                &delivery_status,
+                None,
+            );
+            self.record_audit(
+                inviter_id,
+                &inviter_email,
+                "invite_create_lan",
+                "document",
+                doc_id,
+                &format!("Invited local network peer at {clean_target} as {role}"),
+                None,
+            );
+            if owner_id != inviter_id {
+                let _ = self.notify_owner_action(
+                    doc_id,
+                    "shared",
+                    inviter_id,
+                    None,
+                    &format!("Invited local network peer at {clean_target} as {role}"),
+                );
+            }
         }
 
         self.save_state()?;
@@ -4239,4 +4276,18 @@ impl HubStore {
         self.save_state()?;
         Ok(updated)
     }
+}
+
+/// Determines if a target identifier is a local network IP address, subnet, or LAN host.
+#[must_use]
+pub fn is_ip_or_lan_target(s: &str) -> bool {
+    let clean = s.trim().trim_start_matches("http://").trim_start_matches("https://");
+    let host = clean.split(':').next().unwrap_or(clean).split('/').next().unwrap_or(clean);
+    if host.is_empty() {
+        return false;
+    }
+    host.parse::<std::net::IpAddr>().is_ok()
+        || host.eq_ignore_ascii_case("localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".lan")
 }
