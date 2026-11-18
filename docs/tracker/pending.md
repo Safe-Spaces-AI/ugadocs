@@ -172,3 +172,4 @@ currently assigned. Rows stay in their queue order.
 | 240 | RM-41 | P3 | Compare and versions: compare writes a merged document of tracked changes; Show what changed between two versions; Combine documents | Open |
 | 242 | RM-43 | P3 | View and navigation: ruler, status bar and formatting marks toggles; Regular-expression search; Several pages side by side; dark page; Ruler in the chosen unit; Rebind keyboard shortcuts | Open |
 | 243 | RM-44 | P3 | Print and export: print preview and options; print the selection; RTF writer; PDF/A; EPUB | Open |
+| 260 | RM-69 | P2 | Rust 1.96 clippy reports 38 pre-existing lints in untouched Hub code, so the `lint` gate is red independently of the zero-mock work | Open - new modules clean; baseline not fixed in this change |

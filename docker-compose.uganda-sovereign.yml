@@ -18,14 +18,21 @@ services:
     ports:
       - "${UGADOCS_PORT:-8787}:8787"
     environment:
+      UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:-admin@ugadocs.ug}"
+      UGADOCS_ADMIN_PASSWORD: "${UGADOCS_ADMIN_PASSWORD:?set UGADOCS_ADMIN_PASSWORD}"
+      UGADOCS_STORAGE_DRIVER: "uganda_domestic"
       UGADOCS_PRIMARY_DC: "${UGADOCS_PRIMARY_DC:-NITA-U National Data Centre (Kampala)}"
       UGADOCS_ENFORCE_DOMESTIC: "true"
       UGADOCS_S3_ENDPOINT: "http://minio-kla:9000"
       UGADOCS_S3_BUCKET: "ugadocs-sovereign-vault"
+      UGADOCS_S3_ACCESS_KEY: "${MINIO_KLA_USER:-ugadocs_kla_admin}"
+      UGADOCS_S3_SECRET_KEY: "${MINIO_KLA_PASSWORD:-ugadocs-kla-development-secret}"
       UGADOCS_DR_ENABLED: "true"
       UGADOCS_DR_DC: "NITA-U Jinja Disaster Recovery Site"
       UGADOCS_DR_ENDPOINT: "http://minio-jja:9000"
       UGADOCS_DR_BUCKET: "ugadocs-jinja-dr-vault"
+      UGADOCS_DR_ACCESS_KEY: "${MINIO_JJA_USER:-ugadocs_jja_admin}"
+      UGADOCS_DR_SECRET_KEY: "${MINIO_JJA_PASSWORD:-ugadocs-jja-development-secret}"
     volumes:
       - ugadocs-hub-data:/var/lib/opendoc-hub
       - ./webapp:/opt/opendoc/webapp:ro

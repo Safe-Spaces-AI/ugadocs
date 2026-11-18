@@ -12,12 +12,20 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::access::role_capabilities;
+use crate::hub::backup;
 use crate::hub::crypto::{generate_id, generate_token, hash_password, verify_password};
+use crate::hub::object_store::{S3Client, S3Target};
 
 /// Palette of WCAG-contrasted participant colours assigned to new accounts.
 const AVATAR_COLORS: [&str; 8] = [
     "#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777", "#0891b2", "#4f46e5", "#b91c1c",
 ];
+
+/// Minimal valid DOCX package used when a caller creates a document without a seed.
+///
+/// Seeding a real package (instead of a zero-byte file) keeps "new blank document" distinct from
+/// "content is missing", which the snapshot endpoint now reports as an error.
+pub const BLANK_DOCX_BYTES: &[u8] = include_bytes!("../../assets/blank.docx");
 
 /// Current Unix epoch time in seconds.
 #[must_use]
@@ -43,11 +51,7 @@ pub fn derive_initials(name: &str) -> String {
             break;
         }
     }
-    if out.is_empty() {
-        "U".to_string()
-    } else {
-        out
-    }
+    if out.is_empty() { "U".to_string() } else { out }
 }
 
 /// Per-account resource and AI usage ceilings (`docs/184` §2.1).
@@ -897,23 +901,56 @@ pub struct StorageConfig {
 
 impl Default for StorageConfig {
     fn default() -> Self {
+        let env_string = |name: &str, default: &str| {
+            std::env::var(name)
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| default.to_string())
+        };
+        let env_bool = |name: &str, default: bool| {
+            std::env::var(name).ok().map_or(default, |value| {
+                value == "1"
+                    || value.eq_ignore_ascii_case("true")
+                    || value.eq_ignore_ascii_case("yes")
+            })
+        };
+        let env_u64 = |name: &str, default: u64| {
+            std::env::var(name)
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+
+        let s3_endpoint = env_string("UGADOCS_S3_ENDPOINT", "");
+        let driver = env_string(
+            "UGADOCS_STORAGE_DRIVER",
+            if s3_endpoint.is_empty() {
+                "local"
+            } else {
+                "uganda_domestic"
+            },
+        );
         Self {
-            driver: "local".to_string(),
-            primary_datacenter: "NITA-U National Data Centre (Kampala)".to_string(),
-            s3_endpoint: String::new(),
-            s3_bucket: "ugadocs-sovereign-vault".to_string(),
-            s3_region: "ug-central-1".to_string(),
-            s3_access_key: String::new(),
-            s3_secret_key: String::new(),
-            enforce_domestic_only: true,
-            in_country_dr_enabled: false,
-            dr_datacenter: "NITA-U Jinja Disaster Recovery Site".to_string(),
-            dr_endpoint: String::new(),
-            dr_bucket: "ugadocs-jinja-dr-vault".to_string(),
-            dr_access_key: String::new(),
-            dr_secret_key: String::new(),
-            backup_retention_days: 30,
-            auto_backup_enabled: false,
+            driver,
+            primary_datacenter: env_string(
+                "UGADOCS_PRIMARY_DC",
+                "NITA-U National Data Centre (Kampala)",
+            ),
+            s3_endpoint,
+            s3_bucket: env_string("UGADOCS_S3_BUCKET", "ugadocs-sovereign-vault"),
+            s3_region: env_string("UGADOCS_S3_REGION", "ug-central-1"),
+            s3_access_key: env_string("UGADOCS_S3_ACCESS_KEY", ""),
+            s3_secret_key: env_string("UGADOCS_S3_SECRET_KEY", ""),
+            enforce_domestic_only: env_bool("UGADOCS_ENFORCE_DOMESTIC", true),
+            in_country_dr_enabled: env_bool("UGADOCS_DR_ENABLED", false),
+            dr_datacenter: env_string("UGADOCS_DR_DC", "NITA-U Jinja Disaster Recovery Site"),
+            dr_endpoint: env_string("UGADOCS_DR_ENDPOINT", ""),
+            dr_bucket: env_string("UGADOCS_DR_BUCKET", "ugadocs-jinja-dr-vault"),
+            dr_access_key: env_string("UGADOCS_DR_ACCESS_KEY", ""),
+            dr_secret_key: env_string("UGADOCS_DR_SECRET_KEY", ""),
+            backup_retention_days: env_u64("UGADOCS_BACKUP_RETENTION_DAYS", 30),
+            auto_backup_enabled: env_bool("UGADOCS_AUTO_BACKUP", false),
         }
     }
 }
@@ -934,6 +971,30 @@ pub struct BackupRecord {
     /// In-country DR replication status (e.g. `"replicated (NITA-U Jinja DR)"`, `"domestic local only"`).
     #[serde(default)]
     pub dr_replication: String,
+    /// Backup schema (`2` carries document bytes; `0` is a legacy metadata-only archive).
+    #[serde(default)]
+    pub schema_version: u32,
+    /// Total uncompressed content bytes in the archive.
+    #[serde(default)]
+    pub content_bytes: u64,
+    /// Snapshot files included.
+    #[serde(default)]
+    pub snapshot_count: u64,
+    /// Room journals included.
+    #[serde(default)]
+    pub journal_count: u64,
+    /// Version files included.
+    #[serde(default)]
+    pub version_count: u64,
+    /// SHA-256 of the embedded manifest.
+    #[serde(default)]
+    pub manifest_sha256: String,
+    /// Actual primary object URI, when the archive was uploaded.
+    #[serde(default)]
+    pub primary_uri: Option<String>,
+    /// Actual DR object URI, when replication completed.
+    #[serde(default)]
+    pub dr_uri: Option<String>,
     /// Actor who initiated the backup (`usr_...` or `"cron"`).
     pub created_by: String,
 }
@@ -1133,14 +1194,29 @@ impl HubStore {
             let admin_email = std::env::var("UGADOCS_ADMIN_EMAIL")
                 .or_else(|_| std::env::var("OPENDOC_ADMIN_EMAIL"))
                 .unwrap_or_else(|_| "admin@ugadocs.ug".to_string());
-            let admin_pass = std::env::var("UGADOCS_ADMIN_PASSWORD")
+            let admin_pass = match std::env::var("UGADOCS_ADMIN_PASSWORD")
                 .or_else(|_| std::env::var("OPENDOC_ADMIN_PASSWORD"))
-                .unwrap_or_else(|_| "ugadocs-admin".to_string());
+            {
+                Ok(pass) if !pass.trim().is_empty() => pass,
+                // Tests and `cargo run` keep a known credential; a release build on a fresh
+                // directory refuses to invent one. Shipping `admin/ugadocs-admin` to a public
+                // host is an invitation, not a default (audit finding ZM-06).
+                _ if cfg!(debug_assertions) => "ugadocs-admin".to_string(),
+                _ => {
+                    return Err(StoreError::BadRequest(
+                        "UGADOCS_ADMIN_PASSWORD is required when creating a new Hub data directory with a release build".to_string(),
+                    ));
+                }
+            };
             let admin_name = std::env::var("UGADOCS_ADMIN_NAME")
                 .unwrap_or_else(|_| "Enterprise Admin".to_string());
             let seed_demo = std::env::var("UGADOCS_SEED_DEMO_USERS")
-                .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
-                .unwrap_or(true);
+                .map(|value| {
+                    value == "1"
+                        || value.eq_ignore_ascii_case("true")
+                        || value.eq_ignore_ascii_case("yes")
+                })
+                .unwrap_or(false);
 
             let _ = store.register_user(&admin_email, &admin_name, &admin_pass);
             if let Some(mut adm) = store.user_by_email(&admin_email).cloned() {
@@ -1203,7 +1279,9 @@ impl HubStore {
                     max_daily_exports: 5_000,
                 },
             };
-            store.organizations.insert(default_org.id.clone(), default_org);
+            store
+                .organizations
+                .insert(default_org.id.clone(), default_org);
             let _ = store.save_state();
         }
         Ok(store)
@@ -1274,8 +1352,8 @@ impl HubStore {
             support_tickets: self.support_tickets.clone(),
             misuse_incidents: self.misuse_incidents.clone(),
         };
-        let bytes = serde_json::to_vec_pretty(&persisted)
-            .map_err(|e| StoreError::Io(e.to_string()))?;
+        let bytes =
+            serde_json::to_vec_pretty(&persisted).map_err(|e| StoreError::Io(e.to_string()))?;
         let tmp = self.root.join("hub-state.json.tmp");
         let dst = self.root.join("hub-state.json");
         std::fs::write(&tmp, &bytes).map_err(|e| StoreError::Io(e.to_string()))?;
@@ -1338,7 +1416,12 @@ impl HubStore {
             && !self.security_config.allowed_domains.is_empty()
         {
             let domain = email.rsplit('@').next().unwrap_or("");
-            if !self.security_config.allowed_domains.iter().any(|d| d.eq_ignore_ascii_case(domain)) {
+            if !self
+                .security_config
+                .allowed_domains
+                .iter()
+                .any(|d| d.eq_ignore_ascii_case(domain))
+            {
                 return Err(StoreError::BadRequest(format!(
                     "Registration restricted to approved email domain(s): [{}]",
                     self.security_config.allowed_domains.join(", ")
@@ -1646,6 +1729,11 @@ impl HubStore {
                 ),
             });
         }
+        let seed_bytes: &[u8] = if seed_bytes.is_empty() {
+            BLANK_DOCX_BYTES
+        } else {
+            seed_bytes
+        };
         let seed_len = seed_bytes.len() as u64;
         if user.usage.storage_bytes.saturating_add(seed_len) > user.quotas.max_storage_bytes {
             return Err(StoreError::QuotaExceeded {
@@ -1698,6 +1786,19 @@ impl HubStore {
             .map_err(|e| StoreError::Io(e.to_string()))?;
         std::fs::write(self.version_path(&initial_version.id), seed_bytes)
             .map_err(|e| StoreError::Io(e.to_string()))?;
+        if let Some(client) = self.primary_storage_client()? {
+            let key = Self::snapshot_object_key(&room_id, 0);
+            if let Err(error) = client.put(
+                &key,
+                seed_bytes,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ) {
+                let _ = std::fs::remove_file(self.snapshot_path(&room_id, 0));
+                return Err(StoreError::Io(format!(
+                    "initial snapshot upload failed: {error}"
+                )));
+            }
+        }
 
         let record = DocumentRecord {
             id: doc_id.clone(),
@@ -1856,7 +1957,8 @@ impl HubStore {
 
         if clean_target.is_empty() || (!is_email && !is_lan_ip) {
             return Err(StoreError::BadRequest(
-                "A valid email address or local network IP (e.g. 192.168.1.50) is required.".to_string(),
+                "A valid email address or local network IP (e.g. 192.168.1.50) is required."
+                    .to_string(),
             ));
         }
         if role_capabilities(role).is_none() {
@@ -1879,7 +1981,8 @@ impl HubStore {
                     &format!("attempted to share / invite {clean_target} as {role} without permission (role hierarchy violation)"),
                 );
                 return Err(StoreError::Forbidden(
-                    "Hierarchy violation: only an owner or editor may invite collaborators.".to_string(),
+                    "Hierarchy violation: only an owner or editor may invite collaborators."
+                        .to_string(),
                 ));
             }
             if actor_role.as_deref() == Some("editor") && role == "owner" {
@@ -1918,7 +2021,11 @@ impl HubStore {
         };
 
         if is_email && !allowed_domains.is_empty() {
-            let email_domain = clean_target.split('@').nth(1).unwrap_or("").to_ascii_lowercase();
+            let email_domain = clean_target
+                .split('@')
+                .nth(1)
+                .unwrap_or("")
+                .to_ascii_lowercase();
             let matched = allowed_domains.iter().any(|d| {
                 let clean_d = d.trim().trim_start_matches('@').to_ascii_lowercase();
                 email_domain == clean_d || email_domain.ends_with(&format!(".{clean_d}"))
@@ -2096,7 +2203,9 @@ impl HubStore {
                             && inv.accepted_by.as_deref() == Some(&user_id_str)))
             })
             .map(|inv| inv.id.clone())
-            .ok_or_else(|| StoreError::NotFound("Invalid or expired invitation token.".to_string()))?;
+            .ok_or_else(|| {
+                StoreError::NotFound("Invalid or expired invitation token.".to_string())
+            })?;
 
         let invite = self.invites.get_mut(&invite_id).unwrap();
         let now = unix_seconds();
@@ -2197,8 +2306,29 @@ impl HubStore {
             )));
         }
         let path = self.snapshot_path(room_id, target_rev);
-        let bytes = std::fs::read(&path).map_err(|e| StoreError::Io(e.to_string()))?;
-        Ok((bytes, target_rev))
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok((bytes, target_rev)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // A local miss is recoverable when the primary object store still has the
+                // object. This is the read half of the durability the Hub advertises.
+                if let Some(client) = self.primary_storage_client()? {
+                    let key = Self::snapshot_object_key(room_id, target_rev);
+                    if let Some(bytes) = client.get(&key).map_err(|error| {
+                        StoreError::Io(format!(
+                            "snapshot recovery from object storage failed: {error}"
+                        ))
+                    })? {
+                        std::fs::write(&path, &bytes)
+                            .map_err(|error| StoreError::Io(error.to_string()))?;
+                        return Ok((bytes, target_rev));
+                    }
+                }
+                Err(StoreError::NotFound(format!(
+                    "Snapshot for room {room_id} revision {target_rev} is missing."
+                )))
+            }
+            Err(error) => Err(StoreError::Io(error.to_string())),
+        }
     }
 
     /// Monotonically persists a checkpoint snapshot at `revision` (`OPENDOC_COLLABORATION.publishSnapshot`).
@@ -2241,6 +2371,16 @@ impl HubStore {
         }
         std::fs::write(self.snapshot_path(room_id, revision), bytes)
             .map_err(|e| StoreError::Io(e.to_string()))?;
+        if let Some(client) = self.primary_storage_client()? {
+            let key = Self::snapshot_object_key(room_id, revision);
+            client
+                .put(&key, bytes, "application/json")
+                .map_err(|error| {
+                    StoreError::Io(format!(
+                        "snapshot upload to primary storage failed: {error}"
+                    ))
+                })?;
+        }
         if let Some(doc_mut) = self.documents.get_mut(&doc_id) {
             doc_mut.latest_revision = revision;
             doc_mut.updated_at = unix_seconds();
@@ -2258,11 +2398,10 @@ impl HubStore {
         name: Option<String>,
         bytes: &[u8],
     ) -> Result<VersionRecord, StoreError> {
-        let user = self
-            .users
-            .get(user_id)
-            .cloned()
-            .ok_or_else(|| StoreError::Unauthorised("Sign in to save a version.".to_string()))?;
+        let user =
+            self.users.get(user_id).cloned().ok_or_else(|| {
+                StoreError::Unauthorised("Sign in to save a version.".to_string())
+            })?;
         let doc_id = self
             .room_to_doc
             .get(room_id)
@@ -2346,8 +2485,8 @@ impl HubStore {
             .iter()
             .find(|v| v.id == version_id)
             .ok_or_else(|| StoreError::NotFound("Version not found.".to_string()))?;
-        let bytes = std::fs::read(self.version_path(&ver.id))
-            .map_err(|e| StoreError::Io(e.to_string()))?;
+        let bytes =
+            std::fs::read(self.version_path(&ver.id)).map_err(|e| StoreError::Io(e.to_string()))?;
         Ok((bytes, ver.revision))
     }
 
@@ -2491,8 +2630,16 @@ impl HubStore {
     }
 
     /// Marks a single notification as read.
-    pub fn mark_notification_read(&mut self, user_id: &str, notif_id: &str) -> Result<bool, StoreError> {
-        if let Some(n) = self.notifications.iter_mut().find(|n| n.id == notif_id && n.recipient_user_id == user_id) {
+    pub fn mark_notification_read(
+        &mut self,
+        user_id: &str,
+        notif_id: &str,
+    ) -> Result<bool, StoreError> {
+        if let Some(n) = self
+            .notifications
+            .iter_mut()
+            .find(|n| n.id == notif_id && n.recipient_user_id == user_id)
+        {
             n.read = true;
             self.save_state()?;
             Ok(true)
@@ -2504,7 +2651,11 @@ impl HubStore {
     /// Marks all notifications for a user as read.
     pub fn mark_all_notifications_read(&mut self, user_id: &str) -> Result<usize, StoreError> {
         let mut count = 0;
-        for n in self.notifications.iter_mut().filter(|n| n.recipient_user_id == user_id && !n.read) {
+        for n in self
+            .notifications
+            .iter_mut()
+            .filter(|n| n.recipient_user_id == user_id && !n.read)
+        {
             n.read = true;
             count += 1;
         }
@@ -2567,8 +2718,14 @@ impl HubStore {
     }
 
     /// Updates the server-wide AI provider configuration.
-    pub fn update_ai_config(&mut self, mut next: AiServerConfig) -> Result<AiServerConfig, StoreError> {
-        if next.api_key.is_empty() && !self.ai_config.api_key.is_empty() && next.provider == self.ai_config.provider {
+    pub fn update_ai_config(
+        &mut self,
+        mut next: AiServerConfig,
+    ) -> Result<AiServerConfig, StoreError> {
+        if next.api_key.is_empty()
+            && !self.ai_config.api_key.is_empty()
+            && next.provider == self.ai_config.provider
+        {
             next.api_key.clone_from(&self.ai_config.api_key);
         }
         self.ai_config = next.clone();
@@ -2871,7 +3028,8 @@ impl HubStore {
 
         if doc.owner_id != actor_id && !is_admin {
             return Err(StoreError::Forbidden(
-                "Only the document owner or an administrator may update security policy.".to_string(),
+                "Only the document owner or an administrator may update security policy."
+                    .to_string(),
             ));
         }
 
@@ -2906,7 +3064,10 @@ impl HubStore {
         // 1. Anti-Proxy Enforcement
         let block_proxies = doc.security.block_proxies || self.security_config.block_all_proxies;
         if block_proxies && origin.is_proxy {
-            let reason = origin.proxy_reason.as_deref().unwrap_or("Proxy or VPN signature detected");
+            let reason = origin
+                .proxy_reason
+                .as_deref()
+                .unwrap_or("Proxy or VPN signature detected");
             return Err(SecurityViolation {
                 kind: SecurityViolationKind::Proxy,
                 message: format!(
@@ -3000,10 +3161,36 @@ impl HubStore {
         mut next: StorageConfig,
     ) -> Result<StorageConfig, StoreError> {
         if next.s3_secret_key.is_empty() && !self.storage_config.s3_secret_key.is_empty() {
-            next.s3_secret_key.clone_from(&self.storage_config.s3_secret_key);
+            next.s3_secret_key
+                .clone_from(&self.storage_config.s3_secret_key);
         }
         if next.dr_secret_key.is_empty() && !self.storage_config.dr_secret_key.is_empty() {
-            next.dr_secret_key.clone_from(&self.storage_config.dr_secret_key);
+            next.dr_secret_key
+                .clone_from(&self.storage_config.dr_secret_key);
+        }
+
+        if !matches!(next.driver.as_str(), "local" | "s3" | "uganda_domestic") {
+            return Err(StoreError::BadRequest(format!(
+                "Unknown storage driver `{}`. Use `local`, `s3`, or `uganda_domestic`.",
+                next.driver
+            )));
+        }
+        if matches!(next.driver.as_str(), "s3" | "uganda_domestic") {
+            if next.s3_endpoint.trim().is_empty() {
+                return Err(StoreError::BadRequest(
+                    "An S3 endpoint is required for the selected storage driver".to_string(),
+                ));
+            }
+            if next.s3_bucket.trim().is_empty() {
+                return Err(StoreError::BadRequest(
+                    "An S3 bucket is required for the selected storage driver".to_string(),
+                ));
+            }
+        }
+        if next.in_country_dr_enabled && next.dr_endpoint.trim().is_empty() {
+            return Err(StoreError::BadRequest(
+                "In-country DR is enabled but no DR endpoint is configured".to_string(),
+            ));
         }
 
         if next.enforce_domestic_only {
@@ -3036,72 +3223,232 @@ impl HubStore {
             }
         }
 
+        // Credentials are checked after the sovereignty gate so an operator who points at a
+        // foreign cloud is told the real reason, not a missing-key message.
+        if matches!(next.driver.as_str(), "s3" | "uganda_domestic")
+            && (next.s3_access_key.trim().is_empty() || next.s3_secret_key.is_empty())
+        {
+            return Err(StoreError::BadRequest(
+                "S3 access key and secret key are required for the selected storage driver"
+                    .to_string(),
+            ));
+        }
+        if next.in_country_dr_enabled {
+            if next.dr_access_key.trim().is_empty() && next.s3_access_key.trim().is_empty() {
+                return Err(StoreError::BadRequest(
+                    "The DR site needs an access key (set dr_access_key or the primary key)"
+                        .to_string(),
+                ));
+            }
+            if next.dr_secret_key.is_empty() && next.s3_secret_key.is_empty() {
+                return Err(StoreError::BadRequest(
+                    "The DR site needs a secret key (set dr_secret_key or the primary key)"
+                        .to_string(),
+                ));
+            }
+        }
+
         self.storage_config = next.clone();
         self.save_state()?;
         Ok(next)
     }
 
-    /// Creates an instant backup archive of current state, rooms, and metadata.
+    fn object_client(
+        endpoint: &str,
+        bucket: &str,
+        region: &str,
+        access_key: &str,
+        secret_key: &str,
+    ) -> Result<Option<S3Client>, StoreError> {
+        if endpoint.trim().is_empty() {
+            return Ok(None);
+        }
+        S3Client::new(S3Target {
+            endpoint: endpoint.trim().to_string(),
+            bucket: bucket.trim().to_string(),
+            region: if region.trim().is_empty() {
+                "us-east-1".to_string()
+            } else {
+                region.trim().to_string()
+            },
+            access_key: access_key.trim().to_string(),
+            secret_key: secret_key.to_string(),
+        })
+        .map(Some)
+        .map_err(|error| {
+            StoreError::BadRequest(format!("Object storage is misconfigured: {error}"))
+        })
+    }
+
+    /// Client for the primary object store, when an endpoint is configured.
+    pub fn primary_storage_client(&self) -> Result<Option<S3Client>, StoreError> {
+        Self::object_client(
+            &self.storage_config.s3_endpoint,
+            &self.storage_config.s3_bucket,
+            &self.storage_config.s3_region,
+            &self.storage_config.s3_access_key,
+            &self.storage_config.s3_secret_key,
+        )
+    }
+
+    /// Client for the in-country DR site.
+    ///
+    /// Returns an error when DR is enabled without an endpoint: claiming replication is worse
+    /// than admitting the site is not configured.
+    pub fn dr_storage_client(&self) -> Result<Option<S3Client>, StoreError> {
+        if !self.storage_config.in_country_dr_enabled {
+            return Ok(None);
+        }
+        if self.storage_config.dr_endpoint.trim().is_empty() {
+            return Err(StoreError::BadRequest(
+                "In-country DR is enabled but no DR endpoint is configured".to_string(),
+            ));
+        }
+        let access = if self.storage_config.dr_access_key.trim().is_empty() {
+            &self.storage_config.s3_access_key
+        } else {
+            &self.storage_config.dr_access_key
+        };
+        let secret = if self.storage_config.dr_secret_key.is_empty() {
+            &self.storage_config.s3_secret_key
+        } else {
+            &self.storage_config.dr_secret_key
+        };
+        Self::object_client(
+            &self.storage_config.dr_endpoint,
+            &self.storage_config.dr_bucket,
+            &self.storage_config.s3_region,
+            access,
+            secret,
+        )
+    }
+
+    /// Proves that the configured object store can write, read, and delete an object.
+    pub fn probe_storage(&self) -> Result<serde_json::Value, StoreError> {
+        let primary = self.primary_storage_client()?;
+        let dr = self.dr_storage_client()?;
+        if primary.is_none() && dr.is_none() {
+            return Err(StoreError::BadRequest(
+                "No object storage endpoint is configured".to_string(),
+            ));
+        }
+        let mut result = serde_json::json!({ "ok": true });
+        if let Some(client) = primary {
+            let receipt = client.probe().map_err(|error| {
+                StoreError::Io(format!("Primary storage probe failed: {error}"))
+            })?;
+            result["primary"] = serde_json::json!({
+                "ok": true,
+                "uri": receipt.uri,
+            });
+        }
+        if let Some(client) = dr {
+            let receipt = client
+                .probe()
+                .map_err(|error| StoreError::Io(format!("DR storage probe failed: {error}")))?;
+            result["dr"] = serde_json::json!({
+                "ok": true,
+                "uri": receipt.uri,
+            });
+        }
+        Ok(result)
+    }
+
+    fn snapshot_object_key(room_id: &str, revision: u64) -> String {
+        format!("rooms/{room_id}/snapshots/rev{revision}.json")
+    }
+
+    /// Creates a content-complete backup archive and uploads it to the configured sites.
+    ///
+    /// The archive carries `hub-state.json`, every snapshot, every room journal, and every
+    /// version blob. Uploads happen before the record is written: a backup that only exists on
+    /// the disk it is meant to protect must not be reported as replicated.
     pub fn create_backup(
         &mut self,
         actor_id: &str,
         actor_email: &str,
     ) -> Result<BackupRecord, StoreError> {
+        // Resolve clients first so a misconfigured endpoint fails before we write anything.
+        let primary_client = self.primary_storage_client()?;
+        let dr_client = self.dr_storage_client()?;
+
+        self.save_state()?;
         let backups_dir = self.root.join("backups");
         std::fs::create_dir_all(&backups_dir).map_err(|e| StoreError::Io(e.to_string()))?;
 
         let id = generate_id("bak");
         let now = unix_seconds();
-        let filename = format!("ugadocs_vault_{}_{}.json", now, id);
+        let filename = format!("ugadocs_vault_{now}_{id}.tar");
         let dest_path = backups_dir.join(&filename);
 
-        let state_bytes = match std::fs::read(self.root.join("hub-state.json")) {
-            Ok(b) => b,
-            Err(_) => {
-                self.save_state()?;
-                std::fs::read(self.root.join("hub-state.json"))
-                    .map_err(|e| StoreError::Io(e.to_string()))?
+        let created = backup::create_archive(&self.root, &dest_path, actor_email, now)
+            .map_err(StoreError::Io)?;
+        let archive_bytes = std::fs::read(&dest_path)
+            .map_err(|error| StoreError::Io(format!("read backup archive: {error}")))?;
+        let size_bytes = archive_bytes.len() as u64;
+
+        let primary_uri = if let Some(client) = primary_client.as_ref() {
+            let key = format!("backups/{filename}");
+            match client.put(&key, &archive_bytes, "application/x-tar") {
+                Ok(receipt) => Some(receipt.uri),
+                Err(error) => {
+                    let _ = std::fs::remove_file(&dest_path);
+                    return Err(StoreError::Io(format!(
+                        "Primary storage upload failed; backup was not recorded: {error}"
+                    )));
+                }
             }
+        } else {
+            None
         };
 
-        let mut room_count = 0;
-        let mut snapshot_count = 0;
-        if let Ok(entries) = std::fs::read_dir(self.root.join("rooms")) {
-            room_count = entries.count();
-        }
-        if let Ok(entries) = std::fs::read_dir(self.root.join("snapshots")) {
-            snapshot_count = entries.count();
-        }
+        let dr_uri = if let Some(client) = dr_client.as_ref() {
+            let key = format!("backups/{filename}");
+            match client.put(&key, &archive_bytes, "application/x-tar") {
+                Ok(receipt) => Some(receipt.uri),
+                Err(error) => {
+                    self.record_audit(
+                        actor_id,
+                        actor_email,
+                        "system_backup_failed",
+                        "storage",
+                        &id,
+                        &format!("DR replication failed for {filename}: {error}"),
+                        None,
+                    );
+                    return Err(StoreError::Io(format!(
+                        "DR replication failed; the primary copy (if any) was retained but the backup is not recorded: {error}"
+                    )));
+                }
+            }
+        } else {
+            None
+        };
 
-        let bundle = serde_json::json!({
-            "backup_id": id,
-            "created_at": now,
-            "created_by": actor_email,
-            "room_count": room_count,
-            "snapshot_count": snapshot_count,
-            "state_json": String::from_utf8_lossy(&state_bytes),
-        });
-
-        let bundle_bytes = serde_json::to_vec_pretty(&bundle)
-            .map_err(|e| StoreError::Io(e.to_string()))?;
-        let size_bytes = bundle_bytes.len() as u64;
-
-        std::fs::write(&dest_path, bundle_bytes)
-            .map_err(|e| StoreError::Io(e.to_string()))?;
-
-        let dr_replication = if self.storage_config.in_country_dr_enabled {
+        let dr_replication = if dr_uri.is_some() {
             format!("replicated ({})", self.storage_config.dr_datacenter)
         } else {
-            "domestic local only".to_string()
+            "not configured".to_string()
         };
+        let destination = primary_uri
+            .clone()
+            .unwrap_or_else(|| "local disk".to_string());
 
         let record = BackupRecord {
             id: id.clone(),
             filename,
             size_bytes,
             created_at: now,
-            destination: self.storage_config.driver.clone(),
+            destination,
             dr_replication,
+            schema_version: created.manifest.schema_version,
+            content_bytes: created.manifest.content_bytes,
+            snapshot_count: created.manifest.snapshot_count,
+            journal_count: created.manifest.journal_count,
+            version_count: created.manifest.version_count,
+            manifest_sha256: created.manifest_sha256,
+            primary_uri,
+            dr_uri,
             created_by: actor_email.to_string(),
         };
 
@@ -3113,8 +3460,13 @@ impl HubStore {
             "storage",
             &id,
             &format!(
-                "Created backup {} ({} bytes, destination: {})",
-                record.filename, record.size_bytes, record.destination
+                "Created backup {} ({} bytes: {} snapshots, {} journals, {} versions; destination: {})",
+                record.filename,
+                record.size_bytes,
+                record.snapshot_count,
+                record.journal_count,
+                record.version_count,
+                record.destination
             ),
             None,
         );
@@ -3128,23 +3480,169 @@ impl HubStore {
         &self.backups
     }
 
-    /// Restores Hub state from an existing backup archive by backup ID.
+    /// Restores a backup by ID.
+    ///
+    /// `allow_metadata_only` exists only for archives written before schema 2. Those archives
+    /// contain no document bytes, so the default is to refuse them rather than report a
+    /// successful restore that leaves every document empty.
     pub fn restore_backup(
         &mut self,
         actor_id: &str,
         actor_email: &str,
         backup_id: &str,
+        allow_metadata_only: bool,
     ) -> Result<serde_json::Value, StoreError> {
         let Some(path) = self.backup_path(backup_id) else {
             return Err(StoreError::NotFound("Backup archive not found".to_string()));
         };
         let bytes = std::fs::read(&path)
             .map_err(|e| StoreError::Io(format!("Failed to read backup archive: {e}")))?;
-        self.restore_backup_from_json(actor_id, actor_email, &bytes, Some(backup_id))
+        self.restore_backup_bytes(
+            actor_id,
+            actor_email,
+            &bytes,
+            Some(backup_id),
+            allow_metadata_only,
+        )
     }
 
-    /// Restores Hub state from backup archive JSON bytes.
-    pub fn restore_backup_from_json(
+    /// Restores Hub state from archive bytes (tar schema 2, or legacy JSON with opt-in).
+    pub fn restore_backup_bytes(
+        &mut self,
+        actor_id: &str,
+        actor_email: &str,
+        backup_bytes: &[u8],
+        source_backup_id: Option<&str>,
+        allow_metadata_only: bool,
+    ) -> Result<serde_json::Value, StoreError> {
+        if backup_bytes.first() == Some(&b'{') {
+            if !allow_metadata_only {
+                return Err(StoreError::BadRequest(
+                    "This is a legacy metadata-only backup: it contains no document bodies, room journals, or versions. Refusing to report a restore that would silently empty every document. Re-run with metadata_only=true only if that loss is acceptable."
+                        .to_string(),
+                ));
+            }
+            return self.restore_legacy_json(actor_id, actor_email, backup_bytes, source_backup_id);
+        }
+        self.restore_tar_archive(actor_id, actor_email, backup_bytes, source_backup_id)
+    }
+
+    fn restore_tar_archive(
+        &mut self,
+        actor_id: &str,
+        actor_email: &str,
+        backup_bytes: &[u8],
+        source_backup_id: Option<&str>,
+    ) -> Result<serde_json::Value, StoreError> {
+        let tag = generate_id("rst");
+        let archive_path = self.root.join(format!(".restore-{tag}.tar"));
+        let staging = self.root.join(format!(".restore-{tag}"));
+        std::fs::write(&archive_path, backup_bytes)
+            .map_err(|error| StoreError::Io(format!("stage backup archive: {error}")))?;
+
+        let manifest = match backup::verify_and_extract(&archive_path, &staging) {
+            Ok(manifest) => manifest,
+            Err(error) => {
+                let _ = std::fs::remove_file(&archive_path);
+                return Err(StoreError::BadRequest(error));
+            }
+        };
+
+        let state_bytes = match std::fs::read(staging.join("state/hub-state.json")) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                cleanup_restore_paths(&archive_path, &staging, &[]);
+                return Err(StoreError::Io(format!("read archived state: {error}")));
+            }
+        };
+        let restored: PersistedState = match serde_json::from_slice(&state_bytes) {
+            Ok(state) => state,
+            Err(error) => {
+                cleanup_restore_paths(&archive_path, &staging, &[]);
+                return Err(StoreError::BadRequest(format!(
+                    "archived hub state is incompatible: {error}"
+                )));
+            }
+        };
+
+        let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+        for dir in ["snapshots", "rooms", "versions"] {
+            let staged = staging.join(dir);
+            if !staged.exists() {
+                if let Err(error) = std::fs::create_dir_all(&staged) {
+                    rollback_directories(&moved);
+                    cleanup_restore_paths(&archive_path, &staging, &[]);
+                    return Err(StoreError::Io(format!("create staged {dir}: {error}")));
+                }
+            }
+            let live = self.root.join(dir);
+            match backup::swap_directory(&staged, &live, &tag) {
+                Ok(old) => moved.push((live, old)),
+                Err(error) => {
+                    rollback_directories(&moved);
+                    cleanup_restore_paths(&archive_path, &staging, &[]);
+                    return Err(StoreError::Io(error));
+                }
+            }
+        }
+
+        self.apply_persisted_state(restored, actor_id);
+        if let Err(error) = self.save_state() {
+            rollback_directories(&moved);
+            cleanup_restore_paths(&archive_path, &staging, &[]);
+            return Err(error);
+        }
+
+        for (_, old) in &moved {
+            if old.exists() {
+                let _ = std::fs::remove_dir_all(old);
+            }
+        }
+        cleanup_restore_paths(&archive_path, &staging, &[]);
+
+        let bid = source_backup_id.unwrap_or("uploaded");
+        let summary = serde_json::json!({
+            "ok": true,
+            "message": format!(
+                "Restored {} snapshots, {} journals and {} versions from {bid}",
+                manifest.snapshot_count, manifest.journal_count, manifest.version_count
+            ),
+            "restored_at": unix_seconds(),
+            "restored_by": actor_email,
+            "backup_id": bid,
+            "schema_version": manifest.schema_version,
+            "users_count": self.users.len(),
+            "documents_count": self.documents.len(),
+            "workspaces_count": self.workspaces.len(),
+            "snapshots_restored": manifest.snapshot_count,
+            "journals_restored": manifest.journal_count,
+            "versions_restored": manifest.version_count,
+            "content_bytes": manifest.content_bytes,
+            "sessions_preserved": self.sessions.len(),
+            "email_log_entries": self.email_log.len(),
+            "metadata_only": false,
+        });
+
+        self.record_audit(
+            actor_id,
+            actor_email,
+            "system_backup_restored",
+            "storage",
+            bid,
+            &format!(
+                "Restored backup {bid}: {} snapshots, {} journals, {} versions, {} documents",
+                manifest.snapshot_count,
+                manifest.journal_count,
+                manifest.version_count,
+                self.documents.len()
+            ),
+            None,
+        );
+        self.save_state()?;
+        Ok(summary)
+    }
+
+    fn restore_legacy_json(
         &mut self,
         actor_id: &str,
         actor_email: &str,
@@ -3153,27 +3651,81 @@ impl HubStore {
     ) -> Result<serde_json::Value, StoreError> {
         let bundle: serde_json::Value = serde_json::from_slice(backup_bytes)
             .map_err(|e| StoreError::BadRequest(format!("Invalid backup archive JSON: {e}")))?;
-
         let state_str = bundle
             .get("state_json")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| StoreError::BadRequest("Backup archive missing 'state_json'".to_string()))?;
+            .ok_or_else(|| {
+                StoreError::BadRequest("Backup archive missing 'state_json'".to_string())
+            })?;
+        let restored: PersistedState = serde_json::from_str(state_str).map_err(|e| {
+            StoreError::BadRequest(format!(
+                "Corrupted or incompatible hub state in backup: {e}"
+            ))
+        })?;
 
-        let restored: PersistedState = serde_json::from_str(state_str)
-            .map_err(|e| StoreError::BadRequest(format!("Corrupted or incompatible hub state in backup: {e}")))?;
+        self.apply_persisted_state(restored, actor_id);
+        let bid = source_backup_id
+            .or_else(|| bundle.get("backup_id").and_then(|v| v.as_str()))
+            .unwrap_or("uploaded");
+        let summary = serde_json::json!({
+            "ok": true,
+            "message": format!(
+                "Restored metadata from legacy archive {bid}; document bodies, journals and versions were not present in that archive"
+            ),
+            "restored_at": unix_seconds(),
+            "restored_by": actor_email,
+            "backup_id": bid,
+            "schema_version": 0,
+            "users_count": self.users.len(),
+            "documents_count": self.documents.len(),
+            "workspaces_count": self.workspaces.len(),
+            "snapshots_restored": 0,
+            "journals_restored": 0,
+            "versions_restored": 0,
+            "sessions_preserved": self.sessions.len(),
+            "email_log_entries": self.email_log.len(),
+            "metadata_only": true,
+        });
+        self.record_audit(
+            actor_id,
+            actor_email,
+            "system_backup_restored",
+            "storage",
+            bid,
+            "Restored a legacy metadata-only backup; document content was not restored",
+            None,
+        );
+        self.save_state()?;
+        Ok(summary)
+    }
 
+    /// Applies restored durable state while preserving the live session table and audit log.
+    ///
+    /// Restore is not a reason to eject the administrator who is performing it, and it is not a
+    /// reason to erase delivery evidence that arrived after the backup was taken.
+    fn apply_persisted_state(&mut self, restored: PersistedState, actor_id: &str) {
         self.users = restored
             .users
             .into_iter()
             .map(|(k, v)| (k, UserAccount::from(v)))
             .collect();
-        self.sessions = restored.sessions;
         self.workspaces = restored.workspaces;
         self.documents = restored.documents;
         self.room_to_doc = restored.room_to_doc;
         self.invites = restored.invites;
         self.email_config = restored.email_config;
-        self.email_log = restored.email_log;
+
+        let mut merged = std::mem::take(&mut self.email_log);
+        let mut seen: std::collections::BTreeSet<String> =
+            merged.iter().map(|entry| entry.id.clone()).collect();
+        for entry in restored.email_log {
+            if seen.insert(entry.id.clone()) {
+                merged.push(entry);
+            }
+        }
+        merged.sort_by(|a, b| b.dispatched_at.cmp(&a.dispatched_at));
+        self.email_log = merged;
+
         self.security_config = restored.security_config;
         self.collab_config = restored.collab_config;
         self.storage_config = restored.storage_config;
@@ -3182,41 +3734,15 @@ impl HubStore {
         self.ai_audit = restored.ai_audit;
         self.email_groups = restored.email_groups;
         self.notifications = restored.notifications;
+        self.organizations = restored.organizations;
+        self.support_tickets = restored.support_tickets;
+        self.misuse_incidents = restored.misuse_incidents;
 
+        // The administrator performing the restore must not lose their own authority because
+        // the archive predates a promotion.
         if let Some(user) = self.users.get_mut(actor_id) {
             user.is_admin = true;
         }
-
-        let bid = source_backup_id
-            .or_else(|| bundle.get("backup_id").and_then(|v| v.as_str()))
-            .unwrap_or("");
-
-        let summary = serde_json::json!({
-            "ok": true,
-            "message": format!("Successfully restored system state from backup archive {bid}"),
-            "restored_at": unix_seconds(),
-            "restored_by": actor_email,
-            "backup_id": bid,
-            "users_count": self.users.len(),
-            "documents_count": self.documents.len(),
-            "workspaces_count": self.workspaces.len(),
-        });
-
-        self.record_audit(
-            actor_id,
-            actor_email,
-            "system_backup_restored",
-            "storage",
-            source_backup_id.unwrap_or("uploaded"),
-            &format!(
-                "Restored system backup: {} users, {} documents, {} workspaces",
-                self.users.len(), self.documents.len(), self.workspaces.len()
-            ),
-            None,
-        );
-
-        self.save_state()?;
-        Ok(summary)
     }
 
     /// Resolves path to a backup archive by ID.
@@ -3224,11 +3750,7 @@ impl HubStore {
     pub fn backup_path(&self, backup_id: &str) -> Option<PathBuf> {
         let record = self.backups.iter().find(|b| b.id == backup_id)?;
         let path = self.root.join("backups").join(&record.filename);
-        if path.exists() {
-            Some(path)
-        } else {
-            None
-        }
+        if path.exists() { Some(path) } else { None }
     }
 
     /// Exports the security and activity audit trail formatted as RFC 4180 CSV.
@@ -3239,7 +3761,9 @@ impl HubStore {
         country_filter: Option<&str>,
         search_filter: Option<&str>,
     ) -> String {
-        let mut csv = String::from("id,timestamp,actor_id,actor_email,action,target_type,target_id,ip_address,country,proxy,details\n");
+        let mut csv = String::from(
+            "id,timestamp,actor_id,actor_email,action,target_type,target_id,ip_address,country,proxy,details\n",
+        );
         let search = search_filter.map(|s| s.trim().to_ascii_lowercase());
         let act_filter = action_filter.map(|a| a.trim().to_ascii_lowercase());
         let cntry_filter = country_filter.map(|c| c.trim().to_ascii_lowercase());
@@ -3262,7 +3786,8 @@ impl HubStore {
                 }
             }
             let ip = entry.ip_address.as_deref().unwrap_or("");
-            let origin = crate::hub::geo::lookup_country_by_ip(if ip.is_empty() { "127.0.0.1" } else { ip });
+            let origin =
+                crate::hub::geo::lookup_country_by_ip(if ip.is_empty() { "127.0.0.1" } else { ip });
             if let Some(ref c) = cntry_filter {
                 if !c.is_empty() && c != "all" && !origin.eq_ignore_ascii_case(c) {
                     continue;
@@ -3280,7 +3805,11 @@ impl HubStore {
                 entry.target_id,
                 ip,
                 origin,
-                if entry.action.contains("proxy") { "true" } else { "false" },
+                if entry.action.contains("proxy") {
+                    "true"
+                } else {
+                    "false"
+                },
                 clean_details
             ));
         }
@@ -3401,22 +3930,21 @@ impl HubStore {
             Err(e) => format!("failed: {e}"),
         };
 
-        self.record_dispatched_email(
-            &owner.email,
-            &subj,
-            &body_html,
-            &delivery_status,
-            None,
-        );
+        self.record_dispatched_email(&owner.email, &subj, &body_html, &delivery_status, None);
 
-        let actor_email = actor.map(|a| a.email).unwrap_or_else(|| "collaborator".to_string());
+        let actor_email = actor
+            .map(|a| a.email)
+            .unwrap_or_else(|| "collaborator".to_string());
         self.record_audit(
             actor_id,
             &actor_email,
             &format!("owner_alert_{action}"),
             "document",
             doc_id,
-            &format!("Notified owner {} regarding document {action}: {details}", owner.email),
+            &format!(
+                "Notified owner {} regarding document {action}: {details}",
+                owner.email
+            ),
             actor_ip,
         );
 
@@ -3440,7 +3968,9 @@ impl HubStore {
                 .ok_or_else(|| StoreError::NotFound("Document not found.".to_string()))?;
             let role = self
                 .resolve_document_role(doc, Some(actor_id))
-                .ok_or_else(|| StoreError::Forbidden("You do not have access to this document.".to_string()))?;
+                .ok_or_else(|| {
+                    StoreError::Forbidden("You do not have access to this document.".to_string())
+                })?;
             (doc.clone(), role)
         };
 
@@ -3472,14 +4002,21 @@ impl HubStore {
             }
         }
 
-        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        let actor_email = self
+            .users
+            .get(actor_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
         self.record_audit(
             actor_id,
             &actor_email,
             "document_copy",
             "document",
             &new_doc.id,
-            &format!("Duplicated document '{}' ({source_doc_id}) into '{}' ({})", source_doc.name, new_doc.name, new_doc.id),
+            &format!(
+                "Duplicated document '{}' ({source_doc_id}) into '{}' ({})",
+                source_doc.name, new_doc.name, new_doc.id
+            ),
             actor_ip,
         );
 
@@ -3509,7 +4046,11 @@ impl HubStore {
             .clone();
         let _role = self
             .resolve_document_role(&doc, Some(actor_id))
-            .ok_or_else(|| StoreError::Forbidden("You do not have access to download this document.".to_string()))?;
+            .ok_or_else(|| {
+                StoreError::Forbidden(
+                    "You do not have access to download this document.".to_string(),
+                )
+            })?;
 
         if doc.security.notify_on_download && doc.owner_id != actor_id {
             let _ = self.notify_owner_action(
@@ -3521,7 +4062,11 @@ impl HubStore {
             );
         }
 
-        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        let actor_email = self
+            .users
+            .get(actor_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
 
         // Rapid bulk export anomaly detector: flag if actor downloaded 5+ documents within 60 seconds
         let now = unix_seconds();
@@ -3529,7 +4074,11 @@ impl HubStore {
         let recent_downloads = self
             .audit_log
             .iter()
-            .filter(|a| a.actor_id == actor_id && a.action == "document_download" && a.timestamp >= one_minute_ago)
+            .filter(|a| {
+                a.actor_id == actor_id
+                    && a.action == "document_download"
+                    && a.timestamp >= one_minute_ago
+            })
             .count();
         if recent_downloads >= 4 {
             self.record_misuse_incident(
@@ -3565,7 +4114,9 @@ impl HubStore {
     ) -> Result<EmailGroup, StoreError> {
         let trimmed_name = name.trim();
         if trimmed_name.is_empty() {
-            return Err(StoreError::BadRequest("Group name cannot be empty.".to_string()));
+            return Err(StoreError::BadRequest(
+                "Group name cannot be empty.".to_string(),
+            ));
         }
         let now = unix_seconds();
         let id = generate_id("egrp");
@@ -3637,7 +4188,9 @@ impl HubStore {
         if let Some(n) = name {
             let trimmed = n.trim();
             if trimmed.is_empty() {
-                return Err(StoreError::BadRequest("Group name cannot be empty.".to_string()));
+                return Err(StoreError::BadRequest(
+                    "Group name cannot be empty.".to_string(),
+                ));
             }
             group.name = trimmed.to_string();
         }
@@ -3665,11 +4218,7 @@ impl HubStore {
     }
 
     /// Deletes an email group.
-    pub fn delete_email_group(
-        &mut self,
-        user_id: &str,
-        group_id: &str,
-    ) -> Result<(), StoreError> {
+    pub fn delete_email_group(&mut self, user_id: &str, group_id: &str) -> Result<(), StoreError> {
         let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
         let group = self
             .email_groups
@@ -3714,11 +4263,16 @@ impl HubStore {
         let domain = domain.trim().to_ascii_lowercase();
         if domain.is_empty() || !domain.contains('.') {
             return Err(StoreError::BadRequest(
-                "Please provide a valid organization internet domain (e.g. finance.go.ug).".to_string(),
+                "Please provide a valid organization internet domain (e.g. finance.go.ug)."
+                    .to_string(),
             ));
         }
 
-        if self.organizations.values().any(|o| o.domain.eq_ignore_ascii_case(&domain)) {
+        if self
+            .organizations
+            .values()
+            .any(|o| o.domain.eq_ignore_ascii_case(&domain))
+        {
             return Err(StoreError::BadRequest(format!(
                 "An organization for domain '{domain}' is already onboarded."
             )));
@@ -3794,18 +4348,30 @@ impl HubStore {
 
         self.organizations.insert(org_id.clone(), org.clone());
 
-        if !self.security_config.allowed_domains.iter().any(|d| d.eq_ignore_ascii_case(&domain)) {
+        if !self
+            .security_config
+            .allowed_domains
+            .iter()
+            .any(|d| d.eq_ignore_ascii_case(&domain))
+        {
             self.security_config.allowed_domains.push(domain);
         }
 
-        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        let actor_email = self
+            .users
+            .get(actor_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
         self.record_audit(
             actor_id,
             &actor_email,
             "organization_onboard",
             "organization",
             &org_id,
-            &format!("Onboarded organization '{}' (Tier: {}, Support: {})", org.name, org.tier, org.support_tier),
+            &format!(
+                "Onboarded organization '{}' (Tier: {}, Support: {})",
+                org.name, org.tier, org.support_tier
+            ),
             None,
         );
 
@@ -3814,10 +4380,21 @@ impl HubStore {
     }
 
     /// Lists all organizations visible to `user_id`.
-    pub fn list_organizations(&self, user_id: &str) -> Result<Vec<(Organization, OrgUsageTelemetry)>, StoreError> {
+    pub fn list_organizations(
+        &self,
+        user_id: &str,
+    ) -> Result<Vec<(Organization, OrgUsageTelemetry)>, StoreError> {
         let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
-        let user_email = self.users.get(user_id).map(|u| u.email.clone()).unwrap_or_default();
-        let user_domain = user_email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+        let user_email = self
+            .users
+            .get(user_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
+        let user_domain = user_email
+            .rsplit('@')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
 
         let mut list = Vec::new();
         for org in self.organizations.values() {
@@ -3831,10 +4408,22 @@ impl HubStore {
     }
 
     /// Retrieves an organization by ID with its live usage telemetry.
-    pub fn get_organization(&self, user_id: &str, org_id: &str) -> Result<(Organization, OrgUsageTelemetry), StoreError> {
+    pub fn get_organization(
+        &self,
+        user_id: &str,
+        org_id: &str,
+    ) -> Result<(Organization, OrgUsageTelemetry), StoreError> {
         let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
-        let user_email = self.users.get(user_id).map(|u| u.email.clone()).unwrap_or_default();
-        let user_domain = user_email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+        let user_email = self
+            .users
+            .get(user_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
+        let user_domain = user_email
+            .rsplit('@')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
 
         let org = self
             .organizations
@@ -3842,7 +4431,9 @@ impl HubStore {
             .ok_or_else(|| StoreError::NotFound("Organization not found.".to_string()))?;
 
         if !is_admin && !org.domain.eq_ignore_ascii_case(&user_domain) {
-            return Err(StoreError::Forbidden("You do not have access to this organization.".to_string()));
+            return Err(StoreError::Forbidden(
+                "You do not have access to this organization.".to_string(),
+            ));
         }
 
         let usage = self.calculate_org_usage(org_id);
@@ -3872,7 +4463,11 @@ impl HubStore {
         org.updated_at = unix_seconds();
         let updated = org.clone();
 
-        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        let actor_email = self
+            .users
+            .get(actor_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
         self.record_audit(
             actor_id,
             &actor_email,
@@ -3899,14 +4494,20 @@ impl HubStore {
             .users
             .values()
             .filter(|u| {
-                let domain = u.email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+                let domain = u
+                    .email
+                    .rsplit('@')
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
                 domain == org_domain
             })
             .collect();
 
         let member_count = org_users.len() as u64;
         let ai_tokens: u64 = org_users.iter().map(|u| u.usage.ai_tokens).sum();
-        let org_user_ids: std::collections::HashSet<&str> = org_users.iter().map(|u| u.id.as_str()).collect();
+        let org_user_ids: std::collections::HashSet<&str> =
+            org_users.iter().map(|u| u.id.as_str()).collect();
 
         let org_docs: Vec<&DocumentRecord> = self
             .documents
@@ -3987,12 +4588,16 @@ impl HubStore {
 
         let subject = subject.trim();
         if subject.is_empty() || subject.len() > 180 {
-            return Err(StoreError::BadRequest("Subject must be between 1 and 180 characters.".to_string()));
+            return Err(StoreError::BadRequest(
+                "Subject must be between 1 and 180 characters.".to_string(),
+            ));
         }
 
         let description = description.trim();
         if description.is_empty() || description.len() > 4000 {
-            return Err(StoreError::BadRequest("Description must be between 1 and 4000 characters.".to_string()));
+            return Err(StoreError::BadRequest(
+                "Description must be between 1 and 4000 characters.".to_string(),
+            ));
         }
 
         let priority = match priority.trim().to_ascii_lowercase().as_str() {
@@ -4001,9 +4606,8 @@ impl HubStore {
         };
 
         let category = match category.trim().to_ascii_lowercase().as_str() {
-            "migration" | "disaster_recovery" | "security_dlp" | "performance" | "quota_increase" | "general" => {
-                category.trim().to_ascii_lowercase()
-            }
+            "migration" | "disaster_recovery" | "security_dlp" | "performance"
+            | "quota_increase" | "general" => category.trim().to_ascii_lowercase(),
             _ => "general".to_string(),
         };
 
@@ -4028,7 +4632,12 @@ impl HubStore {
 
         self.support_tickets.push(ticket.clone());
 
-        let admin_ids: Vec<String> = self.users.values().filter(|u| u.is_admin).map(|u| u.id.clone()).collect();
+        let admin_ids: Vec<String> = self
+            .users
+            .values()
+            .filter(|u| u.is_admin)
+            .map(|u| u.id.clone())
+            .collect();
         for adm_id in admin_ids {
             let _ = self.record_in_app_notification(
                 &adm_id,
@@ -4039,7 +4648,10 @@ impl HubStore {
                 &user.email,
                 "support_ticket_created",
                 &format!("New {priority} Support Ticket: {subject}"),
-                &format!("Organization '{}' submitted assistance request for category '{}'.", org.name, ticket.category),
+                &format!(
+                    "Organization '{}' submitted assistance request for category '{}'.",
+                    org.name, ticket.category
+                ),
                 None,
             );
         }
@@ -4059,10 +4671,22 @@ impl HubStore {
     }
 
     /// Lists support tickets visible to `user_id`.
-    pub fn list_support_tickets(&self, user_id: &str, org_id: Option<&str>) -> Result<Vec<SupportTicket>, StoreError> {
+    pub fn list_support_tickets(
+        &self,
+        user_id: &str,
+        org_id: Option<&str>,
+    ) -> Result<Vec<SupportTicket>, StoreError> {
         let is_admin = self.users.get(user_id).is_some_and(|u| u.is_admin);
-        let user_email = self.users.get(user_id).map(|u| u.email.clone()).unwrap_or_default();
-        let user_domain = user_email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+        let user_email = self
+            .users
+            .get(user_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
+        let user_domain = user_email
+            .rsplit('@')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
 
         let mut list: Vec<SupportTicket> = self
             .support_tickets
@@ -4125,11 +4749,16 @@ impl HubStore {
             "support@ugadocs.ug",
             "support_ticket_resolved",
             &format!("Support Ticket {}: {}", updated.status, updated.subject),
-            resolution_notes.unwrap_or("Your support request has been updated by an enterprise engineer."),
+            resolution_notes
+                .unwrap_or("Your support request has been updated by an enterprise engineer."),
             None,
         );
 
-        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        let actor_email = self
+            .users
+            .get(actor_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
         self.record_audit(
             actor_id,
             &actor_email,
@@ -4157,7 +4786,11 @@ impl HubStore {
     ) -> MisuseIncident {
         let user = self.user_by_email(actor_email).cloned();
         let actor_id = user.as_ref().map(|u| u.id.clone());
-        let domain = actor_email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+        let domain = actor_email
+            .rsplit('@')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let org_id = self
             .organizations
             .values()
@@ -4182,7 +4815,12 @@ impl HubStore {
 
         self.misuse_incidents.push(incident.clone());
 
-        let admin_ids: Vec<String> = self.users.values().filter(|u| u.is_admin).map(|u| u.id.clone()).collect();
+        let admin_ids: Vec<String> = self
+            .users
+            .values()
+            .filter(|u| u.is_admin)
+            .map(|u| u.id.clone())
+            .collect();
         for adm_id in admin_ids {
             let _ = self.record_in_app_notification(
                 &adm_id,
@@ -4239,7 +4877,10 @@ impl HubStore {
         match action {
             "quarantine" => {
                 incident.status = "quarantined".to_string();
-                incident.action_taken = Some(format!("Actor quarantined. Notes: {}", notes.unwrap_or("None")));
+                incident.action_taken = Some(format!(
+                    "Actor quarantined. Notes: {}",
+                    notes.unwrap_or("None")
+                ));
                 if let Some(ref aid) = incident.actor_id {
                     if let Some(user) = self.users.get_mut(aid) {
                         user.status = "quarantined".to_string();
@@ -4248,11 +4889,17 @@ impl HubStore {
             }
             "dismiss" => {
                 incident.status = "dismissed".to_string();
-                incident.action_taken = Some(format!("Incident dismissed as benign. Notes: {}", notes.unwrap_or("None")));
+                incident.action_taken = Some(format!(
+                    "Incident dismissed as benign. Notes: {}",
+                    notes.unwrap_or("None")
+                ));
             }
             "resolve" | "mitigate" => {
                 incident.status = "mitigated".to_string();
-                incident.action_taken = Some(format!("Incident mitigated. Notes: {}", notes.unwrap_or("None")));
+                incident.action_taken = Some(format!(
+                    "Incident mitigated. Notes: {}",
+                    notes.unwrap_or("None")
+                ));
             }
             _ => {
                 return Err(StoreError::BadRequest(
@@ -4262,14 +4909,21 @@ impl HubStore {
         }
 
         let updated = incident.clone();
-        let actor_email = self.users.get(actor_id).map(|u| u.email.clone()).unwrap_or_default();
+        let actor_email = self
+            .users
+            .get(actor_id)
+            .map(|u| u.email.clone())
+            .unwrap_or_default();
         self.record_audit(
             actor_id,
             &actor_email,
             "misuse_action_taken",
             "misuse_incident",
             incident_id,
-            &format!("Action '{}' applied to incident for actor {}", action, updated.actor_email),
+            &format!(
+                "Action '{}' applied to incident for actor {}",
+                action, updated.actor_email
+            ),
             None,
         );
 
@@ -4278,11 +4932,36 @@ impl HubStore {
     }
 }
 
+/// Restores the live directories that were moved aside during a failed swap.
+fn rollback_directories(moved: &[(PathBuf, PathBuf)]) {
+    for (live, old) in moved.iter().rev() {
+        let _ = std::fs::remove_dir_all(live);
+        if old.exists() {
+            let _ = std::fs::rename(old, live);
+        }
+    }
+}
+
+/// Removes the temporary archive and staging tree used by a restore.
+fn cleanup_restore_paths(archive: &Path, staging: &Path, _moved: &[(PathBuf, PathBuf)]) {
+    let _ = std::fs::remove_file(archive);
+    let _ = std::fs::remove_dir_all(staging);
+}
+
 /// Determines if a target identifier is a local network IP address, subnet, or LAN host.
 #[must_use]
 pub fn is_ip_or_lan_target(s: &str) -> bool {
-    let clean = s.trim().trim_start_matches("http://").trim_start_matches("https://");
-    let host = clean.split(':').next().unwrap_or(clean).split('/').next().unwrap_or(clean);
+    let clean = s
+        .trim()
+        .trim_start_matches("http://")
+        .trim_start_matches("https://");
+    let host = clean
+        .split(':')
+        .next()
+        .unwrap_or(clean)
+        .split('/')
+        .next()
+        .unwrap_or(clean);
     if host.is_empty() {
         return false;
     }

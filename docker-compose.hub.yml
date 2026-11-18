@@ -16,6 +16,8 @@ services:
     ports:
       - "${OPENDOC_HUB_PORT:-8787}:8787"
     environment:
+      UGADOCS_ADMIN_EMAIL: "${OPENDOC_ADMIN_EMAIL:-admin@ugadocs.ug}"
+      UGADOCS_ADMIN_PASSWORD: "${OPENDOC_ADMIN_PASSWORD:?set OPENDOC_ADMIN_PASSWORD}"
       OPENDOC_AI_PROVIDER: "${OPENDOC_AI_PROVIDER:-builtin}"
       OPENDOC_AI_BASE_URL: "${OPENDOC_AI_BASE_URL:-builtin://local-assistant}"
       OPENDOC_AI_MODEL: "${OPENDOC_AI_MODEL:-opendoc-local-assistant-v1}"

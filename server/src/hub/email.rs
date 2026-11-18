@@ -2,9 +2,12 @@
 
 //! Email dispatch engine and Ugadocs Google Docs-themed email notifications.
 
-use std::io::{Read as _, Write as _};
-use std::net::TcpStream;
 use std::time::Duration;
+
+use lettre::message::{Mailbox, MultiPart};
+use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::client::{Tls, TlsParameters};
+use lettre::{Message, SmtpTransport, Transport};
 
 use crate::hub::store::EmailServerConfig;
 
@@ -135,13 +138,22 @@ pub fn render_owner_security_alert_email(
     let (action_verb, badge_color, badge_text) = match action {
         "downloaded" => ("downloaded", "#c5221f", "Document Downloaded"),
         "copied" => ("copied", "#b06000", "Document Copied"),
-        "share_attempt_blocked" => ("attempted to be shared (blocked)", "#d93025", "Unauthorized Share Blocked"),
+        "share_attempt_blocked" => (
+            "attempted to be shared (blocked)",
+            "#d93025",
+            "Unauthorized Share Blocked",
+        ),
         "login_accessed" => ("accessed", "#188038", "Document Accessed"),
-        "vpn_blocked" => ("attempted to access over VPN (blocked)", "#d93025", "VPN Access Blocked"),
+        "vpn_blocked" => (
+            "attempted to access over VPN (blocked)",
+            "#d93025",
+            "VPN Access Blocked",
+        ),
         _ => ("shared", "#1a73e8", "Document Reshared"),
     };
 
-    let subject = format!("[Ugadocs Alert] Document \"{doc_title}\" was {action_verb} by {actor_name}");
+    let subject =
+        format!("[Ugadocs Alert] Document \"{doc_title}\" was {action_verb} by {actor_name}");
     let ip_display = ip_addr.unwrap_or("Unavailable / Internal");
 
     let html = format!(
@@ -289,65 +301,62 @@ pub fn html_to_plain_text(html: &str) -> String {
     plain.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Dispatches an email via SMTP if configured, or securely logs it to the Hub outbox journal.
-/// Conforms to RFC 2046 and Cloudflare Email Service deliverability standards with multipart/alternative (HTML + plain text).
+/// Dispatches an email through the configured SMTP server.
+///
+/// Returns `"logged"` when delivery is disabled, `"delivered"` only after the server accepted
+/// the message, and an error string for every other outcome. The old implementation wrote the
+/// message and returned `delivered` without reading a single reply, so a `550` looked identical to
+/// success (audit finding ZM-04).
 pub fn dispatch_email(
     config: &EmailServerConfig,
     to: &str,
     subject: &str,
     html_body: &str,
 ) -> Result<String, String> {
-    if !config.enabled || config.smtp_host.is_empty() {
+    if !config.enabled || config.smtp_host.trim().is_empty() {
         return Ok("logged".to_string());
     }
 
-    let addr = format!("{}:{}", config.smtp_host, config.smtp_port);
-    let stream_res = TcpStream::connect_timeout(
-        &addr
-            .parse()
-            .map_err(|e| format!("Invalid SMTP host/port: {e}"))?,
-        Duration::from_secs(4),
-    );
+    let from: Mailbox = format!("{} <{}>", config.from_name, config.from_email)
+        .parse()
+        .map_err(|error| format!("invalid From address: {error}"))?;
+    let recipient: Mailbox = to
+        .parse()
+        .map_err(|error| format!("invalid recipient address: {error}"))?;
 
-    let mut stream = match stream_res {
-        Ok(s) => s,
-        Err(e) => {
-            return Err(format!("Could not connect to SMTP server {addr}: {e}"));
-        }
-    };
+    let message = Message::builder()
+        .from(from)
+        .to(recipient)
+        .subject(subject)
+        .multipart(MultiPart::alternative_plain_html(
+            html_to_plain_text(html_body),
+            html_body.to_string(),
+        ))
+        .map_err(|error| format!("build message: {error}"))?;
 
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(4)));
+    let host = config.smtp_host.trim().to_string();
+    let mut builder = SmtpTransport::builder_dangerous(&host).port(config.smtp_port);
+    if config.smtp_tls {
+        let tls = TlsParameters::new(host.clone())
+            .map_err(|error| format!("TLS setup for {host}: {error}"))?;
+        // 465 is implicit TLS; 587/25 upgrade with STARTTLS. Both require a verified
+        // certificate: an unauthenticated upgrade is not encryption, it is decoration.
+        builder = builder.tls(if config.smtp_port == 465 {
+            Tls::Wrapper(tls)
+        } else {
+            Tls::Required(tls)
+        });
+    }
+    if !config.smtp_user.trim().is_empty() {
+        builder = builder.credentials(Credentials::new(
+            config.smtp_user.trim().to_string(),
+            config.smtp_pass.clone(),
+        ));
+    }
+    let transport = builder.timeout(Some(Duration::from_secs(15))).build();
 
-    let mut buf = [0u8; 1024];
-    let _ = stream.read(&mut buf);
-
-    let _ = stream.write_all(b"EHLO ugadocs.local\r\n");
-    let _ = stream.read(&mut buf);
-
-    let mail_from = format!("MAIL FROM:<{}>\r\n", config.from_email);
-    let _ = stream.write_all(mail_from.as_bytes());
-    let _ = stream.read(&mut buf);
-
-    let rcpt_to = format!("RCPT TO:<{}>\r\n", to);
-    let _ = stream.write_all(rcpt_to.as_bytes());
-    let _ = stream.read(&mut buf);
-
-    let _ = stream.write_all(b"DATA\r\n");
-    let _ = stream.read(&mut buf);
-
-    let plain_body = html_to_plain_text(html_body);
-    let boundary = "ugadocs_boundary_849204_mime";
-
-    let msg = format!(
-        "From: \"{}\" <{}>\r\nTo: <{}>\r\nSubject: {}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"{}\"\r\n\r\n--{}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n{}\r\n\r\n--{}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n{}\r\n\r\n--{}--\r\n.\r\n",
-        config.from_name, config.from_email, to, subject, boundary, boundary, plain_body, boundary, html_body, boundary
-    );
-    let _ = stream.write_all(msg.as_bytes());
-    let _ = stream.read(&mut buf);
-
-    let _ = stream.write_all(b"QUIT\r\n");
-
-    Ok("delivered".to_string())
+    match transport.send(&message) {
+        Ok(_) => Ok("delivered".to_string()),
+        Err(error) => Err(format!("SMTP delivery failed: {error}")),
+    }
 }
-

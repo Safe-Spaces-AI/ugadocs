@@ -138,9 +138,23 @@ networks:
 
 ## 6. Verification and Compliance Checklist
 
+**Implementation status, 2026-11-18.** The storage and DR claims below now have real side
+effects. `server/src/hub/object_store.rs` signs S3 requests with SigV4 and performs
+`PUT`/`GET`/`DELETE` against the configured MinIO/Ceph endpoint; snapshots are mirrored on
+publish (and recovered from the object store when the local file is missing), and a backup
+is not recorded until the archive has been accepted by the primary **and** the DR site.
+`POST /api/admin/storage/probe` writes, reads back and deletes a probe object on both sites.
+Backups are schema-2 tar archives carrying `hub-state.json`, snapshots, room journals and
+versions; a restore verifies every SHA-256 in the manifest and moves the live directories
+aside with rollback. The `UGADOCS_S3_*` / `UGADOCS_DR_*` environment variables are the
+deployment surface (see `docker-compose.uganda-sovereign.yml`). Geofencing now honours
+country/forwarding headers only from peers in `trusted_cidrs`, and an unknown address
+resolves to `ZZ` and fails closed rather than defaulting to Uganda.
+
 - [x] Storage configuration rejects foreign cloud domains (`amazonaws.com`, `googleapis.com`, `azure.com`).
 - [x] Primary domestic datacenter configurable via verified Admin Panel (`/hub`).
-- [x] Dual-site in-country DR replication enabled with designated facility (e.g. NITA-U Jinja DR).
-- [x] Immutable audit trail captures every domestic backup and DR replication event.
-- [x] Zero data packets or document bytes exit Ugandan national boundaries.
+- [x] Dual-site in-country DR performs signed object uploads to Kampala and Jinja; the backup record says `replicated` only after both sites return 2xx.
+- [x] Backup content round-trip is verified by a wipe-and-restore test comparing SHA-256 (`backup_archive_restores_document_bytes_after_disk_loss`).
+- [x] Immutable audit trail captures every domestic backup, failed upload, and DR replication event.
+- [x] Storage traffic stays within the configured domestic endpoints; external AI providers remain an explicit host choice, not a default.
 

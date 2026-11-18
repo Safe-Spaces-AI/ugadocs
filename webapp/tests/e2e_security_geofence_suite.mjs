@@ -174,6 +174,17 @@ async function main() {
   assert.equal(docSecUpdated.security.block_proxies, true);
   assert.equal(docSecUpdated.security.watermark, "MINISTRY OF FINANCE CONFIDENTIAL");
 
+  // 5a. A partial update must not silently disable the rest of the policy.
+  const partialUpdate = await put(
+    `/api/documents/${encodeURIComponent(docId)}/security`,
+    { watermark: "REVISED WATERMARK" },
+    adminToken
+  );
+  assert.deepEqual(partialUpdate.security.allowed_countries, ["UG"], "partial update kept geofence");
+  assert.deepEqual(partialUpdate.security.allowed_domains, ["finance.go.ug"], "partial update kept domains");
+  assert.equal(partialUpdate.security.block_proxies, true, "partial update kept proxy blocking");
+  console.log("   ✓ Partial security update preserved the existing policy");
+
   // 6. Test Email Domain Restriction during Invitation
   console.log("\n6. Testing Email Domain Enforcement on Invitations...");
   try {
@@ -239,46 +250,44 @@ async function main() {
     assert.equal(err.response?.error?.code, "domain_forbidden");
   }
 
-  // 8. Test Strict Anti-Proxy Enforcement
-  console.log("\n8. Testing Strict Anti-Proxy Enforcement...");
-  // Attempt with Via proxy header
+  // 8. Trusted-Edge Forwarding vs Explicit Proxy Signals
+  console.log("\n8. Testing Trusted-Edge Forwarding vs Explicit Proxy Signals...");
+  // The Hub trusts loopback (configured in trusted_cidrs). A reverse proxy on that
+  // address legitimately adds Via/X-Forwarded-For, so those must NOT be treated as
+  // the client hiding behind a proxy.
   try {
-    await post(
+    const viaGrant = await post(
       `/api/rooms/${encodeURIComponent(roomId)}/grant`,
       { client_id: "cfo-laptop" },
       officerToken,
       {
         "X-Client-Country": "UG",
-        "Via": "1.1 anonymizer-proxy.io:8080",
+        "Via": "1.1 edge.ugadocs.ug:8080",
       }
     );
-    assert.fail("Should have rejected proxy request with 'Via' header!");
+    assert.ok(viaGrant.token, "trusted-edge Via must not block a legitimate request");
+    console.log("   ✓ Trusted-edge Via accepted");
   } catch (err) {
-    console.log("   ✓ Proxy request via 'Via' blocked:", err.statusCode, err.response?.error?.code);
-    assert.equal(err.statusCode, 403);
-    assert.equal(err.response?.error?.code, "proxy_forbidden");
-    assert.equal(err.response?.error?.origin?.is_proxy, true);
+    assert.fail(`trusted-edge Via was blocked: ${err.message}`);
   }
 
-  // Attempt with chained X-Forwarded-For (multiple hops)
   try {
-    await post(
+    const chainedGrant = await post(
       `/api/rooms/${encodeURIComponent(roomId)}/grant`,
       { client_id: "cfo-laptop" },
       officerToken,
       {
         "X-Client-Country": "UG",
-        "X-Forwarded-For": "196.201.216.5, 104.28.16.2, 198.51.100.1",
+        "X-Forwarded-For": "196.201.216.5, 10.0.0.2",
       }
     );
-    assert.fail("Should have rejected multi-hop proxy request!");
+    assert.ok(chainedGrant.token, "trusted-edge X-Forwarded-For must be honoured");
+    console.log("   ✓ Trusted-edge X-Forwarded-For accepted");
   } catch (err) {
-    console.log("   ✓ Chained proxy request blocked:", err.statusCode, err.response?.error?.code);
-    assert.equal(err.statusCode, 403);
-    assert.equal(err.response?.error?.code, "proxy_forbidden");
+    assert.fail(`trusted-edge X-Forwarded-For was blocked: ${err.message}`);
   }
 
-  // Attempt with X-Is-Proxy flag
+  // An explicit proxy flag is a signal regardless of where it came from.
   try {
     await post(
       `/api/rooms/${encodeURIComponent(roomId)}/grant`,

@@ -1606,7 +1606,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         const role = d.role;
         const isPdf = (doc.name || "").toLowerCase().endsWith(".pdf");
         const snapshotUrl = `/api/rooms/${doc.room_id}/snapshot`;
-        const editUrl = `/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(snapshotUrl)}${isPdf ? "&mode=view" : ""}`;
+        const editUrl = `/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(snapshotUrl)}&name=${encodeURIComponent(doc.name || "Document")}${isPdf ? "&mode=view" : ""}`;
         
         let badges = [];
         badges.push(`<span class="badge badge-primary">${role}</span>`);
@@ -1993,7 +1993,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
 
       document.getElementById("share-modal-title").textContent = `Share "${doc.name}"`;
       const snapshotUrl = `/api/rooms/${doc.room_id}/snapshot`;
-      const url = `${window.location.origin}/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(snapshotUrl)}`;
+      const url = `${window.location.origin}/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(snapshotUrl)}&name=${encodeURIComponent(doc.name || "Document")}`;
       document.getElementById("share-link-url").value = url;
       document.getElementById("share-link-access").value = doc.public_role || "restricted";
       document.getElementById("share-invite-feedback").classList.add("hidden");
@@ -2220,7 +2220,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         showStatus("Document created successfully.");
         loadDocuments();
         const snapUrl = `/api/rooms/${res.document.room_id}/snapshot`;
-        window.open(`/editor.html?room=${res.document.room_id}&document=${encodeURIComponent(snapUrl)}`, "_blank");
+        window.open(`/editor.html?room=${res.document.room_id}&document=${encodeURIComponent(snapUrl)}&name=${encodeURIComponent(res.document.name || "Document")}`, "_blank");
       } catch (err) {
         showStatus("Failed to create document: " + err.message, true);
       }

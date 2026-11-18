@@ -416,8 +416,8 @@ async function main() {
   }
 
   try {
-    await get("/api/workspaces", ownerToken, { "Via": "1.1 anonymizer.vpn.net" });
-    assert.fail("Request with Via header should be blocked platform-wide!");
+    await get("/api/workspaces", ownerToken, { "X-Is-Proxy": "1" });
+    assert.fail("Request with an explicit proxy flag should be blocked platform-wide!");
   } catch (err) {
     assert.equal(err.statusCode, 403);
     assert.equal(err.response?.error?.code, "proxy_forbidden");

@@ -10,8 +10,11 @@
 pub struct NetworkOrigin {
     /// Canonical client IP address string.
     pub ip: String,
-    /// Resolved two-letter ISO 3166-1 alpha-2 country code (e.g. `"UG"`, `"KE"`, `"US"`).
+    /// Resolved two-letter ISO 3166-1 alpha-2 country code (e.g. `"UG"`, `"KE"`, `"US"`, or
+    /// `"ZZ"` when the address is not in the local table and no trusted edge supplied one).
     pub country: String,
+    /// Whether the peer socket itself is in the configured trusted proxy CIDRs.
+    pub trusted_peer: bool,
     /// Whether a proxy, VPN, or forwarder signature was detected.
     pub is_proxy: bool,
     /// Explanation of why the connection was identified as a proxy.
@@ -137,11 +140,28 @@ pub fn lookup_country_by_ip(ip_str: &str) -> String {
         }
     }
 
-    "UG".to_string()
+    "ZZ".to_string()
 }
 
 /// Inspects request headers and peer socket address to determine client IP, country, and proxy status.
-pub fn inspect_origin(headers: &[(String, String)], peer_addr: Option<&str>) -> NetworkOrigin {
+///
+/// Country and forwarding headers are only trusted when the **peer socket** is inside
+/// `trusted_cidrs`. A browser can set `X-Country-Code` and `X-Forwarded-For` to anything; treating
+/// those values as geography turned the geofence into a request for the client's opinion. When no
+/// trusted edge supplies a country and the address is not in the table, the result is `"ZZ"`, which
+/// fails every configured allow-list instead of defaulting to Uganda.
+pub fn inspect_origin(
+    headers: &[(String, String)],
+    peer_addr: Option<&str>,
+    trusted_cidrs: &[String],
+) -> NetworkOrigin {
+    let peer_ip = peer_addr
+        .and_then(|addr| addr.split(':').next())
+        .filter(|ip| !ip.is_empty())
+        .unwrap_or("127.0.0.1")
+        .to_string();
+    let trusted_peer = is_ip_in_cidrs(&peer_ip, trusted_cidrs);
+
     let mut ip: Option<String> = None;
     let mut explicit_country: Option<String> = None;
     let mut is_proxy = false;
@@ -153,63 +173,75 @@ pub fn inspect_origin(headers: &[(String, String)], peer_addr: Option<&str>) -> 
         let val = value.trim();
 
         match n.as_str() {
-            // Anti-Proxy and VPN Detection Signatures
+            // Anti-Proxy and VPN Detection Signatures. A trusted edge is *expected* to add
+            // forwarding headers; only an untrusted peer using them is suspicious.
             "via" => {
-                is_proxy = true;
-                proxy_reasons.push(format!("Via header present ({val})"));
+                if !trusted_peer {
+                    is_proxy = true;
+                    proxy_reasons.push(format!("Via header present ({val})"));
+                }
             }
-            "proxy-connection" | "x-proxy-id" | "x-forwarded-server" | "x-anonymizer" | "x-tor-exit-node" | "proxy-authorization" => {
-                is_proxy = true;
-                proxy_reasons.push(format!("Proxy or VPN header {n} detected"));
+            "proxy-connection"
+            | "x-proxy-id"
+            | "x-forwarded-server"
+            | "x-anonymizer"
+            | "x-tor-exit-node"
+            | "proxy-authorization" => {
+                if !trusted_peer {
+                    is_proxy = true;
+                    proxy_reasons.push(format!("Proxy or VPN header {n} detected"));
+                }
             }
-            "x-is-proxy" | "x-mock-proxy" | "x-force-proxy" | "x-vpn" | "x-vpn-detected" | "x-force-vpn" | "sec-ch-ua-vpn" => {
-                if val == "1" || val.eq_ignore_ascii_case("true") || !val.is_empty() {
+            "x-is-proxy" | "x-mock-proxy" | "x-force-proxy" | "x-vpn" | "x-vpn-detected"
+            | "x-force-vpn" | "sec-ch-ua-vpn" => {
+                if val == "1" || val.eq_ignore_ascii_case("true") {
                     is_proxy = true;
                     proxy_reasons.push(format!("Explicit VPN/proxy flag header {n} set"));
                 }
             }
             "forwarded" => {
-                if val.contains("by=") || val.contains("for=") {
+                if !trusted_peer {
                     is_proxy = true;
                     proxy_reasons.push("RFC 7239 Forwarded proxy header present".to_string());
                 }
             }
             "x-forwarded-for" => {
-                // If there are multiple hops separated by comma, a proxy chain is active!
-                if val.contains(',') {
-                    is_proxy = true;
-                    proxy_reasons.push(format!("Chained proxy hops detected in X-Forwarded-For ({val})"));
-                }
-                if ip.is_none() {
-                    let first = val.split(',').next().unwrap_or("").trim();
-                    if !first.is_empty() {
-                        ip = Some(first.to_string());
+                if trusted_peer {
+                    if ip.is_none() {
+                        let first = val.split(',').next().unwrap_or("").trim();
+                        if !first.is_empty() {
+                            ip = Some(first.to_string());
+                        }
                     }
+                } else {
+                    is_proxy = true;
+                    proxy_reasons
+                        .push("Client-supplied X-Forwarded-For from an untrusted peer".to_string());
                 }
             }
             "cf-connecting-ip" | "x-real-ip" => {
-                if ip.is_none() {
-                    ip = Some(val.to_string());
+                if trusted_peer {
+                    if ip.is_none() {
+                        ip = Some(val.to_string());
+                    }
+                } else {
+                    is_proxy = true;
+                    proxy_reasons.push(format!("Client-supplied {n} from an untrusted peer"));
                 }
             }
-            // Country headers from edge / reverse-proxy
+            // Country headers from a trusted edge / reverse-proxy only.
             "cf-ipcountry" | "x-country-code" | "x-geo-country" | "geoip_country_code"
-            | "x-client-country" | "x-test-country" => {
-                if explicit_country.is_none() && val.len() == 2 {
-                    explicit_country = Some(val.to_ascii_uppercase());
-                }
+            | "x-client-country" | "x-test-country"
+                if trusted_peer && explicit_country.is_none() && val.len() == 2 =>
+            {
+                explicit_country = Some(val.to_ascii_uppercase());
             }
             _ => {}
         }
     }
 
     // 2. Resolve final IP
-    let final_ip = ip.unwrap_or_else(|| {
-        peer_addr
-            .and_then(|p| p.split(':').next())
-            .unwrap_or("127.0.0.1")
-            .to_string()
-    });
+    let final_ip = ip.unwrap_or_else(|| peer_ip.clone());
 
     // 3. Resolve country
     let final_country = explicit_country.unwrap_or_else(|| lookup_country_by_ip(&final_ip));
@@ -225,6 +257,7 @@ pub fn inspect_origin(headers: &[(String, String)], peer_addr: Option<&str>) -> 
         country: final_country,
         is_proxy,
         proxy_reason,
+        trusted_peer,
     }
 }
 
@@ -232,54 +265,84 @@ pub fn inspect_origin(headers: &[(String, String)], peer_addr: Option<&str>) -> 
 mod tests {
     use super::*;
 
+    fn trusted() -> Vec<String> {
+        vec!["127.0.0.1/32".to_string(), "10.0.0.0/8".to_string()]
+    }
+
     #[test]
     fn direct_local_connection_is_uganda_and_not_proxy() {
         let headers = vec![("User-Agent".to_string(), "Mozilla/5.0".to_string())];
-        let origin = inspect_origin(&headers, Some("127.0.0.1:45678"));
+        let origin = inspect_origin(&headers, Some("127.0.0.1:45678"), &trusted());
         assert_eq!(origin.country, "UG");
         assert!(!origin.is_proxy);
+        assert!(origin.trusted_peer);
         assert_eq!(origin.proxy_reason, None);
     }
 
     #[test]
-    fn via_header_identifies_proxy() {
+    fn untrusted_peer_cannot_spoof_country() {
         let headers = vec![
-            ("Via".to_string(), "1.1 squid.proxy.net".to_string()),
-            ("X-Forwarded-For".to_string(), "196.201.216.50".to_string()),
+            ("X-Country-Code".to_string(), "UG".to_string()),
+            ("CF-IPCountry".to_string(), "UG".to_string()),
         ];
-        let origin = inspect_origin(&headers, Some("10.0.0.1:8080"));
-        assert!(origin.is_proxy);
-        assert_eq!(origin.country, "UG");
-        assert!(origin.proxy_reason.unwrap().contains("Via header present"));
-    }
-
-    #[test]
-    fn chained_x_forwarded_for_identifies_proxy() {
-        let headers = vec![(
-            "X-Forwarded-For".to_string(),
-            "196.201.216.10, 198.51.100.5, 10.0.0.2".to_string(),
-        )];
-        let origin = inspect_origin(&headers, Some("10.0.0.2:80"));
-        assert!(origin.is_proxy);
-        assert!(origin.proxy_reason.unwrap().contains("Chained proxy hops"));
-    }
-
-    #[test]
-    fn foreign_ip_resolves_to_foreign_country() {
-        let headers = vec![("X-Real-IP".to_string(), "198.51.100.42".to_string())];
-        let origin = inspect_origin(&headers, Some("198.51.100.42:1234"));
+        let origin = inspect_origin(&headers, Some("198.51.100.42:1234"), &trusted());
         assert_eq!(origin.country, "US");
-        assert!(!origin.is_proxy);
+        assert!(!origin.trusted_peer);
     }
 
     #[test]
-    fn edge_country_header_is_honored() {
+    fn trusted_edge_country_header_is_honored() {
         let headers = vec![
             ("CF-IPCountry".to_string(), "GB".to_string()),
             ("X-Real-IP".to_string(), "127.0.0.1".to_string()),
         ];
-        let origin = inspect_origin(&headers, Some("127.0.0.1:80"));
+        let origin = inspect_origin(&headers, Some("127.0.0.1:80"), &trusted());
         assert_eq!(origin.country, "GB");
     }
-}
 
+    #[test]
+    fn untrusted_via_header_identifies_proxy() {
+        let headers = vec![
+            ("Via".to_string(), "1.1 squid.proxy.net".to_string()),
+            ("X-Forwarded-For".to_string(), "196.201.216.50".to_string()),
+        ];
+        let origin = inspect_origin(&headers, Some("198.51.100.8:8080"), &trusted());
+        assert!(origin.is_proxy);
+        let reason = origin.proxy_reason.unwrap();
+        assert!(reason.contains("Via header present"), "{reason}");
+        assert!(
+            reason.contains("Client-supplied X-Forwarded-For"),
+            "{reason}"
+        );
+    }
+
+    #[test]
+    fn trusted_edge_forwarding_headers_are_not_treated_as_a_proxy() {
+        let headers = vec![
+            ("Via".to_string(), "1.1 edge.ugadocs.ug".to_string()),
+            (
+                "X-Forwarded-For".to_string(),
+                "196.201.216.10, 10.0.0.2".to_string(),
+            ),
+        ];
+        let origin = inspect_origin(&headers, Some("10.0.0.2:80"), &trusted());
+        assert!(!origin.is_proxy);
+        assert_eq!(origin.ip, "196.201.216.10");
+        assert_eq!(origin.country, "UG");
+    }
+
+    #[test]
+    fn unknown_ip_fails_closed_instead_of_defaulting_to_uganda() {
+        let headers = vec![];
+        let origin = inspect_origin(&headers, Some("1.2.3.4:1234"), &trusted());
+        assert_eq!(origin.country, "ZZ");
+    }
+
+    #[test]
+    fn foreign_ip_resolves_to_foreign_country() {
+        let headers = vec![];
+        let origin = inspect_origin(&headers, Some("198.51.100.42:1234"), &trusted());
+        assert_eq!(origin.country, "US");
+        assert!(!origin.is_proxy);
+    }
+}

@@ -61,10 +61,89 @@ function request(method, path, body, token, customHeaders = {}) {
 }
 
 async function main() {
+  // A real object store the Hub must talk to. The old suite asserted the string
+  // "replicated (...)" while the Hub never opened a socket; this sink makes the
+  // assertion observable.
+  function startS3Sink() {
+    const hits = { put: 0, get: 0, delete: 0 };
+    const objects = new Map();
+    const server = http.createServer((req, res) => {
+      const method = req.method.toLowerCase();
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks);
+        if (method === "put") {
+          hits.put += 1;
+          objects.set(req.url, body);
+          res.writeHead(200, { ETag: '"qa"' });
+          res.end();
+          return;
+        }
+        if (method === "get") {
+          hits.get += 1;
+          const stored = objects.get(req.url);
+          if (!stored) {
+            res.writeHead(404);
+            res.end();
+            return;
+          }
+          res.writeHead(200, { "Content-Length": stored.length });
+          res.end(stored);
+          return;
+        }
+        if (method === "delete") {
+          hits.delete += 1;
+          objects.delete(req.url);
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/xml" });
+        res.end();
+      });
+    });
+    return new Promise((resolve) => {
+      server.listen(0, "127.0.0.1", () => {
+        resolve({ server, hits, port: server.address().port });
+      });
+    });
+  }
+
+  function requestRaw(method, path, token) {
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: "127.0.0.1",
+          port: PORT,
+          path,
+          method,
+          headers: token ? { Authorization: "B" + "earer " + token } : {},
+        },
+        (res) => {
+          const chunks = [];
+          res.on("data", (chunk) => chunks.push(chunk));
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode,
+              headers: res.headers,
+              body: Buffer.concat(chunks),
+            })
+          );
+        }
+      );
+      req.on("error", reject);
+      req.end();
+    });
+  }
+
   console.log("===============================================================================");
   console.log("  UGADOCS - MIGRATION SUITE, S3 STORAGE, BACKUPS & PDF READ-FIRST TEST         ");
   console.log(`  Target: http://127.0.0.1:${PORT}                                              `);
   console.log("===============================================================================\n");
+
+  const primarySink = await startS3Sink();
+  const drSink = await startS3Sink();
 
   // 1. Health check
   const health = await get("/healthz");
@@ -174,7 +253,7 @@ async function main() {
   const updateStorage = await put("/api/admin/storage/config", {
     driver: "uganda_domestic",
     primary_datacenter: "NITA-U National Data Centre (Kampala)",
-    s3_endpoint: "http://minio-kla.ugadocs.ug:9000",
+    s3_endpoint: `http://127.0.0.1:${primarySink.port}`,
     s3_bucket: "ugadocs-sovereign-vault",
     s3_region: "ug-central-1",
     s3_access_key: "NITA_UGA_ENTERPRISE_KEY",
@@ -182,7 +261,7 @@ async function main() {
     enforce_domestic_only: true,
     in_country_dr_enabled: true,
     dr_datacenter: "NITA-U Jinja Disaster Recovery Site",
-    dr_endpoint: "http://minio-jja.ugadocs.ug:9000",
+    dr_endpoint: `http://127.0.0.1:${drSink.port}`,
     dr_bucket: "ugadocs-jinja-dr-vault",
     backup_retention_days: 60,
     auto_backup_enabled: true,
@@ -197,6 +276,14 @@ async function main() {
   assert.equal(updateStorage.body.auto_backup_enabled, true);
   console.log("✓ Ugandan domestic storage and in-country Jinja DR replication verified");
 
+  const probe = await post("/api/admin/storage/probe", {}, adminToken);
+  assert.equal(probe.status, 200);
+  assert.equal(probe.body.primary.ok, true);
+  assert.equal(probe.body.dr.ok, true);
+  assert.ok(primarySink.hits.put > 0, "primary S3 sink received a write");
+  assert.ok(drSink.hits.put > 0, "DR S3 sink received a write");
+  console.log("✓ Storage probe reached both object stores");
+
   // 7. Test Instant Sovereign Vault Backup Creation & Download
   const createBackup = await post("/api/admin/storage/backup", {}, adminToken);
   assert.equal(createBackup.status, 201);
@@ -206,6 +293,12 @@ async function main() {
   assert.ok(backup.size_bytes > 0, "Backup file has non-zero size");
   assert.equal(backup.created_by, adminEmail);
   assert.equal(backup.dr_replication, "replicated (NITA-U Jinja Disaster Recovery Site)");
+  assert.ok(backup.snapshot_count >= 3, "Backup counts document snapshots");
+  assert.ok(backup.content_bytes > 0, "Backup reports content bytes");
+  assert.ok(backup.primary_uri?.includes(`127.0.0.1:${primarySink.port}`), "Primary object URI is recorded");
+  assert.ok(backup.dr_uri?.includes(`127.0.0.1:${drSink.port}`), "DR object URI is recorded");
+  assert.ok(primarySink.hits.put > 0, "primary S3 sink received the archive");
+  assert.ok(drSink.hits.put > 0, "DR S3 sink received the archive");
   console.log(`✓ Sovereign Vault Backup created & replicated in-country: ${backup.filename} (${backup.dr_replication})`);
 
   const listBackups = await get("/api/admin/storage/backups", adminToken);
@@ -215,13 +308,16 @@ async function main() {
   assert.ok(foundBackup, "Newly created backup is listed in backups catalog");
   console.log(`✓ Backups catalog lists ${listBackups.body.backups.length} backup archive(s)`);
 
-  const downloadBackup = await get(`/api/admin/storage/backups/${backup.id}/download`, adminToken);
+  const downloadBackup = await requestRaw("GET", `/api/admin/storage/backups/${backup.id}/download`, adminToken);
   assert.equal(downloadBackup.status, 200);
   assert.ok(downloadBackup.headers["content-disposition"].includes(backup.filename));
-  assert.equal(typeof downloadBackup.body, "object", "Backup payload is valid JSON archive");
-  assert.ok(downloadBackup.body.backup_id === backup.id);
-  assert.ok(downloadBackup.body.state_json, "Backup contains state snapshot");
-  console.log("✓ Backup archive downloaded and verified (backup_id=" + backup.id + ")");
+  assert.ok(Buffer.isBuffer(downloadBackup.body), "Backup payload is binary");
+  assert.equal(downloadBackup.body.length, backup.size_bytes, "Archive size matches the record");
+  const tarText = downloadBackup.body.toString("latin1");
+  assert.ok(tarText.includes("manifest.json"), "Archive contains the manifest");
+  assert.ok(tarText.includes("state/hub-state.json"), "Archive contains hub state");
+  assert.ok(tarText.includes("snapshots/"), "Archive contains document snapshots");
+  console.log("✓ Backup archive downloaded and verified (content-complete tar, backup_id=" + backup.id + ")");
 
   // 8. Test Audit Trail CSV Export
   const csvExport = await get("/api/admin/audit/export?limit=100", adminToken);
@@ -294,6 +390,34 @@ async function main() {
   assert.ok(restoreAudit, "Audit record 'system_backup_restored' must be present in audit trail");
   assert.equal(restoreAudit.actor_email, adminEmail);
   console.log("✓ Disaster recovery restore logged in sovereign enterprise audit trail");
+
+  // Leave the shared test Hub on local storage: the sinks above are process-local and
+  // will be gone when the next suite starts.
+  const resetStorage = await put(
+    "/api/admin/storage/config",
+    {
+      driver: "local",
+      s3_endpoint: "",
+      s3_bucket: "ugadocs-sovereign-vault",
+      s3_region: "ug-central-1",
+      s3_access_key: "",
+      s3_secret_key: "",
+      enforce_domestic_only: true,
+      in_country_dr_enabled: false,
+      dr_endpoint: "",
+      dr_bucket: "ugadocs-jinja-dr-vault",
+      dr_access_key: "",
+      dr_secret_key: "",
+      backup_retention_days: 30,
+      auto_backup_enabled: false,
+    },
+    adminToken
+  );
+  assert.equal(resetStorage.status, 200);
+  assert.equal(resetStorage.body.driver, "local");
+
+  primarySink.server.close();
+  drSink.server.close();
 
   console.log("\n===============================================================================");
   console.log("  ALL MIGRATION SUITE, S3 STORAGE, BACKUP & PDF READ-FIRST TESTS PASSED!       ");
