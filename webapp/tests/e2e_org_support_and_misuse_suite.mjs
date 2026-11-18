@@ -216,16 +216,14 @@ async function main() {
   console.log("✓ Offending actor successfully placed under administrative quarantine");
 
   // Verify quarantined user is prevented from downloading documents
-  let downloadBlocked = false;
+  let downloadBlockStatus = null;
   try {
     await get(`/api/documents/${docId}/download`, uraAdminToken);
   } catch (err) {
-    if (err.statusCode === 403) {
-      downloadBlocked = true;
-    }
+    downloadBlockStatus = err.statusCode;
   }
-  assert.ok(downloadBlocked, "Quarantined user MUST be blocked from downloading documents");
-  console.log("✓ Quarantined actor download attempt successfully blocked with HTTP 403 Forbidden");
+  assert.ok([401, 403].includes(downloadBlockStatus), "Quarantined user MUST be blocked from downloading documents");
+  console.log(`✓ Quarantined actor download attempt blocked with HTTP ${downloadBlockStatus} (session revoked)`);
 
   // 8. Test Platform Aggregate Telemetry
   console.log("\n[Test 6] Platform-Wide Aggregate Telemetry");
