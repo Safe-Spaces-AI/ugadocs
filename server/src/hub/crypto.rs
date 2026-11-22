@@ -4,14 +4,15 @@
 //! verification, opaque session tokens, and Ed25519 (RFC 8037 EdDSA) JWT grant minting
 //! compatible with [`crate::access::JwtVerifier`].
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
+type HmacSha256 = Hmac<Sha256>;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signer as _, SigningKey, VerifyingKey};
-
-static NONCE_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 /// FIPS 180-4 SHA-256 Round Constants.
 const K256: [u32; 64] = [
@@ -118,31 +119,22 @@ pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     diff == 0
 }
 
-/// Generates 32 pseudorandom / OS-seeded bytes suitable for salts, session tokens, and keys.
+/// Generates 32 bytes from the operating system cryptographic random number generator.
+///
+/// Failing closed is intentional: session tokens, salts, identifiers and signing keys must never
+/// silently fall back to timestamps, process IDs, counters or other predictable values.
 #[must_use]
 pub fn random_bytes_32(domain: &str) -> [u8; 32] {
-    let mut seed = Vec::with_capacity(128);
-    seed.extend_from_slice(domain.as_bytes());
-    let seq = NONCE_COUNTER.fetch_add(1, Ordering::SeqCst);
-    seed.extend_from_slice(&seq.to_le_bytes());
-    let now_nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    seed.extend_from_slice(&now_nanos.to_le_bytes());
-    seed.extend_from_slice(&std::process::id().to_le_bytes());
-    let stack_val = 42u8;
-    seed.extend_from_slice(&((&raw const stack_val) as usize).to_le_bytes());
-    #[cfg(unix)]
-    {
-        use std::io::Read as _;
-        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-            let mut os_buf = [0u8; 32];
-            if f.read_exact(&mut os_buf).is_ok() {
-                seed.extend_from_slice(&os_buf);
-            }
-        }
-    }
-    sha256(&seed)
+    let mut entropy = [0u8; 32];
+    getrandom::getrandom(&mut entropy)
+        .expect("operating-system CSPRNG unavailable; refusing to mint security material");
+
+    // Domain separation preserves the existing API while the entropy itself comes exclusively
+    // from the operating system CSPRNG on every supported platform.
+    let mut input = Vec::with_capacity(domain.len() + entropy.len());
+    input.extend_from_slice(domain.as_bytes());
+    input.extend_from_slice(&entropy);
+    sha256(&input)
 }
 
 /// Generates an opaque URL-safe random token with a human-readable prefix.
@@ -159,9 +151,37 @@ pub fn generate_id(prefix: &str) -> String {
     format!("{prefix}_{}", &to_hex(&raw)[..16])
 }
 
-/// Hashes `password` with `salt` using 10,000 rounds of iterated SHA-256.
-#[must_use]
-pub fn hash_password(password: &str, salt: &str) -> String {
+// OWASP's current PBKDF2-HMAC-SHA256 recommendation for FIPS-constrained deployments.
+// A lower work factor is compiled only into unit-test builds to keep the test suite bounded.
+#[cfg(not(test))]
+const PASSWORD_HASH_ITERATIONS: u32 = 600_000;
+#[cfg(test)]
+const PASSWORD_HASH_ITERATIONS: u32 = 10_000;
+
+fn pbkdf2_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
+    debug_assert!(iterations > 0);
+
+    let mut mac = HmacSha256::new_from_slice(password).expect("HMAC accepts keys of any size");
+    mac.update(salt);
+    mac.update(&1u32.to_be_bytes());
+    let mut u = mac.finalize().into_bytes();
+
+    let mut output = [0u8; 32];
+    output.copy_from_slice(&u);
+
+    for _ in 1..iterations {
+        let mut mac = HmacSha256::new_from_slice(password).expect("HMAC accepts keys of any size");
+        mac.update(&u);
+        u = mac.finalize().into_bytes();
+        for (out, byte) in output.iter_mut().zip(u.iter()) {
+            *out ^= byte;
+        }
+    }
+    output
+}
+
+/// Original iterated-SHA256 format retained solely for transparent migration at login.
+fn legacy_hash_password(password: &str, salt: &str) -> String {
     let mut buf = Vec::with_capacity(password.len() + salt.len() + 36);
     buf.extend_from_slice(salt.as_bytes());
     buf.push(b':');
@@ -176,11 +196,50 @@ pub fn hash_password(password: &str, salt: &str) -> String {
     to_hex(&digest)
 }
 
-/// Verifies `password` against `salt` and `expected_hash` in constant time.
+/// Hashes a password using versioned PBKDF2-HMAC-SHA256 with a 600,000-round production work
+/// factor. The output includes the algorithm and work factor so future migrations are explicit.
+#[must_use]
+pub fn hash_password(password: &str, salt: &str) -> String {
+    let digest = pbkdf2_sha256(password.as_bytes(), salt.as_bytes(), PASSWORD_HASH_ITERATIONS);
+    format!("pbkdf2-sha256${}${}", PASSWORD_HASH_ITERATIONS, to_hex(&digest))
+}
+
+/// Verifies both the current versioned PBKDF2 format and the legacy SHA-256 format during
+/// migration. Invalid or unreasonable iteration counts fail closed.
 #[must_use]
 pub fn verify_password(password: &str, salt: &str, expected_hash: &str) -> bool {
-    let computed = hash_password(password, salt);
+    if let Some(versioned) = expected_hash.strip_prefix("pbkdf2-sha256$") {
+        let Some((rounds, expected_digest)) = versioned.split_once('$') else {
+            return false;
+        };
+        let Ok(iterations) = rounds.parse::<u32>() else {
+            return false;
+        };
+        if !(10_000..=2_000_000).contains(&iterations) || expected_digest.len() != 64 {
+            return false;
+        }
+        let computed = to_hex(&pbkdf2_sha256(
+            password.as_bytes(),
+            salt.as_bytes(),
+            iterations,
+        ));
+        return constant_time_eq(computed.as_bytes(), expected_digest.as_bytes());
+    }
+
+    let computed = legacy_hash_password(password, salt);
     constant_time_eq(computed.as_bytes(), expected_hash.as_bytes())
+}
+
+/// Returns true for legacy hashes and PBKDF2 hashes below this build's policy work factor.
+#[must_use]
+pub fn password_hash_needs_upgrade(expected_hash: &str) -> bool {
+    let Some(versioned) = expected_hash.strip_prefix("pbkdf2-sha256$") else {
+        return true;
+    };
+    versioned
+        .split_once('$')
+        .and_then(|(rounds, _)| rounds.parse::<u32>().ok())
+        .is_none_or(|rounds| rounds < PASSWORD_HASH_ITERATIONS)
 }
 
 /// An Ed25519 signing keypair used by the Hub to sign room grants verified by [`crate::access::JwtVerifier`].
