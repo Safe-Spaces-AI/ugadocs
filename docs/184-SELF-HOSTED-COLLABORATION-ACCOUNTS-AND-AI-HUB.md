@@ -1,6 +1,6 @@
 # 184 — Self-Hosted Collaboration, Accounts, Workspaces and AI Hub (`opendoc-hub`)
 
-**Status:** Implemented (`RM-55`).
+**Status:** Implemented with security hardening in progress. The Hub and collaboration foundation exist; production readiness remains subject to the release gates and limitations recorded in the production-hardening review.
 **Opened:** 2026-11-07.
 **Scope:** `server/src/hub/**`, `server/src/bin/opendoc-hub.rs`, `webapp/src/hub_client.mjs`, `webapp/tests/hub_client.test.mjs`, `Dockerfile.hub`, and `docker-compose.hub.yml`.
 
@@ -28,8 +28,9 @@ OpenDoc's engine (`crates/**`) and browser editor (`webapp/**`) are local-first 
 ### 2.1 User accounts and sessions
 
 - Every account holds `{ id, email, name, initials, color, password_hash, salt, created_at, quotas, usage }`.
-- Passwords are salted with 16 random bytes and hashed with 10,000 rounds of keyed SHA-256; verification is constant-time.
-- Signing in or registering issues an opaque session token accepted via `Authorization: Bearer <token>` or the `opendoc_hub_session` `HttpOnly; SameSite=Lax` cookie.
+- Passwords use a versioned PBKDF2-HMAC-SHA256 format with a 600,000-iteration production work factor and constant-time comparison. Legacy iterated-SHA256 hashes are verified only to permit a successful-login migration to the new format.
+- Salts, session tokens and identifiers are derived from the operating-system cryptographic random-number generator. Failure to obtain OS entropy prevents security material from being minted.
+- Signing in or registering issues an opaque session token accepted via `Authorization: Bearer <token>` or a `__Host-opendoc_session` cookie with `Secure; HttpOnly; SameSite=Lax` attributes. Query-string session authentication is not supported.
 - Each account has explicit quotas (`AccountQuotas`) and live counters (`AccountUsage`):
   - `max_documents` (default `100`) and `documents_count`
   - `max_storage_bytes` (default `256 MiB`) and `storage_bytes`

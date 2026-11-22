@@ -110,7 +110,7 @@ pub struct UserAccount {
     pub initials: String,
     /// Attested cursor/presence colour (`#rrggbb`).
     pub color: String,
-    /// Hex-encoded iterated SHA-256 password hash.
+    /// Versioned PBKDF2-HMAC-SHA256 password hash; legacy hashes are migrated after login.
     #[serde(skip_serializing)]
     pub password_hash: String,
     /// Per-user random salt.

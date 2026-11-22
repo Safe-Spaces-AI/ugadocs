@@ -14,7 +14,7 @@ Foreign cloud object stores (such as AWS S3, Google Cloud Storage, or Microsoft 
 3. **Subsea Cable & Transit Vulnerabilities:** International subsea fiber cuts (e.g. Red Sea or East African submarine cables) sever access to foreign cloud buckets, disrupting government and enterprise operations.
 4. **Foreign Exchange Outflows:** Perpetual foreign currency egress and storage billing in USD rather than domestic Uganda Shilling (UGX) billing.
 
-**Ugadocs** implements **100% domestic infrastructure reliance**: all active document state, collaborative WebSockets, and vault backup snapshots are stored and replicated strictly within sovereign Ugandan territory.
+**This document describes a target deployment topology, not proof of commissioned infrastructure.** Ugadocs can be configured to use domestic primary and DR facilities, but the repository does not establish that NITA-U, Raxio, a Jinja DR facility, UIXP peering or private inter-site links have been contracted, commissioned or tested. A sovereign deployment is complete only when facility access, data location, network paths, operational responsibility, recovery objectives and successful DR drills have been evidenced.
 
 ---
 
@@ -122,8 +122,8 @@ services:
     restart: always
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: "NITA_UGA_ADMIN"
-      MINIO_ROOT_PASSWORD: "SovereignKampalaPassword2026"
+      MINIO_ROOT_USER: "${MINIO_KLA_USER:?set MINIO_KLA_USER}"
+      MINIO_ROOT_PASSWORD: "${MINIO_KLA_PASSWORD:?set MINIO_KLA_PASSWORD}"
     volumes:
       - /var/lib/ugadocs/minio-data:/data
     networks:
@@ -138,7 +138,7 @@ networks:
 
 ## 6. Verification and Compliance Checklist
 
-**Implementation status, 2026-11-18.** The storage and DR claims below now have real side
+**Code implementation status, 2026-11-18.** The storage and DR capabilities below have real side
 effects. `server/src/hub/object_store.rs` signs S3 requests with SigV4 and performs
 `PUT`/`GET`/`DELETE` against the configured MinIO/Ceph endpoint; snapshots are mirrored on
 publish (and recovered from the object store when the local file is missing), and a backup
@@ -155,6 +155,6 @@ resolves to `ZZ` and fails closed rather than defaulting to Uganda.
 - [x] Primary domestic datacenter configurable via verified Admin Panel (`/hub`).
 - [x] Dual-site in-country DR performs signed object uploads to Kampala and Jinja; the backup record says `replicated` only after both sites return 2xx.
 - [x] Backup content round-trip is verified by a wipe-and-restore test comparing SHA-256 (`backup_archive_restores_document_bytes_after_disk_loss`).
-- [x] Immutable audit trail captures every domestic backup, failed upload, and DR replication event.
+- [x] Audit records capture domestic backup, failed upload, and DR replication events. The local Hub state file is not itself a tamper-proof/WORM audit archive.
 - [x] Storage traffic stays within the configured domestic endpoints; external AI providers remain an explicit host choice, not a default.
 

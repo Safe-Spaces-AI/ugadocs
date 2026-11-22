@@ -6,7 +6,7 @@
 > Independent, self-hosted, collaborative document runtime designed for enterprise and governmental sovereignty. Built with Google Docs styling and native security controls.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-production--ready-green.svg)](docs/184-SELF-HOSTED-COLLABORATION-ACCOUNTS-AND-AI-HUB.md)
+[![Status](https://img.shields.io/badge/status-pre--release--hardening-yellow.svg)](docs/184-SELF-HOSTED-COLLABORATION-ACCOUNTS-AND-AI-HUB.md)
 [![Rust](https://img.shields.io/badge/rust-1.88%2B-black.svg?logo=rust)](rust-toolchain.toml)
 [![UI Theme](https://img.shields.io/badge/theme-Google%20Docs-4285F4.svg)](webapp/editor.html)
 
@@ -32,12 +32,13 @@ Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable**
    - Resource quota monitoring: active documents, total storage consumed, AI tokens processed, and email dispatches.
    - Administrative role management (`admin` / `member`) and instant account activation or suspension controls.
 
-3. **🛡️ Security, Geofencing & Audit Trail**
-   - **National Geofencing:** Enforce access restricted strictly to designated countries (e.g., `UG` for Uganda, `KE` for Kenya) via ISO-3166 code validation.
-   - **Anti-Proxy & VPN Defense:** Blocks requests originating from anonymous VPNs, Tor exit nodes, hosting providers, and spoofed forward headers (`X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP`).
-   - **Domain Restrictions:** Restrict document sharing and collaboration to approved enterprise email domains (e.g., `finance.go.ug`, `ugadocs.ug`, `go.ug`).
-   - **Immutable Audit Logging:** Every document creation, view, edit, download, copy, share, export, permission change, and AI request is logged to an immutable append-only journal exportable to CSV.
-   - **Dynamic Watermarking:** Enforce organization-wide or per-document watermarks on screen views and exports.
+3. **🛡️ Access Controls & Security Audit**
+   - **Document permissions:** Owner, editor, suggester, commenter and viewer roles with per-document access lists.
+   - **Organization domain restrictions:** Administrators can restrict registration and invitations to approved email domains.
+   - **Network-origin policy:** The Hub can evaluate configured country and origin signals, but its bundled IP ranges are not a complete GeoIP database. Use a trusted network edge or maintained GeoIP service for high-assurance location policy.
+   - **Proxy heuristics:** Suspicious proxy headers can be detected. This is not a guaranteed VPN, Tor-exit or hosting-provider detection service.
+   - **Activity audit:** Security and document activity events can be inspected and exported. The local audit store is not a WORM or independently tamper-proof archive; protect and replicate it accordingly.
+   - **Watermark settings:** Watermark policy can be configured. Verify every relevant screen, download and export path before relying on it as a confidentiality control.
 
 4. **✉️ Email Dispatch & Alert Notifications**
    - **Email Groups:** Create and manage custom recipient groups (e.g., `Cabinet Ministers`, `Audit Committee`) for one-click multi-recipient document sharing.
@@ -48,10 +49,9 @@ Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable**
      - Document shared or reshared (`notify_on_share`).
    - Built-in SMTP engine supporting STARTTLS, custom display names, and safe outbox journaling.
 
-5. **🚀 Universal Document Migration Suite**
-   - **Google Docs & Drive:** Direct import via shareable URL, Document ID, or OAuth token. Automatically extracts complete DOCX streams preserving styles, headings, tables, and formatting.
-   - **Remote Web Ingestion:** Fetch and convert documents from SharePoint, OneDrive, intranet URLs, or public links.
-   - **Batch Migration:** Ingest legacy folders and bulk document archives simultaneously in parallel.
+5. **🚀 Document Migration**
+   - **Google Docs:** Import supported Google Docs document URLs or document IDs. Remote fetching is restricted to approved Google HTTPS hosts and redirects; arbitrary URLs and local/intranet targets are rejected.
+   - **Direct and batch uploads:** Import document bytes directly or submit a bounded batch of files. Other cloud providers should be integrated through dedicated, authenticated connectors rather than unrestricted URL fetching.
 
 6. **💾 Storage & Cloud Backups**
    - Pluggable storage engine supporting local disk and AWS S3-compatible object stores (MinIO, Ceph, Wasabi, Cloudflare R2).
@@ -71,14 +71,14 @@ Ugadocs is designed for turn-key deployment on Linux, macOS, and Windows with co
 
 ### Option 1: 100% Domestic Ugandan Infrastructure (Kampala Primary + Jinja DR)
 
-For complete reliance on local Ugandan servers with zero foreign cloud exposure (eliminating AWS/GCP/Azure) and dual-site domestic disaster recovery:
+For a deployment intended to keep document storage and disaster-recovery copies inside Uganda, subject to confirmed hosting contracts, domestic connectivity and tested secondary-site operations:
 
 ```bash
 docker compose -f docker-compose.uganda-sovereign.yml up --build -d
 ```
-- **Primary Hosting:** NITA-U National Data Centre (Kampala) / Raxio Tier III (Namanve).
-- **Secondary Off-Site DR:** NITA-U Jinja Disaster Recovery Data Centre.
-- **In-Country Object Storage:** Distributed MinIO clusters peered at UIXP (Uganda Internet eXchange Point).
+- **Primary hosting options to evaluate:** NITA-U or a contracted commercial data centre such as Raxio.
+- **Secondary DR option to verify:** A separately powered and networked Ugandan facility. Do not treat a proposed Jinja site as commissioned without written confirmation.
+- **Object storage:** MinIO or Ceph can be deployed at the selected facilities. UIXP peering and private-site connectivity require separate operator arrangements.
 - **Architecture Details:** See [`docs/186-UGANDAN-LOCAL-INFRASTRUCTURE-AND-IN-COUNTRY-DR.md`](docs/186-UGANDAN-LOCAL-INFRASTRUCTURE-AND-IN-COUNTRY-DR.md).
 
 ---
