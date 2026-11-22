@@ -808,9 +808,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">Universal Document Migration Suite</h3>
+            <h3 style="margin:0;">Document Import and Migration</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Migrate existing documents from Google Docs, Google Drive, Microsoft Office 365, or bulk document archives directly into Ugadocs.
+              Import supported Google Docs documents or upload exported files from other document platforms in a batch.
             </p>
           </div>
           <span class="badge badge-primary">Enterprise Importer</span>
@@ -834,21 +834,15 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             </form>
           </div>
 
-          <!-- Card 2: External Web URL -->
+          <!-- Card 2: Other providers — direct upload only -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">External Document URL Importer</h4>
+            <h4 style="margin:0 0 8px 0;">SharePoint, OneDrive &amp; Other Sources</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
-              Import documents hosted on web servers, SharePoint, OneDrive, or internal intranet URLs (DOCX, ODT, RTF, PDF, TXT).
+              Export or download files from your provider first, then add them with the batch uploader. UgaDocs does not fetch arbitrary web or intranet URLs from the server, preventing imports from reaching private networks or cloud metadata services.
             </p>
-            <form id="migrate-url-form">
-              <label for="ext-url">Public or Protected File URL</label>
-              <input id="ext-url" type="url" required placeholder="https://example.com/reports/budget_2026.docx" />
-              <label for="ext-title">Target Title (optional)</label>
-              <input id="ext-title" type="text" placeholder="Budget 2026 Report" />
-              <label for="ext-auth">Authorization Header / Bearer (optional)</label>
-              <input id="ext-auth" type="password" placeholder="Bearer secret-token" />
-              <button type="submit" style="width:100%;margin-top:4px;">Ingest Remote Document</button>
-            </form>
+            <p style="font-size:0.82rem;color:var(--text-secondary);margin:0;">
+              Supported direct-upload formats include DOCX, ODT, RTF, PDF, TXT and normalized JSON, subject to the format compatibility profile.
+            </p>
           </div>
 
           <!-- Card 3: Batch Local Files Archive -->

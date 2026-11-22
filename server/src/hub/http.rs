@@ -4298,6 +4298,22 @@ mod migration_security_tests {
     }
 
     #[test]
+    #[test]
+    fn arbitrary_remote_urls_are_rejected_before_network_access() {
+        for address in [
+            "http://127.0.0.1:8080/admin",
+            "https://169.254.169.254/latest/meta-data/",
+            "file:///etc/passwd",
+            "https://attacker.example/document/d/abcdefghijklmnopqrstuvwxyz",
+            "https://sharepoint.example.org/sites/private/budget.docx",
+        ] {
+            let error = super::fetch_external_document(address, None)
+                .expect_err("unapproved remote URL must be rejected");
+            assert_eq!(error.0, 400, "{address}");
+            assert_eq!(error.1, "unsupported_migration_source", "{address}");
+        }
+    }
+
     fn private_and_special_ip_ranges_are_not_public() {
         for address in [
             "127.0.0.1",
