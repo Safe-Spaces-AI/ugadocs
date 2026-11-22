@@ -9,7 +9,7 @@
 # Access:
 #   - Hub Dashboard: http://localhost:8787/hub
 #   - Document Editor: http://localhost:8787/editor.html
-#   - Default Admin: admin@ugadocs.ug / ugadocs-admin
+#   - Administrator: account configured with UGADOCS_ADMIN_EMAIL / UGADOCS_ADMIN_PASSWORD
 
 services:
   ugadocs:
@@ -20,6 +20,8 @@ services:
     ports:
       - "${UGADOCS_PORT:-8787}:8787"
     environment:
+      UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:?set UGADOCS_ADMIN_EMAIL}"
+      UGADOCS_ADMIN_PASSWORD: "${UGADOCS_ADMIN_PASSWORD:?set UGADOCS_ADMIN_PASSWORD}"
       UGADOCS_AI_PROVIDER: "${UGADOCS_AI_PROVIDER:-builtin}"
       UGADOCS_AI_BASE_URL: "${UGADOCS_AI_BASE_URL:-builtin://local-assistant}"
       UGADOCS_AI_MODEL: "${UGADOCS_AI_MODEL:-ugadocs-sovereign-v1}"

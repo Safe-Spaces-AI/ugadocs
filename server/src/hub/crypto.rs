@@ -326,3 +326,27 @@ impl HubSigningKey {
         Ok(format!("{signing_input}.{sig_encoded}"))
     }
 }
+
+
+#[cfg(test)]
+mod password_hash_tests {
+    use super::{legacy_hash_password, password_hash_needs_upgrade, pbkdf2_sha256, to_hex, verify_password};
+
+    #[test]
+    fn pbkdf2_hmac_sha256_matches_known_test_vector() {
+        let digest = pbkdf2_sha256(b"password", b"salt", 1);
+        assert_eq!(
+            to_hex(&digest),
+            "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
+        );
+    }
+
+    #[test]
+    fn legacy_password_hashes_verify_and_are_marked_for_upgrade() {
+        let salt = "legacy-salt";
+        let legacy = legacy_hash_password("legacy-password", salt);
+        assert!(verify_password("legacy-password", salt, &legacy));
+        assert!(!verify_password("wrong-password", salt, &legacy));
+        assert!(password_hash_needs_upgrade(&legacy));
+    }
+}
