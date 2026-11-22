@@ -4,8 +4,6 @@
 //! verification, opaque session tokens, and Ed25519 (RFC 8037 EdDSA) JWT grant minting
 //! compatible with [`crate::access::JwtVerifier`].
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
