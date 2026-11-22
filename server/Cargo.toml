@@ -35,7 +35,7 @@ serde.workspace = true
 # asymmetric key so the relay holds only the public half. EdDSA over Ed25519 (RFC 8037): one
 # algorithm, no parameters to negotiate, and no RSA padding or ECDSA nonce to get wrong. Only the
 # relay links these; nothing under `crates/` does, so no embedder's bundle carries them.
-base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std"] }
 serde_json.workspace = true
 # Real side effects for the features the Hub advertises (`docs/182`, RM-64):
@@ -51,9 +51,9 @@ serde_json.workspace = true
 # is meant to protect, or an invitation reported as sent after a 550, is worse than no
 # feature at all.
 tar = { version = "0.4.44", default-features = false }
-sha2 = { version = "0.10.9", default-features = false }
-hmac = { version = "0.12.1", default-features = false }
-ureq = { version = "2.12.1", default-features = false, features = ["native-tls"] }
+sha2 = { version = "0.11.1", default-features = false }
+hmac = { version = "0.13.0", default-features = false }
+ureq = { version = "3.5.2", default-features = false, features = ["native-tls"] }
 lettre = { version = "0.11.19", default-features = false, features = [
     "smtp-transport",
     "native-tls",
