@@ -86,7 +86,9 @@ When automated or on-demand backups are triggered (`POST /api/admin/storage/back
 
 ## 5. Deployment Example: Domestic Primary + Jinja DR Stack
 
-### 5.1 Docker Compose Domestic Architecture (`docker-compose.uganda-sovereign.yml`)
+### 5.1 Single-host development simulation (`docker-compose.uganda-sovereign.yml`)
+
+**Important:** this Compose file runs both MinIO services on one Docker host and binds their host ports to loopback. It is useful for testing the storage API and backup workflow, but it is not a Kampala/Jinja two-site deployment, does not provide geographic resilience and must not be used as evidence of in-country DR commissioning. A real deployment needs separately administered infrastructure, secure inter-site transport, independent failure domains and a tested restore/failover runbook.
 
 ```yaml
 version: "3.8"
@@ -101,12 +103,12 @@ services:
       - "8787:8787"
     environment:
       UGADOCS_PORT: "8787"
-      UGADOCS_PRIMARY_DC: "NITA-U National Data Centre (Kampala)"
+      UGADOCS_PRIMARY_DC: "local-development-primary"
       UGADOCS_ENFORCE_DOMESTIC: "true"
       UGADOCS_S3_ENDPOINT: "http://minio-kampala:9000"
       UGADOCS_S3_BUCKET: "ugadocs-kampala-vault"
       UGADOCS_DR_ENABLED: "true"
-      UGADOCS_DR_DC: "NITA-U Jinja Disaster Recovery Site"
+      UGADOCS_DR_DC: "local-development-secondary"
       UGADOCS_DR_ENDPOINT: "http://minio-jinja.internal:9000"
       UGADOCS_DR_BUCKET: "ugadocs-jinja-dr-vault"
     volumes:

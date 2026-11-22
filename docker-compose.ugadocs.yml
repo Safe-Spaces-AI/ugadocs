@@ -18,7 +18,7 @@ services:
       dockerfile: Dockerfile.hub
     container_name: ugadocs-enterprise-hub
     ports:
-      - "${UGADOCS_PORT:-8787}:8787"
+      - "127.0.0.1:${UGADOCS_PORT:-8787}:8787"
     environment:
       UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:?set UGADOCS_ADMIN_EMAIL}"
       UGADOCS_ADMIN_PASSWORD: "${UGADOCS_ADMIN_PASSWORD:?set UGADOCS_ADMIN_PASSWORD}"

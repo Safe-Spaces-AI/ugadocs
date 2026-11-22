@@ -69,13 +69,26 @@ Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable**
 
 Ugadocs is designed for turn-key deployment on Linux, macOS, and Windows with complete domestic infrastructure isolation.
 
-### Option 1: 100% Domestic Ugandan Infrastructure (Kampala Primary + Jinja DR)
+### Option 1: Target domestic Ugandan hosting topology (operator provisioned)
 
-For a deployment intended to keep document storage and disaster-recovery copies inside Uganda, subject to confirmed hosting contracts, domestic connectivity and tested secondary-site operations:
+For a deployment intended to keep document storage and disaster-recovery copies inside Uganda, subject to confirmed hosting contracts, domestic connectivity and tested secondary-site operations. The Compose profile is a single-host development simulation only; both MinIO services run on the same machine and it does not provide off-site disaster recovery.
+
+First copy the environment template and replace every placeholder with unique credentials in a protected, uncommitted `.env` file:
+
+```bash
+cp deploy/.env.example .env
+# Edit UGADOCS_ADMIN_EMAIL, UGADOCS_ADMIN_PASSWORD,
+# MINIO_KLA_USER, MINIO_KLA_PASSWORD,
+# MINIO_JJA_USER and MINIO_JJA_PASSWORD.
+```
+
+Then start the local simulation:
 
 ```bash
 docker compose -f docker-compose.uganda-sovereign.yml up --build -d
 ```
+
+The Hub and MinIO host ports bind to `127.0.0.1` by default. Put a TLS reverse proxy in front of the Hub for remote access; do not expose MinIO administration ports publicly.
 - **Primary hosting options to evaluate:** NITA-U or a contracted commercial data centre such as Raxio.
 - **Secondary DR option to verify:** A separately powered and networked Ugandan facility. Do not treat a proposed Jinja site as commissioned without written confirmation.
 - **Object storage:** MinIO or Ceph can be deployed at the selected facilities. UIXP peering and private-site connectivity require separate operator arrangements.

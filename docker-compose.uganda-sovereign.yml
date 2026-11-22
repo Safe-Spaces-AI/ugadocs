@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Ugadocs-uganda's Enterprise Docs - 100% Domestic Sovereign Infrastructure Deployment
-# Zero reliance on foreign clouds (AWS, GCP, Azure).
-# Primary: Kampala Data Centre (NITA-U / Raxio)
-# Disaster Recovery: Jinja Disaster Recovery Facility
+# UgaDocs — local development simulation of a domestic hosting topology.
+# IMPORTANT: both MinIO services below run on THIS Docker host. The second node is NOT
+# an independent site and this profile is NOT a production disaster-recovery deployment.
+# For real domestic DR, provision independently powered primary and DR facilities, secure
+# private networking, and point the Hub at those separately operated S3-compatible services.
+#
+# Required protected .env entries:
+#   UGADOCS_ADMIN_EMAIL / UGADOCS_ADMIN_PASSWORD
+#   MINIO_KLA_USER / MINIO_KLA_PASSWORD
+#   MINIO_JJA_USER / MINIO_JJA_PASSWORD
 #
 # Usage:
+#   cp deploy/.env.example .env     # edit all placeholder secrets first
 #   docker compose -f docker-compose.uganda-sovereign.yml up --build -d
 
 services:
@@ -16,19 +23,19 @@ services:
     container_name: ugadocs-hub-kla
     restart: unless-stopped
     ports:
-      - "${UGADOCS_PORT:-8787}:8787"
+      - "127.0.0.1:${UGADOCS_PORT:-8787}:8787"
     environment:
       UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:-admin@ugadocs.ug}"
       UGADOCS_ADMIN_PASSWORD: "${UGADOCS_ADMIN_PASSWORD:?set UGADOCS_ADMIN_PASSWORD}"
       UGADOCS_STORAGE_DRIVER: "uganda_domestic"
-      UGADOCS_PRIMARY_DC: "${UGADOCS_PRIMARY_DC:-NITA-U National Data Centre (Kampala)}"
+      UGADOCS_PRIMARY_DC: "${UGADOCS_PRIMARY_DC:-local-development-primary}"
       UGADOCS_ENFORCE_DOMESTIC: "true"
       UGADOCS_S3_ENDPOINT: "http://minio-kla:9000"
       UGADOCS_S3_BUCKET: "ugadocs-sovereign-vault"
       UGADOCS_S3_ACCESS_KEY: "${MINIO_KLA_USER:?set MINIO_KLA_USER}"
       UGADOCS_S3_SECRET_KEY: "${MINIO_KLA_PASSWORD:?set MINIO_KLA_PASSWORD}"
       UGADOCS_DR_ENABLED: "true"
-      UGADOCS_DR_DC: "NITA-U Jinja Disaster Recovery Site"
+      UGADOCS_DR_DC: "${UGADOCS_DR_DC:-local-development-secondary}"
       UGADOCS_DR_ENDPOINT: "http://minio-jja:9000"
       UGADOCS_DR_BUCKET: "ugadocs-jinja-dr-vault"
       UGADOCS_DR_ACCESS_KEY: "${MINIO_JJA_USER:?set MINIO_JJA_USER}"
@@ -54,8 +61,8 @@ services:
     volumes:
       - minio-kla-data:/data
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     networks:
       - ugadocs-domestic-net
 
@@ -71,8 +78,8 @@ services:
     volumes:
       - minio-jja-data:/data
     ports:
-      - "9002:9000"
-      - "9003:9003"
+      - "127.0.0.1:9002:9000"
+      - "127.0.0.1:9003:9003"
     networks:
       - ugadocs-domestic-net
 
