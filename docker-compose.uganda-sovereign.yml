@@ -25,14 +25,14 @@ services:
       UGADOCS_ENFORCE_DOMESTIC: "true"
       UGADOCS_S3_ENDPOINT: "http://minio-kla:9000"
       UGADOCS_S3_BUCKET: "ugadocs-sovereign-vault"
-      UGADOCS_S3_ACCESS_KEY: "${MINIO_KLA_USER:-ugadocs_kla_admin}"
-      UGADOCS_S3_SECRET_KEY: "${MINIO_KLA_PASSWORD:-ugadocs-kla-development-secret}"
+      UGADOCS_S3_ACCESS_KEY: "${MINIO_KLA_USER:?set MINIO_KLA_USER}"
+      UGADOCS_S3_SECRET_KEY: "${MINIO_KLA_PASSWORD:?set MINIO_KLA_PASSWORD}"
       UGADOCS_DR_ENABLED: "true"
       UGADOCS_DR_DC: "NITA-U Jinja Disaster Recovery Site"
       UGADOCS_DR_ENDPOINT: "http://minio-jja:9000"
       UGADOCS_DR_BUCKET: "ugadocs-jinja-dr-vault"
-      UGADOCS_DR_ACCESS_KEY: "${MINIO_JJA_USER:-ugadocs_jja_admin}"
-      UGADOCS_DR_SECRET_KEY: "${MINIO_JJA_PASSWORD:-ugadocs-jja-development-secret}"
+      UGADOCS_DR_ACCESS_KEY: "${MINIO_JJA_USER:?set MINIO_JJA_USER}"
+      UGADOCS_DR_SECRET_KEY: "${MINIO_JJA_PASSWORD:?set MINIO_JJA_PASSWORD}"
     volumes:
       - ugadocs-hub-data:/var/lib/opendoc-hub
       - ./webapp:/opt/opendoc/webapp:ro
@@ -49,8 +49,8 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: "${MINIO_KLA_USER:-ugadocs_kla_admin}"
-      MINIO_ROOT_PASSWORD: "${MINIO_KLA_PASSWORD:-SovereignKampalaSecret2026}"
+      MINIO_ROOT_USER: "${MINIO_KLA_USER:?set MINIO_KLA_USER}"
+      MINIO_ROOT_PASSWORD: "${MINIO_KLA_PASSWORD:?set MINIO_KLA_PASSWORD}"
     volumes:
       - minio-kla-data:/data
     ports:
@@ -66,8 +66,8 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9003"
     environment:
-      MINIO_ROOT_USER: "${MINIO_JJA_USER:-ugadocs_jja_admin}"
-      MINIO_ROOT_PASSWORD: "${MINIO_JJA_PASSWORD:-SovereignJinjaSecret2026}"
+      MINIO_ROOT_USER: "${MINIO_JJA_USER:?set MINIO_JJA_USER}"
+      MINIO_ROOT_PASSWORD: "${MINIO_JJA_PASSWORD:?set MINIO_JJA_PASSWORD}"
     volumes:
       - minio-jja-data:/data
     ports:

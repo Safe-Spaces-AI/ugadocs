@@ -99,9 +99,7 @@ docker compose -f docker-compose.uganda-sovereign.yml up --build -d
 3. Open your browser:
    - **Ugadocs Hub:** [http://localhost:8787/hub](http://localhost:8787/hub)
    - **Document Editor:** [http://localhost:8787/editor.html](http://localhost:8787/editor.html)
-   - **Default Admin Credentials:**
-     - **Email:** `admin@ugadocs.ug`
-     - **Password:** `ugadocs-admin`
+   - **Administrator provisioning:** Set `UGADOCS_ADMIN_EMAIL` and a strong `UGADOCS_ADMIN_PASSWORD` in the deployment environment before first startup. Release builds refuse to create a new Hub data directory without an explicit password. Do not expose debug-build demo credentials to a network.
 
 ---
 
