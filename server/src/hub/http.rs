@@ -1892,18 +1892,24 @@ impl HubServer {
             ),
         };
 
-        let token = self
-            .signing_key
-            .mint_room_grant(&RoomGrantClaims {
-                sub: sub.clone(),
-                aud: room_id.to_owned(),
-                exp,
-                role: granted_role.clone(),
-                name,
-                initials,
-                color,
-            })
-            .unwrap_or_default();
+        let token = match self.signing_key.mint_room_grant(&RoomGrantClaims {
+            sub: sub.clone(),
+            aud: room_id.to_owned(),
+            exp,
+            role: granted_role.clone(),
+            name,
+            initials,
+            color,
+        }) {
+            Ok(token) => token,
+            Err(_) => {
+                return HttpResponse::error(
+                    500,
+                    "room_grant_failed",
+                    "A secure collaboration grant could not be created.",
+                );
+            }
+        };
 
         HttpResponse::json(
             200,
@@ -1938,18 +1944,24 @@ impl HubServer {
                 Some("#0891b2".to_owned()),
             ),
         };
-        let token = self
-            .signing_key
-            .mint_room_grant(&RoomGrantClaims {
-                sub: sub.clone(),
-                aud: room_id.to_owned(),
-                exp,
-                role: effective_role.clone(),
-                name,
-                initials,
-                color,
-            })
-            .unwrap_or_default();
+        let token = match self.signing_key.mint_room_grant(&RoomGrantClaims {
+            sub: sub.clone(),
+            aud: room_id.to_owned(),
+            exp,
+            role: effective_role.clone(),
+            name,
+            initials,
+            color,
+        }) {
+            Ok(token) => token,
+            Err(_) => {
+                return HttpResponse::error(
+                    500,
+                    "room_grant_failed",
+                    "A secure collaboration grant could not be created.",
+                );
+            }
+        };
         HttpResponse::json(
             200,
             &serde_json::json!({

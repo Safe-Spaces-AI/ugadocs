@@ -60,14 +60,14 @@ Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable**
 
 7. **🧠 Sovereign AI Copilot**
    - Multi-provider AI assistant architecture supporting local LLMs (Ollama, local vLLM), OpenAI-compatible endpoints, Google Gemini, and Anthropic.
-   - Out-of-the-box offline built-in document assistant (`builtin`) providing zero-leakage drafting, summarization, proofreading, and translation without internet access.
+   - A deterministic built-in offline helper (`builtin`) for limited document assistance. It is not a general-purpose locally hosted LLM; deployments can connect an independently operated Ollama or compatible model endpoint for model-based drafting and summarization.
    - Token-capped quotas and audit logging per user.
 
 ---
 
 ## Independent Hosting Guide
 
-Ugadocs is designed for turn-key deployment on Linux, macOS, and Windows with complete domestic infrastructure isolation.
+UgaDocs supports self-hosted deployment on Linux, macOS and Windows. Domestic data isolation depends on the operator's selected facilities, network routes, object-storage endpoints and tested disaster-recovery arrangements.
 
 ### Option 1: Target domestic Ugandan hosting topology (operator provisioned)
 

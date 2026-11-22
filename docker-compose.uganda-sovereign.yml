@@ -25,7 +25,7 @@ services:
     ports:
       - "127.0.0.1:${UGADOCS_PORT:-8787}:8787"
     environment:
-      UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:-admin@ugadocs.ug}"
+      UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:?set UGADOCS_ADMIN_EMAIL}"
       UGADOCS_ADMIN_PASSWORD: "${UGADOCS_ADMIN_PASSWORD:?set UGADOCS_ADMIN_PASSWORD}"
       UGADOCS_STORAGE_DRIVER: "uganda_domestic"
       UGADOCS_PRIMARY_DC: "${UGADOCS_PRIMARY_DC:-local-development-primary}"

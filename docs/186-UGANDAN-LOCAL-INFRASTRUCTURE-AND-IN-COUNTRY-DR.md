@@ -100,8 +100,10 @@ services:
     container_name: ugadocs-primary-kla
     restart: always
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8787:8787"
     environment:
+      UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:?set UGADOCS_ADMIN_EMAIL}"
+      UGADOCS_ADMIN_PASSWORD: "${UGADOCS_ADMIN_PASSWORD:?set UGADOCS_ADMIN_PASSWORD}"
       UGADOCS_PORT: "8787"
       UGADOCS_PRIMARY_DC: "local-development-primary"
       UGADOCS_ENFORCE_DOMESTIC: "true"
