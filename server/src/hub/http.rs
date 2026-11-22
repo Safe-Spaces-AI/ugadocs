@@ -3944,13 +3944,15 @@ fn fetch_external_document(
             .timeout_connect(Duration::from_secs(10))
             .timeout_read(Duration::from_secs(30))
             .timeout_write(Duration::from_secs(10))
-            .resolver(move |requested_host: &str| {
-                if requested_host.eq_ignore_ascii_case(&resolver_host) {
+            .resolver(move |netloc: &str| {
+                let (requested_host, requested_port) =
+                    netloc.rsplit_once(':').unwrap_or((netloc, "443"));
+                if requested_host.eq_ignore_ascii_case(&resolver_host) && requested_port == "443" {
                     Ok(addresses.clone())
                 } else {
                     Err(std::io::Error::new(
                         std::io::ErrorKind::PermissionDenied,
-                        "unvalidated outbound host",
+                        "unvalidated outbound host or port",
                     ))
                 }
             })
@@ -4158,6 +4160,46 @@ fn content_type_for(path: &Path) -> &'static str {
     }
 }
 
+fn parse_query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        let Some((k, v)) = pair.split_once('=') else {
+            continue;
+        };
+        if k == key {
+            return Some(percent_decode(v));
+        }
+    }
+    None
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+        } else if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = (bytes[i + 1] as char).to_digit(16);
+            let lo = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hi, lo)
+                && let Ok(byte) = u8::try_from((h << 4) | l)
+            {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+            out.push(bytes[i]);
+            i += 1;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn read_http_header(stream: &mut TcpStream) -> Option<(String, Vec<u8>)> {
     let mut buf = Vec::with_capacity(2048);
     let mut chunk = [0u8; 2048];
@@ -4216,4 +4258,58 @@ fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Resul
         stream.write_all(&resp.body)?;
     }
     stream.flush()
+}
+
+
+#[cfg(test)]
+mod migration_security_tests {
+    use super::{allowed_google_migration_host, parse_google_doc_id, public_ip};
+    use std::net::IpAddr;
+
+    #[test]
+    fn google_document_id_parser_rejects_untrusted_origins() {
+        assert!(parse_google_doc_id(
+            "https://docs.google.com/document/d/abcdefghijklmnopqrstuvwxyz/edit"
+        ).is_some());
+        assert!(parse_google_doc_id("abcdefghijklmnopqrstuvwxyz").is_some());
+        assert!(parse_google_doc_id(
+            "https://attacker.example/document/d/abcdefghijklmnopqrstuvwxyz"
+        ).is_none());
+        assert!(parse_google_doc_id("file:///etc/passwd").is_none());
+    }
+
+    #[test]
+    fn google_redirect_allowlist_is_exact_and_suffix_safe() {
+        assert!(allowed_google_migration_host("docs.google.com"));
+        assert!(allowed_google_migration_host("drive.google.com"));
+        assert!(allowed_google_migration_host("docs.googleusercontent.com"));
+        assert!(!allowed_google_migration_host("google.com"));
+        assert!(!allowed_google_migration_host("docs.google.com.attacker.example"));
+        assert!(!allowed_google_migration_host("attacker.googleusercontent.com.evil"));
+    }
+
+    #[test]
+    fn private_and_special_ip_ranges_are_not_public() {
+        for address in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.1.2",
+            "192.168.1.2",
+            "169.254.169.254",
+            "100.64.0.1",
+            "192.0.2.10",
+            "198.18.0.1",
+            "::1",
+            "fc00::1",
+            "fe80::1",
+            "2001:db8::1",
+        ] {
+            let ip: IpAddr = address.parse().expect("test IP");
+            assert!(!public_ip(ip), "{address} must not be treated as public");
+        }
+        assert!(public_ip("8.8.8.8".parse().expect("public IPv4")));
+        assert!(public_ip(
+            "2606:4700:4700::1111".parse().expect("public IPv6")
+        ));
+    }
 }
