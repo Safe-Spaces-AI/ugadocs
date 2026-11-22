@@ -3072,9 +3072,9 @@ impl HubServer {
                     },
                     {
                         "id": "url",
-                        "name": "Third-Party Cloud Link",
-                        "description": "Import from any cloud storage or web link (Microsoft OneDrive, SharePoint, Dropbox, Nextcloud, S3).",
-                        "supported_inputs": ["url"]
+                        "name": "Google Docs HTTPS URL (legacy alias)",
+                        "description": "Legacy URL-provider alias restricted to verified Google Docs HTTPS URLs or document IDs. Arbitrary websites, SharePoint, OneDrive, intranet hosts and private-network URLs are rejected; export those files and upload them directly.",
+                        "supported_inputs": ["google_docs_url_or_id"]
                     }
                 ]
             }),
