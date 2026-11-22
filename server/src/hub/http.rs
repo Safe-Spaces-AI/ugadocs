@@ -3978,13 +3978,10 @@ fn fetch_external_document(
 
         let response = match request.call() {
             Ok(response) => response,
-            Err(ureq::Error::Status(_, _)) => {
-                return Err((
-                    502,
-                    "migration_fetch_failed",
-                    "The Google document provider rejected the export request.".to_string(),
-                ));
-            }
+            // With automatic redirects disabled, ureq may return non-2xx responses as
+            // Error::Status. Retain the response so the explicit redirect allowlist below can
+            // validate and follow safe Google redirects.
+            Err(ureq::Error::Status(_, response)) => response,
             Err(error) => {
                 return Err((
                     502,

@@ -1190,6 +1190,27 @@ impl HubStore {
             support_tickets: state.support_tickets,
             misuse_incidents: state.misuse_incidents,
         };
+
+        // A legacy or manually edited state file must never make an anonymous public link an
+        // owner. Remove that invalid historical setting before serving any requests.
+        let mut normalized_legacy_public_roles = false;
+        for document in store.documents.values_mut() {
+            if document.public_role.as_deref() == Some("owner") {
+                document.public_role = None;
+                normalized_legacy_public_roles = true;
+            }
+        }
+        if !matches!(
+            store.collab_config.default_public_role.as_str(),
+            "restricted" | "none" | "viewer" | "commenter" | "suggester" | "editor"
+        ) {
+            store.collab_config.default_public_role = "restricted".to_string();
+            normalized_legacy_public_roles = true;
+        }
+        if normalized_legacy_public_roles {
+            store.save_state()?;
+        }
+
         // Seed a default demo account + workspace if the store is brand new so self-hosters
         // can sign in immediately or register their own account.
         if store.users.is_empty() {
@@ -1762,10 +1783,10 @@ impl HubStore {
         }
         if let Some(ref role) = public_role
             && role != "none"
-            && role_capabilities(role).is_none()
+            && !matches!(role.as_str(), "viewer" | "commenter" | "suggester" | "editor")
         {
             return Err(StoreError::BadRequest(format!(
-                "Invalid public role `{role}`."
+                "Invalid public link role `{role}`. Public links cannot grant owner access."
             )));
         }
 
@@ -1936,11 +1957,11 @@ impl HubStore {
         if let Some(pr) = public_role {
             if pr == "none" || pr.is_empty() {
                 doc.public_role = None;
-            } else if role_capabilities(pr).is_some() {
+            } else if matches!(pr, "viewer" | "commenter" | "suggester" | "editor") {
                 doc.public_role = Some(pr.to_string());
             } else {
                 return Err(StoreError::BadRequest(format!(
-                    "Unknown public role `{pr}`."
+                    "Invalid public link role `{pr}`. Public links cannot grant owner access."
                 )));
             }
         }
@@ -3029,6 +3050,15 @@ impl HubStore {
         &mut self,
         next: DocCollabConfig,
     ) -> Result<DocCollabConfig, StoreError> {
+        if !matches!(
+            next.default_public_role.as_str(),
+            "restricted" | "none" | "viewer" | "commenter" | "suggester" | "editor"
+        ) {
+            return Err(StoreError::BadRequest(
+                "Default public role must be restricted, viewer, commenter, suggester or editor."
+                    .to_string(),
+            ));
+        }
         self.collab_config = next.clone();
         self.save_state()?;
         Ok(next)

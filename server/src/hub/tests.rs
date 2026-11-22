@@ -560,3 +560,44 @@ fn suspended_accounts_cannot_login_or_reuse_existing_sessions() {
         "suspended account must not obtain a new session"
     );
 }
+
+
+#[test]
+fn public_link_roles_can_never_grant_owner_privileges() {
+    let dir = TempDir::new("public_owner_role");
+    let mut store = HubStore::open(&dir.path).expect("open store");
+    let (user, _) = store
+        .register_user("public-role@example.org", "Public role test", "password123")
+        .expect("register user");
+
+    assert!(
+        store
+            .create_document_in_room(
+                &user.id,
+                "Unsafe public role",
+                None,
+                Some("owner".to_string()),
+                None,
+                &[],
+            )
+            .is_err(),
+        "new documents must not accept owner as a public link role"
+    );
+
+    let document = store
+        .create_document_in_room(&user.id, "Restricted document", None, None, None, &[])
+        .expect("create restricted document");
+    assert!(
+        store
+            .update_document_sharing(&user.id, &document.id, None, None, Some("owner"))
+            .is_err(),
+        "existing documents must not accept owner as a public link role"
+    );
+
+    let mut config = store.collab_config().clone();
+    config.default_public_role = "owner".to_string();
+    assert!(
+        store.update_collab_config(config).is_err(),
+        "the organization default must not publish documents with owner privileges"
+    );
+}
