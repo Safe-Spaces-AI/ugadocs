@@ -33,6 +33,22 @@ fn main() -> ExitCode {
         .collect::<Vec<_>>()
         .as_slice()
     {
+        [] | ["serve"] => {
+            let data_dir = std::env::var("UGADOCS_DATA_DIR")
+                .or_else(|_| std::env::var("OPENDOC_DATA_DIR"))
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| PathBuf::from("hub-data"));
+            let port = std::env::var("UGADOCS_PORT")
+                .or_else(|_| std::env::var("PORT"))
+                .unwrap_or_else(|_| "8787".to_string());
+            let listen_addr = std::env::var("UGADOCS_LISTEN_ADDR")
+                .unwrap_or_else(|_| format!("0.0.0.0:{port}"));
+            let webapp_dir = std::env::var("UGADOCS_WEBAPP_DIR")
+                .ok()
+                .map(PathBuf::from)
+                .or_else(default_webapp_dir);
+            (data_dir, listen_addr, webapp_dir)
+        }
         ["serve", data_dir, addr] => (
             PathBuf::from(data_dir),
             (*addr).to_owned(),

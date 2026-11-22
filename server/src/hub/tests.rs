@@ -20,7 +20,7 @@ use crate::access::{GrantVerifier as _, JwtVerifier};
 use crate::hub::ai::{self, AI_CONTRACT_VERSION, AiCompletionRequest, AiMessage};
 use crate::hub::crypto::{HubSigningKey, RoomGrantClaims, hash_password, sha256, verify_password};
 use crate::hub::http::HubServer;
-use crate::hub::store::{AccountQuotas, AiServerConfig, HubStore, unix_seconds};
+use crate::hub::store::{AccountQuotas, AiServerConfig, HubStore, StoreError, unix_seconds};
 use crate::transport::Frames;
 use crate::websocket::{self, Framed, Role, Unframed};
 
@@ -395,4 +395,102 @@ fn http_json(
         .unwrap_or(500);
     let json = serde_json::from_str(resp_body).unwrap_or_else(|_| serde_json::json!({}));
     (status, json)
+}
+
+#[test]
+fn backup_archive_restores_document_bytes_after_disk_loss() {
+    let temp = TempDir::new("backup_content");
+    let mut store = HubStore::open(&temp.path).expect("open store");
+    let (admin, _session) = store
+        .register_user("qa-backup@ugadocs.ug", "QA Backup", "qa-backup-pass")
+        .expect("register");
+    let doc = store
+        .create_document(&admin.id, "QA.docx", None, None, b"SEED-BYTES")
+        .expect("create document");
+    store
+        .publish_snapshot(Some(&admin.id), &doc.room_id, 1, b"REVISION-ONE")
+        .expect("publish snapshot");
+
+    let backup = store
+        .create_backup(&admin.id, "qa-backup@ugadocs.ug")
+        .expect("create backup");
+    assert_eq!(backup.schema_version, 2);
+    assert_eq!(backup.snapshot_count, 2, "seed + revision");
+    assert!(backup.content_bytes >= 20);
+    assert!(
+        backup.primary_uri.is_none(),
+        "local driver writes no object"
+    );
+
+    // Simulate the loss the backup exists for.
+    std::fs::remove_dir_all(temp.path.join("snapshots")).expect("remove snapshots");
+    std::fs::remove_dir_all(temp.path.join("rooms")).expect("remove rooms");
+    let missing = store.read_snapshot(&doc.room_id, 0, true).unwrap_err();
+    assert!(matches!(missing, StoreError::NotFound(_)));
+
+    let summary = store
+        .restore_backup(&admin.id, "qa-backup@ugadocs.ug", &backup.id, false)
+        .expect("restore content-complete archive");
+    assert_eq!(summary["snapshots_restored"], 2);
+    assert_eq!(summary["metadata_only"], false);
+
+    let (seed, _) = store
+        .read_snapshot(&doc.room_id, 0, true)
+        .expect("seed restored");
+    assert_eq!(seed, b"SEED-BYTES");
+    let (revision, _) = store
+        .read_snapshot(&doc.room_id, 1, false)
+        .expect("revision restored");
+    assert_eq!(revision, b"REVISION-ONE");
+}
+
+#[test]
+fn legacy_metadata_only_restore_requires_explicit_opt_in() {
+    let temp = TempDir::new("backup_legacy");
+    let mut store = HubStore::open(&temp.path).expect("open store");
+    let (admin, _session) = store
+        .register_user("qa-legacy@ugadocs.ug", "QA Legacy", "qa-legacy-pass")
+        .expect("register");
+    let legacy = serde_json::json!({
+        "backup_id": "bak_legacy",
+        "state_json": "{}",
+    })
+    .to_string();
+    let error = store
+        .restore_backup_bytes(
+            &admin.id,
+            "qa-legacy@ugadocs.ug",
+            legacy.as_bytes(),
+            Some("bak_legacy"),
+            false,
+        )
+        .unwrap_err();
+    assert!(matches!(error, StoreError::BadRequest(_)));
+    assert!(error.to_string().contains("legacy metadata-only"));
+}
+
+#[test]
+fn ai_provider_without_base_url_is_not_silently_local() {
+    let config = AiServerConfig {
+        enabled: true,
+        provider: "openai".to_string(),
+        base_url: String::new(),
+        model: "gpt-4o-mini".to_string(),
+        api_key: String::new(),
+        default_edit_mode: "suggest".to_string(),
+    };
+    let request = AiCompletionRequest {
+        contract_version: AI_CONTRACT_VERSION,
+        model: String::new(),
+        messages: vec![AiMessage {
+            role: "user".to_string(),
+            content: "rewrite: hello".to_string(),
+        }],
+        temperature: None,
+        max_tokens: None,
+        action: Some("rewrite".to_string()),
+        document_id: None,
+    };
+    let (code, _message) = ai::complete(&config, &request, None).unwrap_err();
+    assert_eq!(code, "provider_misconfigured");
 }

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -19,9 +19,8 @@ use crate::hub::crypto::{HubSigningKey, RoomGrantClaims, generate_id};
 use crate::hub::geo::{self, NetworkOrigin};
 use crate::hub::rooms::RoomRegistry;
 use crate::hub::store::{
-    AiServerConfig, AuthorSummary, DocCollabConfig, DocumentRecord, DocumentSecurityPolicy,
-    HubStore, RoomChatMessage, SecuritySettingsConfig, StorageConfig, StoreError, UserAccount,
-    unix_seconds,
+    AiServerConfig, AuthorSummary, DocCollabConfig, DocumentRecord, HubStore, OrgQuotas,
+    RoomChatMessage, SecuritySettingsConfig, StorageConfig, StoreError, UserAccount, unix_seconds,
 };
 use crate::hub::ui::DASHBOARD_HTML;
 
@@ -31,8 +30,6 @@ const MAX_HTTP_HEADER_BYTES: usize = 64 * 1024;
 const MAX_HTTP_BODY_BYTES: usize = 32 * 1024 * 1024;
 /// Default room JWT lifetime in seconds (1 hour).
 const DEFAULT_ROOM_JWT_TTL_SECS: u64 = 3600;
-/// Shipped minimal blank DOCX package used when a document seed is empty.
-const BLANK_DOCX_BYTES: &[u8] = include_bytes!("../../../webapp/styled.docx");
 
 /// Shared state for a running `opendoc-hub` server.
 #[derive(Debug)]
@@ -203,10 +200,21 @@ impl HubServer {
 
     /// Runs the blocking connection accept loop on `listener`.
     ///
+    /// Spawns a background periodic maintenance worker to execute automated daily DR backups,
+    /// quota monitoring, and system maintenance.
+    ///
     /// # Errors
     ///
     /// Returns an I/O error only if the listener itself fails.
     pub fn accept_loop(self: &Arc<Self>, listener: &TcpListener) -> std::io::Result<()> {
+        let server_auto = Arc::clone(self);
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(60));
+                server_auto.run_periodic_automations();
+            }
+        });
+
         for incoming in listener.incoming() {
             let stream = incoming?;
             let server = Arc::clone(self);
@@ -215,6 +223,25 @@ impl HubServer {
             });
         }
         Ok(())
+    }
+
+    /// Executes scheduled system automations (daily in-country backups, replication, quota audits).
+    pub fn run_periodic_automations(&self) {
+        let Ok(mut store) = self.store.lock() else {
+            return;
+        };
+        let now = unix_seconds();
+        // 1. Automated Sovereign DR Backups
+        if store.storage_config().auto_backup_enabled {
+            let backups = store.list_backups();
+            let should_backup = match backups.first() {
+                Some(latest) => now.saturating_sub(latest.created_at) >= 86400,
+                None => true,
+            };
+            if should_backup {
+                let _ = store.create_backup("system", "automated-daily-scheduler");
+            }
+        }
     }
 
     /// Handles a single incoming TCP connection (either an HTTP request or a WebSocket room
@@ -308,7 +335,10 @@ impl HubServer {
         if let Some(cookie_hdr) = req.headers.get("cookie") {
             for part in cookie_hdr.split(';') {
                 let part = part.trim();
-                if let Some(val) = part.strip_prefix("opendoc_session=") {
+                if let Some(val) = part
+                    .strip_prefix("ugadocs_session=")
+                    .or_else(|| part.strip_prefix("opendoc_session="))
+                {
                     let trimmed = val.trim();
                     if let Some(user) = store.authenticate(trimmed) {
                         return Some((trimmed.to_owned(), user.clone()));
@@ -316,8 +346,8 @@ impl HubServer {
                 }
             }
         }
-        if let Some(tok) = parse_query_param(&req.query, "token")
-            .or_else(|| parse_query_param(&req.query, "auth"))
+        if let Some(tok) =
+            parse_query_param(&req.query, "token").or_else(|| parse_query_param(&req.query, "auth"))
         {
             let trimmed = tok.trim();
             if let Some(user) = store.authenticate(trimmed) {
@@ -327,13 +357,20 @@ impl HubServer {
         None
     }
 
-    fn client_origin(&self, req: &HttpRequest) -> NetworkOrigin {
+    fn trusted_cidrs(&self) -> Vec<String> {
+        self.store
+            .lock()
+            .map(|store| store.security_config().trusted_cidrs.clone())
+            .unwrap_or_default()
+    }
+
+    fn client_origin(&self, req: &HttpRequest, trusted_cidrs: &[String]) -> NetworkOrigin {
         let headers_vec: Vec<(String, String)> = req
             .headers
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        geo::inspect_origin(&headers_vec, req.peer_addr.as_deref())
+        geo::inspect_origin(&headers_vec, req.peer_addr.as_deref(), trusted_cidrs)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -347,15 +384,15 @@ impl HubServer {
                 )
                 .with_header(
                     "Access-Control-Allow-Headers",
-                    "Content-Type, Authorization, X-AI-API-Key",
+                    "Content-Type, Authorization, X-AI-API-Key, X-Export-Format, X-Requested-With, X-Country-Code",
                 );
         }
 
         let m = req.method.as_str();
         let p = req.path.as_str();
 
-        match (m, p) {
-            ("GET", "/healthz") => HttpResponse::json(
+        if m == "GET" && p == "/healthz" {
+            return HttpResponse::json(
                 200,
                 &serde_json::json!({
                     "status": "ok",
@@ -363,7 +400,67 @@ impl HubServer {
                     "brand": "Ugadocs",
                     "tagline": "Uganda's Enterprise Docs",
                 }),
-            ),
+            );
+        }
+
+        // Platform-wide VPN and proxy security perimeter check
+        let trusted = self.trusted_cidrs();
+        let origin = self.client_origin(req, &trusted);
+        if origin.is_proxy {
+            let authed = self.authenticate(req);
+            let should_block = if let Ok(mut store) = self.store.lock() {
+                if store.security_config().block_all_proxies {
+                    let actor_email = authed
+                        .as_ref()
+                        .map(|(_, u)| u.email.clone())
+                        .unwrap_or_else(|| "guest".to_string());
+                    let actor_id = authed
+                        .as_ref()
+                        .map(|(_, u)| u.id.clone())
+                        .unwrap_or_else(|| "guest".to_string());
+                    let reason = origin
+                        .proxy_reason
+                        .as_deref()
+                        .unwrap_or("Proxy or VPN signature detected");
+                    store.record_audit(
+                        &actor_id,
+                        &actor_email,
+                        "security_proxy_blocked",
+                        "platform",
+                        p,
+                        &format!("Platform access denied: VPN/proxy detected ({reason})"),
+                        Some(&origin.ip),
+                    );
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if should_block {
+                return HttpResponse::json(
+                    403,
+                    &serde_json::json!({
+                        "error": {
+                            "code": "proxy_forbidden",
+                            "message": format!(
+                                "Access denied: proxy, VPN or anonymizer connections are strictly prohibited across this platform ({}).",
+                                origin.proxy_reason.as_deref().unwrap_or("Proxy/VPN detected")
+                            ),
+                            "origin": {
+                                "ip": origin.ip,
+                                "country": origin.country,
+                                "is_proxy": origin.is_proxy,
+                                "proxy_reason": origin.proxy_reason,
+                            }
+                        }
+                    }),
+                );
+            }
+        }
+
+        match (m, p) {
             ("GET", "/" | "/hub" | "/hub/") => HttpResponse::bytes(
                 200,
                 "text/html; charset=utf-8",
@@ -403,12 +500,59 @@ impl HubServer {
             ("PUT", "/api/admin/storage/config") => self.handle_admin_put_storage_config(req),
             ("POST", "/api/admin/storage/backup") => self.handle_admin_create_backup(req),
             ("GET", "/api/admin/storage/backups") => self.handle_admin_list_backups(req),
+            ("POST", "/api/admin/storage/probe") => self.handle_admin_storage_probe(req),
+            ("POST", "/api/admin/storage/restore") => self.handle_admin_restore_backup(req),
             ("GET", "/api/admin/audit/export") => self.handle_admin_export_audit(req),
             ("GET", "/api/documents/migrate/providers") => self.handle_migrate_providers(req),
             ("POST", "/api/documents/migrate") => self.handle_migrate_document(req),
             ("GET", "/api/email-groups") => self.handle_list_email_groups(req),
             ("POST", "/api/email-groups") => self.handle_create_email_group(req),
+            ("GET", "/api/notifications") => self.handle_list_notifications(req),
+            ("POST", "/api/notifications/read-all") => self.handle_mark_all_notifications_read(req),
+            ("POST", "/api/organizations/onboard") => self.handle_onboard_organization(req),
+            ("GET", "/api/organizations") => self.handle_list_organizations(req),
+            ("GET", "/api/organizations/support/all") => self.handle_list_all_support_tickets(req),
+            ("GET", "/api/admin/misuse/incidents") => self.handle_admin_list_misuse(req),
+            ("GET", "/api/admin/usage/telemetry") => self.handle_admin_usage_telemetry(req),
             _ => {
+                if let Some(rest) = p.strip_prefix("/api/organizations/support/") {
+                    if let Some(ticket_id) = rest.strip_suffix("/resolve")
+                        && m == "PUT"
+                    {
+                        return self.handle_resolve_support_ticket(req, ticket_id);
+                    }
+                }
+                if let Some(rest) = p.strip_prefix("/api/organizations/") {
+                    if let Some(org_id) = rest.strip_suffix("/quotas")
+                        && m == "PUT"
+                    {
+                        return self.handle_update_org_quotas(req, org_id);
+                    }
+                    if let Some(org_id) = rest.strip_suffix("/support") {
+                        if m == "POST" {
+                            return self.handle_create_org_support_ticket(req, org_id);
+                        } else if m == "GET" {
+                            return self.handle_list_org_support_tickets(req, org_id);
+                        }
+                    }
+                    if m == "GET" && !rest.contains('/') {
+                        return self.handle_get_organization(req, rest);
+                    }
+                }
+                if let Some(rest) = p.strip_prefix("/api/admin/misuse/incidents/") {
+                    if let Some(incident_id) = rest.strip_suffix("/action")
+                        && m == "POST"
+                    {
+                        return self.handle_admin_misuse_action(req, incident_id);
+                    }
+                }
+                if let Some(rest) = p.strip_prefix("/api/notifications/") {
+                    if let Some(id) = rest.strip_suffix("/read")
+                        && m == "POST"
+                    {
+                        return self.handle_mark_notification_read(req, id);
+                    }
+                }
                 if let Some(group_id) = p.strip_prefix("/api/email-groups/") {
                     if m == "PUT" {
                         return self.handle_update_email_group(req, group_id);
@@ -422,7 +566,9 @@ impl HubServer {
                 {
                     return self.handle_admin_download_backup(req, id);
                 }
-                if let Some(user_id) = p.strip_prefix("/api/admin/users/") && m == "PUT" {
+                if let Some(user_id) = p.strip_prefix("/api/admin/users/")
+                    && m == "PUT"
+                {
                     return self.handle_admin_update_user(req, user_id);
                 }
                 if let Some(rest) = p.strip_prefix("/api/workspaces/")
@@ -441,10 +587,19 @@ impl HubServer {
                             return self.handle_get_document_content(req, doc_id);
                         }
                     }
-                    if let Some(doc_id) = rest.strip_suffix("/copy") && m == "POST" {
+                    if let Some(doc_id) = rest.strip_suffix("/activity")
+                        && m == "GET"
+                    {
+                        return self.handle_get_document_activity(req, doc_id);
+                    }
+                    if let Some(doc_id) = rest.strip_suffix("/copy")
+                        && m == "POST"
+                    {
                         return self.handle_copy_document(req, doc_id);
                     }
-                    if let Some(doc_id) = rest.strip_suffix("/download") && m == "GET" {
+                    if let Some(doc_id) = rest.strip_suffix("/download")
+                        && m == "GET"
+                    {
                         return self.handle_download_document(req, doc_id);
                     }
                     if let Some(doc_id) = rest.strip_suffix("/security") {
@@ -454,7 +609,9 @@ impl HubServer {
                             return self.handle_document_put_security(req, doc_id);
                         }
                     }
-                    if let Some(doc_id) = rest.strip_suffix("/acl") && m == "POST" {
+                    if let Some(doc_id) = rest.strip_suffix("/acl")
+                        && m == "POST"
+                    {
                         return self.handle_document_acl(req, doc_id);
                     }
                     if let Some(doc_id) = rest.strip_suffix("/invites") {
@@ -474,7 +631,9 @@ impl HubServer {
                     }
                 }
                 if let Some(rest) = p.strip_prefix("/api/invites/") {
-                    if let Some(token) = rest.strip_suffix("/accept") && m == "POST" {
+                    if let Some(token) = rest.strip_suffix("/accept")
+                        && m == "POST"
+                    {
                         return self.handle_accept_invite(req, token);
                     } else if m == "GET" {
                         return self.handle_get_invite(req, rest);
@@ -536,16 +695,20 @@ impl HubServer {
         let email = body
             .get("email")
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("");
+            .unwrap_or("")
+            .trim();
         let password = body
             .get("password")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
+        let fallback_name = email.split('@').next().unwrap_or("User");
         let display_name = body
             .get("display_name")
             .or_else(|| body.get("name"))
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("");
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(fallback_name);
 
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
@@ -849,47 +1012,58 @@ impl HubServer {
         let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
         };
-        let (name, workspace_id, public_role, bytes) = if let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) {
-            let name = body
-                .get("name")
-                .or_else(|| body.get("title"))
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("Imported Document.docx");
-            let ws_id = body
-                .get("workspace_id")
-                .and_then(serde_json::Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned);
-            let pub_role = body
-                .get("public_role")
-                .or_else(|| body.get("link_access"))
-                .and_then(serde_json::Value::as_str)
-                .map(|s| if s == "restricted" || s == "none" { None } else { Some(s.to_owned()) })
-                .unwrap_or_else(|| Some("editor".to_owned()));
-            let b = body
-                .get("file_base64")
-                .or_else(|| body.get("content_base64"))
-                .and_then(serde_json::Value::as_str)
-                .and_then(|b64| BASE64_STD.decode(b64).ok())
-                .unwrap_or_default();
-            (name.to_string(), ws_id, pub_role, b)
-        } else {
-            let filename = req
-                .headers
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("x-filename"))
-                .map(|(_, v)| v.as_str())
-                .unwrap_or("Imported Document.docx");
-            let ws_id = req
-                .headers
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("x-workspace-id"))
-                .map(|(_, v)| v.clone());
-            (filename.to_string(), ws_id, None, req.body.clone())
-        };
+        let (name, workspace_id, public_role, bytes) =
+            if let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) {
+                let name = body
+                    .get("name")
+                    .or_else(|| body.get("title"))
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("Imported Document.docx");
+                let ws_id = body
+                    .get("workspace_id")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let pub_role = body
+                    .get("public_role")
+                    .or_else(|| body.get("link_access"))
+                    .and_then(serde_json::Value::as_str)
+                    .map(|s| {
+                        if s == "restricted" || s == "none" {
+                            None
+                        } else {
+                            Some(s.to_owned())
+                        }
+                    })
+                    .unwrap_or_else(|| Some("editor".to_owned()));
+                let b = body
+                    .get("file_base64")
+                    .or_else(|| body.get("content_base64"))
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(|b64| BASE64_STD.decode(b64).ok())
+                    .unwrap_or_default();
+                (name.to_string(), ws_id, pub_role, b)
+            } else {
+                let filename = req
+                    .headers
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("x-filename"))
+                    .map(|(_, v)| v.as_str())
+                    .unwrap_or("Imported Document.docx");
+                let ws_id = req
+                    .headers
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("x-workspace-id"))
+                    .map(|(_, v)| v.clone());
+                (filename.to_string(), ws_id, None, req.body.clone())
+            };
 
         if bytes.is_empty() {
-            return HttpResponse::error(400, "empty_file", "No document file content provided for import.");
+            return HttpResponse::error(
+                400,
+                "empty_file",
+                "No document file content provided for import.",
+            );
         }
 
         let Ok(mut store) = self.store.lock() else {
@@ -907,7 +1081,10 @@ impl HubServer {
             Ok(doc) => {
                 let snap_url = format!("/api/rooms/{}/snapshot", doc.room_id);
                 let editor_url = if doc.name.to_ascii_lowercase().ends_with(".pdf") {
-                    format!("/editor.html?room={}&document={}&mode=view", doc.room_id, snap_url)
+                    format!(
+                        "/editor.html?room={}&document={}&mode=view",
+                        doc.room_id, snap_url
+                    )
                 } else {
                     format!("/editor.html?room={}&document={}", doc.room_id, snap_url)
                 };
@@ -945,19 +1122,31 @@ impl HubServer {
         if let Some(doc) = store.document(doc_id).cloned() {
             let mut sec = doc.security.clone();
             let mut sec_changed = false;
-            if let Some(rr) = body.get("restrict_resharing").and_then(serde_json::Value::as_bool) {
+            if let Some(rr) = body
+                .get("restrict_resharing")
+                .and_then(serde_json::Value::as_bool)
+            {
                 sec.restrict_resharing = rr;
                 sec_changed = true;
             }
-            if let Some(nd) = body.get("notify_on_download").and_then(serde_json::Value::as_bool) {
+            if let Some(nd) = body
+                .get("notify_on_download")
+                .and_then(serde_json::Value::as_bool)
+            {
                 sec.notify_on_download = nd;
                 sec_changed = true;
             }
-            if let Some(nc) = body.get("notify_on_copy").and_then(serde_json::Value::as_bool) {
+            if let Some(nc) = body
+                .get("notify_on_copy")
+                .and_then(serde_json::Value::as_bool)
+            {
                 sec.notify_on_copy = nc;
                 sec_changed = true;
             }
-            if let Some(ns) = body.get("notify_on_share").and_then(serde_json::Value::as_bool) {
+            if let Some(ns) = body
+                .get("notify_on_share")
+                .and_then(serde_json::Value::as_bool)
+            {
                 sec.notify_on_share = ns;
                 sec_changed = true;
             }
@@ -966,13 +1155,16 @@ impl HubServer {
             }
         }
 
-        // Collect recipient emails from:
-        // 1. "selected_emails": ["a@b.com"]
-        // 2. "emails": ["a@b.com", "c@d.com"]
-        // 3. "group_id": look up group and use its emails
-        // 4. "email": "a@b.com, c@d.com" or "a@b.com"
+        // Collect recipient targets from:
+        // 1. "selected_emails": ["a@b.com", "192.168.1.50"]
+        // 2. "emails": ["a@b.com", "10.0.0.12"]
+        // 3. "group_id": look up group and use its members
+        // 4. "email": "a@b.com, 192.168.1.50"
         let mut recipients: Vec<String> = Vec::new();
-        if let Some(arr) = body.get("selected_emails").and_then(serde_json::Value::as_array) {
+        if let Some(arr) = body
+            .get("selected_emails")
+            .and_then(serde_json::Value::as_array)
+        {
             for item in arr {
                 if let Some(s) = item.as_str() {
                     recipients.push(s.trim().to_string());
@@ -997,16 +1189,22 @@ impl HubServer {
             }
         }
 
-        recipients.retain(|e| !e.is_empty() && e.contains('@'));
+        recipients.retain(|e| {
+            !e.is_empty() && (e.contains('@') || crate::hub::store::is_ip_or_lan_target(e))
+        });
         if recipients.is_empty() {
-            return HttpResponse::error(400, "missing_email", "at least one valid recipient email is required");
+            return HttpResponse::error(
+                400,
+                "missing_target",
+                "at least one valid recipient email or local network IP (e.g. 192.168.1.50) is required",
+            );
         }
 
         let mut created_invites = Vec::new();
         let mut last_err = None;
 
-        for email in &recipients {
-            match store.create_email_invite(&user.id, doc_id, email, role) {
+        for target in &recipients {
+            match store.create_email_invite(&user.id, doc_id, target, role) {
                 Ok(invite) => created_invites.push(invite),
                 Err(err) => {
                     last_err = Some(err);
@@ -1030,6 +1228,8 @@ impl HubServer {
                 "invites": created_invites,
                 "count": created_invites.len(),
                 "invite_url": invite_url,
+                "target": last_invite.email,
+                "is_local_lan": crate::hub::store::is_ip_or_lan_target(&last_invite.email),
             }),
         )
     }
@@ -1038,7 +1238,8 @@ impl HubServer {
         let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
         };
-        let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or(serde_json::Value::Null);
+        let body: serde_json::Value =
+            serde_json::from_slice(&req.body).unwrap_or(serde_json::Value::Null);
         let new_name = body.get("name").and_then(serde_json::Value::as_str);
 
         let ip = req
@@ -1053,10 +1254,13 @@ impl HubServer {
         };
 
         match store.duplicate_document(&user.id, doc_id, new_name, ip) {
-            Ok(new_doc) => HttpResponse::json(201, &serde_json::json!({
-                "document": new_doc,
-                "message": "Document copied successfully"
-            })),
+            Ok(new_doc) => HttpResponse::json(
+                201,
+                &serde_json::json!({
+                    "document": new_doc,
+                    "message": "Document copied successfully"
+                }),
+            ),
             Err(err) => HttpResponse::store_err(&err),
         }
     }
@@ -1065,7 +1269,11 @@ impl HubServer {
         let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
         };
-        let format = req.headers.get("x-export-format").map(|s| s.as_str()).unwrap_or("html");
+        let format = req
+            .headers
+            .get("x-export-format")
+            .map(|s| s.as_str())
+            .unwrap_or("html");
         let ip = req
             .headers
             .get("x-forwarded-for")
@@ -1090,7 +1298,10 @@ impl HubServer {
             if let Ok(bytes) = std::fs::read(&path) {
                 let filename = format!("{}.html", doc.name.replace(' ', "_"));
                 let mut resp = HttpResponse::bytes(200, "text/html; charset=utf-8", bytes);
-                resp.headers.push(("Content-Disposition".to_string(), format!("attachment; filename=\"{filename}\"")));
+                resp.headers.push((
+                    "Content-Disposition".to_string(),
+                    format!("attachment; filename=\"{filename}\""),
+                ));
                 return resp;
             }
         }
@@ -1128,7 +1339,10 @@ impl HubServer {
         let Some(name) = body.get("name").and_then(serde_json::Value::as_str) else {
             return HttpResponse::error(400, "missing_name", "group name is required");
         };
-        let description = body.get("description").and_then(serde_json::Value::as_str).unwrap_or("");
+        let description = body
+            .get("description")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
         let mut emails = Vec::new();
         if let Some(arr) = body.get("emails").and_then(serde_json::Value::as_array) {
             for item in arr {
@@ -1155,9 +1369,15 @@ impl HubServer {
         };
         let name = body.get("name").and_then(serde_json::Value::as_str);
         let description = body.get("description").and_then(serde_json::Value::as_str);
-        let emails = body.get("emails").and_then(serde_json::Value::as_array).map(|arr| {
-            arr.iter().filter_map(serde_json::Value::as_str).map(str::to_string).collect::<Vec<_>>()
-        });
+        let emails = body
+            .get("emails")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            });
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
@@ -1180,6 +1400,98 @@ impl HubServer {
         }
     }
 
+    fn handle_list_notifications(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let limit = parse_query_param(&req.query, "limit")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(50);
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        let notifs = store.list_notifications(&user.id, limit);
+        let unread_count = store.unread_notification_count(&user.id);
+        HttpResponse::json(
+            200,
+            &serde_json::json!({
+                "notifications": notifs,
+                "unread_count": unread_count,
+            }),
+        )
+    }
+
+    fn handle_mark_all_notifications_read(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.mark_all_notifications_read(&user.id) {
+            Ok(count) => HttpResponse::json(
+                200,
+                &serde_json::json!({
+                    "marked_read": count,
+                    "unread_count": 0,
+                }),
+            ),
+            Err(err) => HttpResponse::store_err(&err),
+        }
+    }
+
+    fn handle_mark_notification_read(&self, req: &HttpRequest, notif_id: &str) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.mark_notification_read(&user.id, notif_id) {
+            Ok(_) => HttpResponse::json(
+                200,
+                &serde_json::json!({
+                    "id": notif_id,
+                    "read": true,
+                    "unread_count": store.unread_notification_count(&user.id),
+                }),
+            ),
+            Err(err) => HttpResponse::store_err(&err),
+        }
+    }
+
+    fn handle_get_document_activity(&self, req: &HttpRequest, doc_id: &str) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let limit = parse_query_param(&req.query, "limit")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(50);
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        let Some(doc) = store.document(doc_id) else {
+            return HttpResponse::error(404, "not_found", "document not found");
+        };
+        let role = store.resolve_document_role(doc, Some(&user.id));
+        if role.as_deref() != Some("owner") && !user.is_admin {
+            return HttpResponse::error(
+                403,
+                "forbidden",
+                "only the document owner can inspect activity logs",
+            );
+        }
+        let activity = store.list_document_activity(doc_id, limit);
+        HttpResponse::json(
+            200,
+            &serde_json::json!({
+                "document_id": doc_id,
+                "document_name": doc.name,
+                "activity": activity,
+            }),
+        )
+    }
+
     fn handle_list_document_invites(&self, req: &HttpRequest, doc_id: &str) -> HttpResponse {
         let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
@@ -1192,7 +1504,11 @@ impl HubServer {
         };
         let role = store.resolve_document_role(doc, Some(&user.id));
         if role.as_deref() != Some("owner") && role.as_deref() != Some("editor") {
-            return HttpResponse::error(403, "forbidden", "cannot view invitations for this document");
+            return HttpResponse::error(
+                403,
+                "forbidden",
+                "cannot view invitations for this document",
+            );
         }
         let list = store.list_document_invites(doc_id);
         HttpResponse::json(200, &serde_json::json!({ "invites": list }))
@@ -1221,7 +1537,11 @@ impl HubServer {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
         let Some(invite) = store.invite_by_token(token) else {
-            return HttpResponse::error(404, "not_found", "invitation not found or already accepted");
+            return HttpResponse::error(
+                404,
+                "not_found",
+                "invitation not found or already accepted",
+            );
         };
         let doc_title = store
             .document(&invite.document_id)
@@ -1252,7 +1572,10 @@ impl HubServer {
             Ok(doc) => {
                 let snap_url = format!("/api/rooms/{}/snapshot", doc.room_id);
                 let editor_url = if doc.name.to_ascii_lowercase().ends_with(".pdf") {
-                    format!("/editor.html?room={}&document={}&mode=view", doc.room_id, snap_url)
+                    format!(
+                        "/editor.html?room={}&document={}&mode=view",
+                        doc.room_id, snap_url
+                    )
                 } else {
                     format!("/editor.html?room={}&document={}", doc.room_id, snap_url)
                 };
@@ -1414,8 +1737,10 @@ impl HubServer {
         };
 
         // Enforce anti-proxy, geofencing, and domain restrictions
-        let origin = self.client_origin(req);
-        if let Err(violation) = store.check_document_access_security(&doc, authed.as_ref(), &origin) {
+        let trusted = store.security_config().trusted_cidrs.clone();
+        let origin = self.client_origin(req, &trusted);
+        if let Err(violation) = store.check_document_access_security(&doc, authed.as_ref(), &origin)
+        {
             let actor_id = authed.as_ref().map(|u| u.id.as_str()).unwrap_or("guest");
             let actor_email = authed.as_ref().map(|u| u.email.as_str()).unwrap_or("guest");
             let (action, code) = match violation.kind {
@@ -1429,6 +1754,18 @@ impl HubServer {
                     ("security_domain_blocked", "domain_forbidden")
                 }
             };
+            if violation.kind == crate::hub::store::SecurityViolationKind::Proxy {
+                let _ = store.notify_owner_action(
+                    &doc.id,
+                    "vpn_blocked",
+                    actor_id,
+                    Some(&origin.ip),
+                    &format!(
+                        "attempted to access file over VPN/proxy ({})",
+                        violation.message
+                    ),
+                );
+            }
             store.record_audit(
                 actor_id,
                 actor_email,
@@ -1491,6 +1828,24 @@ impl HubServer {
 
         if let Err(msg) = self.rooms.get_or_open(room_id) {
             return HttpResponse::error(400, "invalid_room", &msg);
+        }
+
+        if let Some(ref u) = authed {
+            if u.id != doc.owner_id {
+                let trusted = self.trusted_cidrs();
+                let origin = self.client_origin(req, &trusted);
+                if let Ok(mut store) = self.store.lock() {
+                    let _ = store.notify_owner_action(
+                        &doc.id,
+                        "login_accessed",
+                        &u.id,
+                        Some(&origin.ip),
+                        &format!(
+                            "logged in and accessed the document room with role `{granted_role}`"
+                        ),
+                    );
+                }
+            }
         }
 
         let exp = unix_seconds() + DEFAULT_ROOM_JWT_TTL_SECS;
@@ -1602,11 +1957,7 @@ impl HubServer {
             (doc.room_id.clone(), doc.name.clone())
         };
 
-        let accept = req
-            .headers
-            .get("accept")
-            .map(String::as_str)
-            .unwrap_or("");
+        let accept = req.headers.get("accept").map(String::as_str).unwrap_or("");
 
         if accept.contains("text/html") && !accept.contains("application/octet-stream") {
             let is_pdf = doc_name.to_ascii_lowercase().ends_with(".pdf");
@@ -1646,15 +1997,12 @@ impl HubServer {
                 HttpResponse::bytes(200, content_type, bytes)
                     .with_header("X-OpenDoc-Revision", rev.to_string())
             }
-            Ok((bytes, rev)) if bytes.is_empty() => {
-                HttpResponse::bytes(
-                    200,
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    BLANK_DOCX_BYTES.to_vec(),
-                )
-                .with_header("X-OpenDoc-Revision", rev.to_string())
-            }
-            _ => HttpResponse::bytes(204, "application/octet-stream", Vec::new()),
+            Ok((_bytes, _rev)) => HttpResponse::error(
+                409,
+                "snapshot_empty",
+                "The stored snapshot is empty. Refusing to serve a blank page as if it were the document.",
+            ),
+            Err(error) => HttpResponse::store_err(&error),
         }
     }
 
@@ -2452,13 +2800,8 @@ impl HubServer {
             Ok(s) => s,
             Err(e) => format!("failed: {e}"),
         };
-        let log_entry = store.record_dispatched_email(
-            &recipient,
-            &subject,
-            &body_html,
-            &delivery_status,
-            None,
-        );
+        let log_entry =
+            store.record_dispatched_email(&recipient, &subject, &body_html, &delivery_status, None);
         store.record_audit(
             &user.id,
             &user.email,
@@ -2512,71 +2855,66 @@ impl HubServer {
         let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected JSON object");
         };
-        let allowed_domains: Vec<String> = body
-            .get("allowed_domains")
-            .and_then(serde_json::Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(serde_json::Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let allowed_countries: Vec<String> = body
-            .get("allowed_countries")
-            .and_then(serde_json::Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(serde_json::Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(|s| s.to_ascii_uppercase())
-                    .collect()
-            })
-            .unwrap_or_default();
-        let block_proxies = body
-            .get("block_proxies")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        let watermark = body
-            .get("watermark")
-            .and_then(serde_json::Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
-        let restrict_resharing = body
-            .get("restrict_resharing")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        let notify_on_download = body
-            .get("notify_on_download")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
-        let notify_on_copy = body
-            .get("notify_on_copy")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
-        let notify_on_share = body
-            .get("notify_on_share")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
-
-        let sec = DocumentSecurityPolicy {
-            allowed_domains,
-            allowed_countries,
-            block_proxies,
-            watermark,
-            restrict_resharing,
-            notify_on_download,
-            notify_on_copy,
-            notify_on_share,
-        };
 
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
+        let Some(existing) = store.document(doc_id).map(|doc| doc.security.clone()) else {
+            return HttpResponse::error(404, "not_found", "Document not found");
+        };
+
+        // PATCH semantics: an omitted field keeps its current value. The previous handler
+        // defaulted every absent boolean to `false`, so updating only the watermark silently
+        // disabled the geofence and the proxy block (audit finding ZM-10).
+        let mut sec = existing;
+        if body.get("allowed_domains").is_some() {
+            sec.allowed_domains = body
+                .get("allowed_domains")
+                .and_then(serde_json::Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+        }
+        if body.get("allowed_countries").is_some() {
+            sec.allowed_countries = body
+                .get("allowed_countries")
+                .and_then(serde_json::Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_ascii_uppercase())
+                        .collect()
+                })
+                .unwrap_or_default();
+        }
+        if body.get("watermark").is_some() {
+            sec.watermark = body
+                .get("watermark")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+        }
+        for (key, target) in [
+            ("block_proxies", &mut sec.block_proxies),
+            ("restrict_resharing", &mut sec.restrict_resharing),
+            ("notify_on_download", &mut sec.notify_on_download),
+            ("notify_on_copy", &mut sec.notify_on_copy),
+            ("notify_on_share", &mut sec.notify_on_share),
+        ] {
+            if let Some(value) = body.get(key).and_then(serde_json::Value::as_bool) {
+                *target = value;
+            }
+        }
+
         match store.update_document_security(&user.id, doc_id, sec) {
             Ok(updated) => HttpResponse::json(200, &document_payload(&updated)),
             Err(e) => HttpResponse::store_err(&e),
@@ -2593,7 +2931,10 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        HttpResponse::json(200, &serde_json::to_value(store.security_config()).unwrap_or_default())
+        HttpResponse::json(
+            200,
+            &serde_json::to_value(store.security_config()).unwrap_or_default(),
+        )
     }
 
     fn handle_admin_put_security_config(&self, req: &HttpRequest) -> HttpResponse {
@@ -2604,12 +2945,16 @@ impl HubServer {
             return HttpResponse::error(403, "forbidden", "administrator privileges required");
         }
         let Ok(cfg) = serde_json::from_slice::<SecuritySettingsConfig>(&req.body) else {
-            return HttpResponse::error(400, "invalid_json", "expected SecuritySettingsConfig JSON");
+            return HttpResponse::error(
+                400,
+                "invalid_json",
+                "expected SecuritySettingsConfig JSON",
+            );
         };
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        let origin = self.client_origin(req);
+        let origin = self.client_origin(req, &store.security_config().trusted_cidrs.clone());
         store.record_audit(
             &user.id,
             &user.email,
@@ -2641,7 +2986,10 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        HttpResponse::json(200, &serde_json::to_value(store.collab_config()).unwrap_or_default())
+        HttpResponse::json(
+            200,
+            &serde_json::to_value(store.collab_config()).unwrap_or_default(),
+        )
     }
 
     fn handle_admin_put_collab_config(&self, req: &HttpRequest) -> HttpResponse {
@@ -2657,7 +3005,7 @@ impl HubServer {
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        let origin = self.client_origin(req);
+        let origin = self.client_origin(req, &store.security_config().trusted_cidrs.clone());
         store.record_audit(
             &user.id,
             &user.email,
@@ -2766,7 +3114,10 @@ impl HubServer {
                 ) {
                     let snap_url = format!("/api/rooms/{}/snapshot", doc.room_id);
                     let editor_url = if title.to_ascii_lowercase().ends_with(".pdf") {
-                        format!("/editor.html?room={}&document={}&mode=view", doc.room_id, snap_url)
+                        format!(
+                            "/editor.html?room={}&document={}&mode=view",
+                            doc.room_id, snap_url
+                        )
                     } else {
                         format!("/editor.html?room={}&document={}", doc.room_id, snap_url)
                     };
@@ -2779,7 +3130,7 @@ impl HubServer {
                 }
             }
             let count = imported.len();
-            let origin = self.client_origin(req);
+            let origin = self.client_origin(req, &store.security_config().trusted_cidrs.clone());
             store.record_audit(
                 &user.id,
                 &user.email,
@@ -2835,11 +3186,15 @@ impl HubServer {
             Ok(doc) => {
                 let snap_url = format!("/api/rooms/{}/snapshot", doc.room_id);
                 let editor_url = if final_title.to_ascii_lowercase().ends_with(".pdf") {
-                    format!("/editor.html?room={}&document={}&mode=view", doc.room_id, snap_url)
+                    format!(
+                        "/editor.html?room={}&document={}&mode=view",
+                        doc.room_id, snap_url
+                    )
                 } else {
                     format!("/editor.html?room={}&document={}", doc.room_id, snap_url)
                 };
-                let origin = self.client_origin(req);
+                let origin =
+                    self.client_origin(req, &store.security_config().trusted_cidrs.clone());
                 store.record_audit(
                     &user.id,
                     &user.email,
@@ -2873,7 +3228,10 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        HttpResponse::json(200, &serde_json::to_value(store.storage_config()).unwrap_or_default())
+        HttpResponse::json(
+            200,
+            &serde_json::to_value(store.storage_config()).unwrap_or_default(),
+        )
     }
 
     fn handle_admin_put_storage_config(&self, req: &HttpRequest) -> HttpResponse {
@@ -2889,14 +3247,17 @@ impl HubServer {
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        let origin = self.client_origin(req);
+        let origin = self.client_origin(req, &store.security_config().trusted_cidrs.clone());
         store.record_audit(
             &user.id,
             &user.email,
             "storage_config_updated",
             "storage",
             "system",
-            &format!("Driver: {}, Bucket: {}, S3: {}", cfg.driver, cfg.s3_bucket, cfg.s3_endpoint),
+            &format!(
+                "Driver: {}, Bucket: {}, S3: {}",
+                cfg.driver, cfg.s3_bucket, cfg.s3_endpoint
+            ),
             Some(&origin.ip),
         );
         match store.update_storage_config(cfg) {
@@ -2918,6 +3279,22 @@ impl HubServer {
         match store.create_backup(&user.id, &user.email) {
             Ok(bak) => HttpResponse::json(201, &serde_json::to_value(bak).unwrap_or_default()),
             Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_admin_storage_probe(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required");
+        }
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.probe_storage() {
+            Ok(result) => HttpResponse::json(200, &result),
+            Err(error) => HttpResponse::store_err(&error),
         }
     }
 
@@ -2959,11 +3336,46 @@ impl HubServer {
         let filename = path
             .file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or("ugadocs_backup.json");
-        HttpResponse::bytes(200, "application/json; charset=utf-8", bytes).with_header(
+            .unwrap_or("ugadocs_backup.tar");
+        HttpResponse::bytes(200, "application/x-tar", bytes).with_header(
             "Content-Disposition",
             format!("attachment; filename=\"{filename}\""),
         )
+    }
+
+    fn handle_admin_restore_backup(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required");
+        }
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let backup_id = body
+            .get("backup_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        if backup_id.is_empty() {
+            return HttpResponse::error(400, "bad_request", "backup_id is required");
+        }
+        let allow_metadata_only = body
+            .get("metadata_only")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+
+        // Release journal handles before the store swaps the rooms directory.
+        self.rooms.close_all();
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+
+        match store.restore_backup(&user.id, &user.email, backup_id, allow_metadata_only) {
+            Ok(summary) => HttpResponse::json(200, &summary),
+            Err(err) => HttpResponse::store_err(&err),
+        }
     }
 
     fn handle_admin_export_audit(&self, req: &HttpRequest) -> HttpResponse {
@@ -2997,6 +3409,371 @@ impl HubServer {
             "Content-Disposition",
             "attachment; filename=\"ugadocs-audit-trail.csv\"",
         )
+    }
+
+    fn handle_onboard_organization(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "sign in to onboard an organization");
+        };
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let name = body
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let domain = body
+            .get("domain")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if name.is_empty() || domain.is_empty() {
+            return HttpResponse::error(
+                400,
+                "missing_fields",
+                "organization name and domain are required",
+            );
+        }
+        let tier = body
+            .get("tier")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("sovereign_enterprise");
+        let support_tier = body
+            .get("support_tier")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("sovereign_24_7");
+        let contact_name = body
+            .get("contact_name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(&user.name);
+        let contact_email = body
+            .get("contact_email")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(&user.email);
+        let contact_phone = body
+            .get("contact_phone")
+            .and_then(serde_json::Value::as_str);
+
+        let quotas = body
+            .get("quotas")
+            .and_then(|q| serde_json::from_value::<OrgQuotas>(q.clone()).ok());
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+
+        match store.onboard_organization(
+            &user.id,
+            name,
+            domain,
+            tier,
+            support_tier,
+            contact_name,
+            contact_email,
+            contact_phone,
+            quotas,
+        ) {
+            Ok(org) => {
+                let telemetry = store.calculate_org_usage(&org.id);
+                HttpResponse::json(
+                    201,
+                    &serde_json::json!({
+                        "organization": org,
+                        "telemetry": telemetry,
+                    }),
+                )
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_list_organizations(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "sign in to view organizations");
+        };
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+
+        match store.list_organizations(&user.id) {
+            Ok(list) => {
+                let mapped: Vec<serde_json::Value> = list
+                    .into_iter()
+                    .map(|(org, telemetry)| {
+                        serde_json::json!({
+                            "organization": org,
+                            "telemetry": telemetry,
+                        })
+                    })
+                    .collect();
+                HttpResponse::json(200, &serde_json::json!({ "organizations": mapped }))
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_get_organization(&self, req: &HttpRequest, org_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.get_organization(&user.id, org_id) {
+            Ok((org, telemetry)) => HttpResponse::json(
+                200,
+                &serde_json::json!({
+                    "organization": org,
+                    "telemetry": telemetry,
+                }),
+            ),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_update_org_quotas(&self, req: &HttpRequest, org_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "admin authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(
+                403,
+                "forbidden",
+                "administrator privileges required to adjust quotas",
+            );
+        }
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let Ok(quotas) =
+            serde_json::from_value::<OrgQuotas>(body.get("quotas").cloned().unwrap_or(body))
+        else {
+            return HttpResponse::error(400, "invalid_quotas", "malformed quota parameters");
+        };
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.update_org_quotas(&user.id, org_id, quotas) {
+            Ok(org) => {
+                let telemetry = store.calculate_org_usage(org_id);
+                HttpResponse::json(
+                    200,
+                    &serde_json::json!({
+                        "organization": org,
+                        "telemetry": telemetry,
+                    }),
+                )
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_create_org_support_ticket(&self, req: &HttpRequest, org_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "sign in to submit support request");
+        };
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let subject = body
+            .get("subject")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let description = body
+            .get("description")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if subject.is_empty() || description.is_empty() {
+            return HttpResponse::error(
+                400,
+                "missing_fields",
+                "subject and description are required",
+            );
+        }
+        let category = body
+            .get("category")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("general");
+        let priority = body
+            .get("priority")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("standard");
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.create_support_ticket(
+            &user.id,
+            org_id,
+            subject,
+            category,
+            priority,
+            description,
+        ) {
+            Ok(ticket) => HttpResponse::json(201, &serde_json::json!({ "ticket": ticket })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_list_org_support_tickets(&self, req: &HttpRequest, org_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.list_support_tickets(&user.id, Some(org_id)) {
+            Ok(tickets) => HttpResponse::json(200, &serde_json::json!({ "tickets": tickets })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_list_all_support_tickets(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.list_support_tickets(&user.id, None) {
+            Ok(tickets) => HttpResponse::json(200, &serde_json::json!({ "tickets": tickets })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_resolve_support_ticket(&self, req: &HttpRequest, ticket_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let notes = body
+            .get("resolution_notes")
+            .or_else(|| body.get("notes"))
+            .and_then(serde_json::Value::as_str);
+        let status = body
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("resolved");
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.resolve_support_ticket(&user.id, ticket_id, status, notes) {
+            Ok(ticket) => HttpResponse::json(200, &serde_json::json!({ "ticket": ticket })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_admin_list_misuse(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "admin authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "admin privileges required");
+        }
+        let org_filter = parse_query_param(&req.query, "org_id");
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.list_misuse_incidents(&user.id) {
+            Ok(mut incidents) => {
+                if let Some(ref org_id) = org_filter {
+                    incidents.retain(|i| i.org_id.as_deref() == Some(org_id));
+                }
+                HttpResponse::json(200, &serde_json::json!({ "incidents": incidents }))
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_admin_misuse_action(&self, req: &HttpRequest, incident_id: &str) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "admin authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "admin privileges required");
+        }
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let action = body
+            .get("action")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("quarantine");
+        let notes = body.get("notes").and_then(serde_json::Value::as_str);
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.take_misuse_action(&user.id, incident_id, action, notes) {
+            Ok(incident) => HttpResponse::json(200, &serde_json::json!({ "incident": incident })),
+            Err(e) => HttpResponse::store_err(&e),
+        }
+    }
+
+    fn handle_admin_usage_telemetry(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_tok, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "admin authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "admin privileges required");
+        }
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        match store.list_organizations(&user.id) {
+            Ok(pairs) => {
+                let mut total_docs = 0u64;
+                let mut total_storage = 0u64;
+                let mut total_ai_tokens = 0u64;
+                let mut total_members = 0u64;
+                let mut total_exports = 0u64;
+                let mut total_incidents = 0u64;
+
+                let breakdown: Vec<serde_json::Value> = pairs
+                    .iter()
+                    .map(|(org, t)| {
+                        total_docs += t.document_count;
+                        total_storage += t.storage_bytes;
+                        total_ai_tokens += t.ai_tokens;
+                        total_members += t.member_count;
+                        total_exports += t.exports_today;
+                        total_incidents += t.flagged_incidents;
+                        serde_json::json!({
+                            "organization_id": org.id,
+                            "organization_name": org.name,
+                            "domain": org.domain,
+                            "tier": org.tier,
+                            "support_tier": org.support_tier,
+                            "telemetry": t,
+                            "quotas": org.quotas,
+                        })
+                    })
+                    .collect();
+
+                HttpResponse::json(
+                    200,
+                    &serde_json::json!({
+                        "totals": {
+                            "organizations": pairs.len(),
+                            "documents": total_docs,
+                            "storage_bytes": total_storage,
+                            "ai_tokens": total_ai_tokens,
+                            "members": total_members,
+                            "exports_today": total_exports,
+                            "flagged_incidents": total_incidents,
+                        },
+                        "organizations": breakdown,
+                    }),
+                )
+            }
+            Err(e) => HttpResponse::store_err(&e),
+        }
     }
 }
 
@@ -3183,8 +3960,11 @@ fn content_type_for(path: &Path) -> &'static str {
         "css" => "text/css; charset=utf-8",
         "json" | "map" => "application/json; charset=utf-8",
         "wasm" => "application/wasm",
+        "pdf" => "application/pdf",
         "svg" => "image/svg+xml",
         "png" => "image/png",
+        "webp" => "image/webp",
+        "jpeg" | "jpg" => "image/jpeg",
         "ico" => "image/x-icon",
         "woff2" => "font/woff2",
         "ttf" => "font/ttf",
@@ -3277,7 +4057,7 @@ fn parse_request_header(header_text: &str) -> Option<(String, String, BTreeMap<S
 
 fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Result<()> {
     let mut head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nX-Frame-Options: SAMEORIGIN\r\n",
         resp.status,
         resp.reason,
         resp.content_type,

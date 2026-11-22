@@ -181,6 +181,7 @@ const CEILINGS = new Map([
   // of them was in any language but English.
   ["src/format_io.mjs", 0],
   ["src/home-embed.js", 4],
+  ["src/hub_client.mjs", 5],
   ["src/keyboard.mjs", 7],
   // 342 → 338 in `109` UX-005: the table-style chooser's "No table style" became
   // one `NO_TABLE_STYLE` constant serving both the chooser row and the new palette

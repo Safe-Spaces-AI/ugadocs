@@ -20,6 +20,12 @@ ENV RUSTUP_TOOLCHAIN=1.96.0 \
 
 WORKDIR /src
 
+# `native-tls` (SMTP STARTTLS and the S3 client) links OpenSSL on Linux. The runtime
+# stage keeps the shared library; the builder needs the headers and pkg-config.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY tools ./tools
@@ -30,7 +36,7 @@ RUN cargo build --locked --release --package opendoc-relay --bin opendoc-hub
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && apt-get install -y --no-install-recommends ca-certificates curl libssl3 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 opendoc \
     && useradd --system --uid 10001 --gid 10001 --home-dir /var/lib/opendoc-hub \

@@ -188,7 +188,8 @@ export function createCollaborationShell({ root, getDocument, getTransport, setT
     const source = sharedDocument(window.location.href, params.get("document"));
     const revision = Number(params.get("revision") || 0);
     if (!source || !hostConfig().room || !Number.isSafeInteger(revision) || revision < 0) { status(t("collab.shareInvalid"), "error"); return true; }
-    await load(source, "shared-document.json"); return true;
+    const name = (params.get("name") || "").trim() || "shared-document.json";
+    await load(source, name); return true;
   }
   function commands() {
     return [

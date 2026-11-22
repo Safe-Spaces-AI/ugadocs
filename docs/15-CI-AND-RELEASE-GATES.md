@@ -399,9 +399,36 @@ content commits are safe. The detailed ownership and per-phase checkboxes live i
 | Comments and suggestions integrity | Partial | P1G-REVIEW-035 supplies numeric authored inline revision ids, scoped atomic review inverses, coalesced/bounded suggestion history, and fail-closed editor-group decisions. P1G-REVIEW-036 adds one deterministic Final-with-markup byte projection and standard one-copy `w:rPrChange` formatting with structured card deltas and import/export decisions. Doc 81 retains the pending full-schema/consumer, command-matrix, mixed-editing, scale, accessibility, and responsive gates in P1G-REVIEW-037 through P1G-REVIEW-039. |
 | Durable version history / restore / diff | Partial | Local H1/H2 checkpoints, timeline/preview, naming/pinning/deletion, retention, and atomic append-only restore are implemented. H3 diff, H4 unified commits/attribution, and H5 collaboration remain gated by docs 139–140. |
 | Real-time collaboration / provider | Experimental design only | Not implemented or supported. Docs 143–144 and proposed ADR-033 define the future provider-neutral protocol, OT, relay, UX, history integration, and conformance gates. |
+| Hub storage and DR (zero-mock) | Implemented | Backup archives are schema-2 tar files carrying `hub-state.json`, snapshots, journals and versions; restore verifies SHA-256 and refuses legacy metadata-only archives unless explicitly opted in. S3/MinIO uploads are signed (SigV4) and the DR record is written only after both sites accept the object. Guards: `backup_archive_restores_document_bytes_after_disk_loss`, `legacy_metadata_only_restore_requires_explicit_opt_in`, and the S3 sink in `e2e_migration_and_storage_suite.mjs`. |
+| Hub perimeter (zero-mock) | Implemented | Country and forwarding headers are honoured only from peers in `trusted_cidrs`; unknown addresses resolve to `ZZ` and fail closed. Guards: `untrusted_peer_cannot_spoof_country`, `unknown_ip_fails_closed_instead_of_defaulting_to_uganda`, `trusted_edge_forwarding_headers_are_not_treated_as_a_proxy`, and `e2e_security_geofence_suite.mjs`. |
 | PDF semantic reconstruction | Experimental design only | Not implemented or supported. Doc 131 defines future evidence, privacy, offline, determinism, security, semantic, visual, editability, memory, cancellation, and browser-profile gates. Current PDF CI covers export only. |
 | Document assistance / semantic search / MCP | Experimental design only | Not implemented or supported. Doc 132 and proposed ADR-035 define future scenario, proposal, preservation, injection-resistance, semantic-index, retrieval/summarization-quality, privacy/offline, resource, cross-browser, MCP-conformance, authorization, approval, and optional-companion gates. |
 | Release artifacts | Not started | Define before beta. |
+
+## Zero-mock Hub gates (2026-11-18)
+
+The audit in `audit-notes/zero-mock-verification-2026-11-18.md` showed that four Hub
+features reported success without a side effect. These gates make that class of defect a
+red build, not a review finding:
+
+- `cargo test -p opendoc-relay backup_archive_restores_document_bytes_after_disk_loss`
+  builds an archive, deletes `snapshots/` and `rooms/`, restores, and compares bytes.
+- `cargo test -p opendoc-relay legacy_metadata_only_restore_requires_explicit_opt_in`
+  keeps a schema-0 archive from being accepted as a content restore.
+- `cargo test -p opendoc-relay ai_provider_without_base_url_is_not_silently_local`
+  prevents the built-in assistant from being labelled as an upstream provider.
+- `cargo test -p opendoc-relay geo::tests` covers header spoofing, trusted edges and
+  unknown addresses.
+- `node webapp/tests/run_local_hub_tests.mjs` runs the five Hub suites. The migration
+  suite now starts two HTTP sinks and fails unless the Hub issues real PUTs to both the
+  primary and DR endpoints; the security suite asserts that a partial policy update keeps
+  the existing geofence and proxy block.
+- SMTP delivery is expected to be covered by a local sink that answers `550` after
+  `DATA`: `dispatch_email` must return an error, and the stored email status must be
+  `failed: ...`, never `delivered`.
+
+A change that touches `server/src/hub/{store,email,geo,object_store,backup}.rs` or the
+Hub E2E suites runs all of the above before merge.
 
 ## Failure Policy
 

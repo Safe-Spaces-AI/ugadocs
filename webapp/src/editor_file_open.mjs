@@ -256,7 +256,7 @@ export function createFileOpen(ed) {
       await openBytes(new Uint8Array(await response.arrayBuffer()), name, onOpened, onRendered);
     } catch (err) {
       console.error(err);
-      ed.setStatus("The sample could not be loaded — you can still open a local DOCX", "error");
+      ed.setStatus("The sample could not be loaded: you can still open a local DOCX", "error");
     }
   }
 

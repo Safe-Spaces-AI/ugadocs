@@ -103,6 +103,17 @@ impl RoomRegistry {
         Ok(handle)
     }
 
+    /// Drops every cached room, closing its journal handle.
+    ///
+    /// A restore replaces the journal directory, and Windows refuses to rename a directory while
+    /// a journal file is open. Rooms reopen lazily on the next request, so closing them here is
+    /// safe and is the difference between a restore that works and one that returns `os error 5`.
+    pub fn close_all(&self) {
+        if let Ok(mut rooms) = self.rooms.lock() {
+            rooms.clear();
+        }
+    }
+
     /// Returns the number of active WebSocket connections in `room_id`.
     #[must_use]
     pub fn active_count(&self, room_id: &str) -> usize {

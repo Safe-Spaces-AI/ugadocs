@@ -29,7 +29,7 @@
 //    that pulls the host's webfont off a CDN would break that for every
 //    deployment, so a host supplies a FILE next to the editor and names it.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BANNER,
@@ -216,13 +216,16 @@ export function applyRegions(source, regions) {
   const missing = [];
   for (const [name, body] of regions) {
     const pattern = new RegExp(
-      `([ \\t]*<!-- @generated ${name} -->\\n)[\\s\\S]*?([ \\t]*<!-- @end ${name} -->)`,
+      `([ \\t]*<!-- @generated ${name} -->\\r?\\n)[\\s\\S]*?([ \\t]*<!-- @end ${name} -->)`,
     );
     if (!pattern.test(out)) {
       missing.push(name);
       continue;
     }
-    out = out.replace(pattern, (whole, open, close) => `${open}${body}\n${close}`);
+    out = out.replace(pattern, (whole, open, close) => {
+      const eol = open.endsWith("\r\n") ? "\r\n" : "\n";
+      return `${open}${body}${eol}${close}`;
+    });
   }
   if (missing.length) {
     throw new Error(
@@ -267,7 +270,7 @@ export function readCatalogues() {
   return out;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {
   const check = process.argv.includes("--check");
   // `--config <path>` names a different configuration, and it exists because of a
   // MUTATION THAT DID NOT GO RED. Deleting the `throw new BrandRefusal(failures)`

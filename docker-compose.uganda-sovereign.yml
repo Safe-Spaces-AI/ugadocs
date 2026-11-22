@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Ugadocs-uganda's Enterprise Docs - 100% Domestic Sovereign Infrastructure Deployment
+# Zero reliance on foreign clouds (AWS, GCP, Azure).
+# Primary: Kampala Data Centre (NITA-U / Raxio)
+# Disaster Recovery: Jinja Disaster Recovery Facility
+#
+# Usage:
+#   docker compose -f docker-compose.uganda-sovereign.yml up --build -d
+
+services:
+  ugadocs-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile.hub
+    container_name: ugadocs-hub-kla
+    restart: unless-stopped
+    ports:
+      - "${UGADOCS_PORT:-8787}:8787"
+    environment:
+      UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:-admin@ugadocs.ug}"
+      UGADOCS_ADMIN_PASSWORD: "${UGADOCS_ADMIN_PASSWORD:?set UGADOCS_ADMIN_PASSWORD}"
+      UGADOCS_STORAGE_DRIVER: "uganda_domestic"
+      UGADOCS_PRIMARY_DC: "${UGADOCS_PRIMARY_DC:-NITA-U National Data Centre (Kampala)}"
+      UGADOCS_ENFORCE_DOMESTIC: "true"
+      UGADOCS_S3_ENDPOINT: "http://minio-kla:9000"
+      UGADOCS_S3_BUCKET: "ugadocs-sovereign-vault"
+      UGADOCS_S3_ACCESS_KEY: "${MINIO_KLA_USER:-ugadocs_kla_admin}"
+      UGADOCS_S3_SECRET_KEY: "${MINIO_KLA_PASSWORD:-ugadocs-kla-development-secret}"
+      UGADOCS_DR_ENABLED: "true"
+      UGADOCS_DR_DC: "NITA-U Jinja Disaster Recovery Site"
+      UGADOCS_DR_ENDPOINT: "http://minio-jja:9000"
+      UGADOCS_DR_BUCKET: "ugadocs-jinja-dr-vault"
+      UGADOCS_DR_ACCESS_KEY: "${MINIO_JJA_USER:-ugadocs_jja_admin}"
+      UGADOCS_DR_SECRET_KEY: "${MINIO_JJA_PASSWORD:-ugadocs-jja-development-secret}"
+    volumes:
+      - ugadocs-hub-data:/var/lib/opendoc-hub
+      - ./webapp:/opt/opendoc/webapp:ro
+    depends_on:
+      - minio-kla
+      - minio-jja
+    networks:
+      - ugadocs-domestic-net
+
+  # Primary In-Country Object Vault (Kampala Node)
+  minio-kla:
+    image: minio/minio:RELEASE.2024-05-10T01-41-38Z
+    container_name: ugadocs-minio-kla
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: "${MINIO_KLA_USER:-ugadocs_kla_admin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_KLA_PASSWORD:-SovereignKampalaSecret2026}"
+    volumes:
+      - minio-kla-data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      - ugadocs-domestic-net
+
+  # Secondary In-Country Disaster Recovery (DR) Vault (Jinja Node Simulation)
+  minio-jja:
+    image: minio/minio:RELEASE.2024-05-10T01-41-38Z
+    container_name: ugadocs-minio-jja
+    restart: unless-stopped
+    command: server /data --console-address ":9003"
+    environment:
+      MINIO_ROOT_USER: "${MINIO_JJA_USER:-ugadocs_jja_admin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_JJA_PASSWORD:-SovereignJinjaSecret2026}"
+    volumes:
+      - minio-jja-data:/data
+    ports:
+      - "9002:9000"
+      - "9003:9003"
+    networks:
+      - ugadocs-domestic-net
+
+volumes:
+  ugadocs-hub-data:
+  minio-kla-data:
+  minio-jja-data:
+
+networks:
+  ugadocs-domestic-net:
+    driver: bridge
+

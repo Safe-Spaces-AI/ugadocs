@@ -4,12 +4,15 @@
 
 /// Complete HTML document for Ugadocs account management, collaboration, workspace,
 /// security audit, email dispatch, and sovereign AI administration.
-pub const DASHBOARD_HTML: &str = r#"<!doctype html>
+pub const DASHBOARD_HTML: &str = r##"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Ugadocs-uganda's Enterprise Docs</title>
+  <link rel="icon" type="image/png" href="/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
+  <link rel="apple-touch-icon" href="/brand-icon.png" />
   <style>
     :root {
       --bg: #f8f9fa;
@@ -42,6 +45,9 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
     }
     .uganda-stripe {
       height: 4px;
@@ -95,8 +101,17 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       padding: 0 24px;
+      overflow-x: auto;
+      white-space: nowrap;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .nav-tabs::-webkit-scrollbar {
+      display: none;
     }
     .nav-tab {
+      flex-shrink: 0;
+      white-space: nowrap;
       padding: 12px 16px;
       cursor: pointer;
       font-weight: 600;
@@ -107,6 +122,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       align-items: center;
       gap: 8px;
       transition: color 0.15s, border-color 0.15s;
+      touch-action: manipulation;
     }
     .nav-tab:hover {
       color: var(--primary);
@@ -120,6 +136,8 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       max-width: 1240px;
       margin: 24px auto;
       padding: 0 20px;
+      flex: 1;
+      width: 100%;
     }
     .card {
       background: var(--surface);
@@ -272,17 +290,34 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: #ffffff; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; transition: border-color 0.15s, box-shadow 0.15s;
     }
     .doc-item:hover { border-color: var(--primary); box-shadow: 0 1px 4px rgba(26,115,232,0.15); }
+    button, input, select, textarea { touch-action: manipulation; }
+    @media (max-width: 768px) {
+      header { padding: 10px 16px; }
+      .container { margin: 16px auto; padding: 0 14px; }
+      .nav-tabs { padding: 0 14px; }
+    }
+    @media (max-width: 600px) {
+      header { padding: 8px 12px; flex-wrap: wrap; gap: 8px; }
+      .brand-wrap { gap: 8px; }
+      .brand-name { font-size: 1.15rem; }
+      .brand-tagline { display: none; }
+      #header-user { font-size: 0.8rem; gap: 6px; }
+      #header-user button, #header-user a { font-size: 0.8rem; padding: 6px 10px; }
+      .doc-item { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .doc-item > div:last-child { width: 100%; display: flex; justify-content: flex-end; gap: 8px; }
+      .modal { padding: 16px; max-height: 94vh; width: 95%; }
+      input, select, textarea { font-size: 16px; padding: 10px 12px; }
+      button { padding: 10px 16px; min-height: 42px; }
+      .metrics-grid { grid-template-columns: 1fr; }
+      #auth-view { margin: 20px auto !important; padding: 20px !important; }
+    }
   </style>
 </head>
 <body>
   <div class="uganda-stripe"></div>
   <header>
     <div class="brand-wrap">
-      <div class="brand-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
-        </svg>
-      </div>
+      <img src="/brand-icon.png" alt="Ugadocs" style="width:32px;height:32px;object-fit:contain;border-radius:4px;" />
       <div>
         <span class="brand-name">Ugadocs</span>
         <span class="brand-tagline">Uganda's Enterprise Docs</span>
@@ -301,28 +336,34 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
   <!-- Navigation Tabs (Authenticated Only) -->
   <nav class="nav-tabs hidden" id="hub-nav">
     <div class="nav-tab active" data-tab="docs">
-      <span>📄 Documents &amp; Collaboration</span>
+      <span>Documents &amp; Collaboration</span>
     </div>
     <div class="nav-tab" data-tab="migrate" id="nav-tab-migrate">
-      <span>🚀 Document Migration Suite</span>
+      <span>Document Migration Suite</span>
     </div>
     <div class="nav-tab" data-tab="accounts" id="nav-tab-accounts">
-      <span>👥 Account Management Suite</span>
+      <span>Account Management Suite</span>
+    </div>
+    <div class="nav-tab" data-tab="organizations" id="nav-tab-organizations">
+      <span>Organizations &amp; Support</span>
     </div>
     <div class="nav-tab" data-tab="audit">
-      <span>🛡️ Security &amp; Audit Trail</span>
+      <span>Security &amp; Audit Trail</span>
     </div>
     <div class="nav-tab" data-tab="storage" id="nav-tab-storage">
-      <span>💾 Storage &amp; Cloud Backups</span>
+      <span>Storage &amp; Cloud Backups</span>
     </div>
     <div class="nav-tab" data-tab="email">
-      <span>✉️ Email Dispatch</span>
+      <span>Email Dispatch</span>
     </div>
     <div class="nav-tab" data-tab="groups" id="nav-tab-groups">
-      <span>👥 Email Groups</span>
+      <span>Email Groups</span>
+    </div>
+    <div class="nav-tab" data-tab="notifications" id="nav-tab-notifications">
+      <span>In-App Alerts &amp; Logs <span id="notif-badge" class="badge" style="display:none;background:#d93025;color:#fff;padding:2px 7px;border-radius:10px;font-size:11px;margin-left:4px;">0</span></span>
     </div>
     <div class="nav-tab" data-tab="ai">
-      <span>🧠 Sovereign AI Copilot</span>
+      <span>Sovereign AI Copilot</span>
     </div>
   </nav>
 
@@ -332,11 +373,13 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
     <!-- Auth View -->
     <section id="auth-view" class="card" style="max-width:440px;margin:60px auto;padding:32px;">
       <div style="text-align:center;margin-bottom:20px;">
+        <img src="/brand-icon.png" alt="Ugadocs" style="width:68px;height:68px;object-fit:contain;margin-bottom:12px;" />
         <h2 id="auth-title" style="margin:0 0 6px 0;">Sign in to Ugadocs</h2>
         <p style="color:var(--text-secondary);font-size:0.88rem;margin:0;">
           Uganda's Sovereign Enterprise Document Engine
         </p>
       </div>
+      <div id="auth-error-banner" class="status-msg error" style="margin-bottom:16px;padding:10px 14px;font-size:0.86rem;display:none;"></div>
       <form id="auth-form">
         <div id="register-name-wrap" class="hidden">
           <label for="auth-name">Full Name</label>
@@ -361,7 +404,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
           <input id="new-doc-title" type="text" placeholder="New document title..." style="width:220px;margin-bottom:0;" />
           <button id="create-doc-btn" type="button">+ New Document</button>
           <button id="import-doc-btn" type="button" class="secondary" title="Import external Word DOCX, ODT, RTF, TXT, PDF">
-            📥 Import External Document
+            Import External Document
           </button>
           <input type="file" id="import-doc-input" accept=".docx,.odt,.rtf,.txt,.json,.pdf" style="display:none;" />
         </div>
@@ -466,7 +509,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
     <!-- Tab 3: Security & Activity Audit Trail -->
     <section id="tab-audit" class="tab-pane hidden">
       <div id="security-config-card" class="card hidden" style="margin-bottom:20px;">
-        <h3 style="margin:0 0 6px 0;">🛡️ Organization Perimeter Security, Geofencing &amp; Anti-Proxy Policy</h3>
+        <h3 style="margin:0 0 6px 0;">Organization Perimeter Security, Geofencing &amp; Anti-Proxy Policy</h3>
         <p style="color:var(--text-secondary);font-size:0.84rem;margin:0 0 14px 0;">
           Enforce national geofencing, reject anonymous VPN/proxy tunnels, and restrict organizational access to trusted domains.
         </p>
@@ -518,7 +561,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
           </div>
           <div class="row">
             <button class="secondary" id="refresh-audit-btn" type="button">↻ Refresh Trail</button>
-            <button id="audit-export-csv-btn" type="button" style="background:var(--success);">📥 Export CSV</button>
+            <button id="audit-export-csv-btn" type="button" style="background:var(--success);">Export CSV</button>
           </div>
         </div>
 
@@ -629,7 +672,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;">👥 Email Distribution Groups</h3>
+            <h3 style="margin:0;">Email Distribution Groups</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Create custom distribution lists of colleagues and teams to quickly share documents and restrict access.
             </p>
@@ -671,6 +714,40 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               </tr>
             </thead>
             <tbody id="groups-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: In-App Activity & Security Alerts -->
+    <section id="tab-notifications" class="tab-pane hidden">
+      <div class="card">
+        <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">In-App Activity &amp; Security Alerts</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Real-time audit log of file shares, collaborator logins, download alerts, and blocked attempts for your documents.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="secondary" id="mark-all-read-btn" type="button">Mark All Read</button>
+            <button class="secondary" id="refresh-notifs-btn" type="button">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Status / Event</th>
+                <th>Document</th>
+                <th>Actor</th>
+                <th>IP / Origin</th>
+                <th>Time</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="notifications-tbody"></tbody>
           </table>
         </div>
       </div>
@@ -731,7 +808,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">🚀 Universal Document Migration Suite</h3>
+            <h3 style="margin:0;">Universal Document Migration Suite</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Migrate existing documents from Google Docs, Google Drive, Microsoft Office 365, or bulk document archives directly into Ugadocs.
             </p>
@@ -742,7 +819,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:20px;margin-top:16px;">
           <!-- Card 1: Google Docs / Drive -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">📄 Google Docs &amp; Drive Importer</h4>
+            <h4 style="margin:0 0 8px 0;">Google Docs &amp; Drive Importer</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
               Paste any Google Docs shareable URL or document ID. Ugadocs downloads the complete DOCX stream with headings, formatting, and tables intact.
             </p>
@@ -753,13 +830,13 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <input id="gdocs-title" type="text" placeholder="Leave empty to use document name" />
               <label for="gdocs-auth">Google OAuth / Bearer Token (optional for private docs)</label>
               <input id="gdocs-auth" type="password" placeholder="Bearer ya29.a0AfH6SM..." />
-              <button type="submit" style="width:100%;margin-top:4px;">📥 Migrate Google Doc</button>
+              <button type="submit" style="width:100%;margin-top:4px;">Migrate Google Doc</button>
             </form>
           </div>
 
           <!-- Card 2: External Web URL -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">🌐 External Document URL Importer</h4>
+            <h4 style="margin:0 0 8px 0;">External Document URL Importer</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
               Import documents hosted on web servers, SharePoint, OneDrive, or internal intranet URLs (DOCX, ODT, RTF, PDF, TXT).
             </p>
@@ -770,13 +847,13 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <input id="ext-title" type="text" placeholder="Budget 2026 Report" />
               <label for="ext-auth">Authorization Header / Bearer (optional)</label>
               <input id="ext-auth" type="password" placeholder="Bearer secret-token" />
-              <button type="submit" style="width:100%;margin-top:4px;">🌐 Ingest Remote Document</button>
+              <button type="submit" style="width:100%;margin-top:4px;">Ingest Remote Document</button>
             </form>
           </div>
 
           <!-- Card 3: Batch Local Files Archive -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">📁 Batch Enterprise Documents Migration</h4>
+            <h4 style="margin:0 0 8px 0;">Batch Enterprise Documents Migration</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
               Select multiple documents simultaneously to migrate legacy folder archives into Ugadocs in one operation.
             </p>
@@ -784,7 +861,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <label for="batch-files-input">Select Multiple Documents (.docx, .odt, .pdf, .txt)</label>
               <input id="batch-files-input" type="file" multiple accept=".docx,.odt,.rtf,.txt,.json,.pdf" style="margin-bottom:8px;" />
               <div id="batch-progress" style="margin-bottom:8px;font-size:0.82rem;color:var(--primary);font-weight:600;"></div>
-              <button type="submit" style="width:100%;">📦 Batch Migrate Selected Files</button>
+              <button type="submit" style="width:100%;">Batch Migrate Selected Files</button>
             </form>
           </div>
         </div>
@@ -796,12 +873,13 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">💾 Sovereign Storage &amp; Cloud Backups</h3>
+            <h3 style="margin:0;">Sovereign Ugandan Storage &amp; In-Country Disaster Recovery (DR)</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Persist document journals and snapshot states to sovereign local storage or sync to S3-compatible cloud providers (AWS, MinIO, Cloudflare R2, GCS).
+              Persist document journals and snapshot states strictly within Ugandan national borders (e.g. NITA-U National Data Centre Kampala, Raxio Tier III Namanve) with dual-site in-country Disaster Recovery (DR) replication to Jinja. Rejects foreign cloud storage (AWS/GCP/Azure) to preserve complete national data sovereignty.
             </p>
           </div>
-          <button id="create-backup-btn" type="button" style="background:var(--success);">📦 Create Backup Vault Now</button>
+          <button id="create-backup-btn" type="button" style="background:var(--success);">Create Backup Vault Now</button>
         </div>
 
         <form id="storage-config-form" style="margin-top:16px;">
@@ -811,12 +889,22 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
               <select id="storage-driver">
                 <option value="local">Sovereign Local Disk (Root Directory)</option>
                 <option value="s3">S3-Compatible Object Store (AWS / MinIO / R2)</option>
+                <option value="uganda_domestic">Ugandan In-Country Object Vault (MinIO/Ceph in Uganda)</option>
+                <option value="s3">Custom S3-Compatible Local Storage</option>
               </select>
+            </div>
+            <div style="flex:1;min-width:220px;">
+              <label for="storage-primary-dc">Primary Domestic Datacenter</label>
+              <input id="storage-primary-dc" type="text" placeholder="NITA-U National Data Centre (Kampala)" />
             </div>
             <div style="flex:1;min-width:200px;">
               <label for="storage-s3-endpoint">S3 Endpoint URL (leave blank for AWS)</label>
               <input id="storage-s3-endpoint" type="text" placeholder="https://s3.eu-west-1.amazonaws.com or http://minio:9000" />
+              <label for="storage-s3-endpoint">Primary Endpoint URL (Domestic MinIO / Ceph)</label>
+              <input id="storage-s3-endpoint" type="text" placeholder="http://minio-kla.ugadocs.ug:9000 or http://10.0.10.50:9000" />
             </div>
+          </div>
+          <div class="row" style="margin-top:8px;">
             <div style="flex:1;min-width:180px;">
               <label for="storage-s3-bucket">S3 Bucket Name</label>
               <input id="storage-s3-bucket" type="text" placeholder="ugadocs-sovereign-vault" />
@@ -824,30 +912,75 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
             <div style="width:140px;">
               <label for="storage-s3-region">Region</label>
               <input id="storage-s3-region" type="text" placeholder="eu-west-1" />
+              <input id="storage-s3-region" type="text" placeholder="ug-central-1" />
             </div>
           </div>
           <div class="row">
             <div style="flex:1;min-width:220px;">
               <label for="storage-s3-access-key">S3 Access Key ID</label>
               <input id="storage-s3-access-key" type="text" placeholder="AKIA..." />
+            <div style="flex:1;min-width:180px;">
+              <label for="storage-s3-access-key">Access Key ID</label>
+              <input id="storage-s3-access-key" type="text" placeholder="Domestic Access Key" />
             </div>
             <div style="flex:1;min-width:220px;">
               <label for="storage-s3-secret-key">S3 Secret Access Key</label>
+            <div style="flex:1;min-width:180px;">
+              <label for="storage-s3-secret-key">Secret Access Key</label>
               <input id="storage-s3-secret-key" type="password" placeholder="Leave blank to keep current secret" />
             </div>
+          </div>
+
+          <!-- In-Country Data Sovereignty & Secondary DR Replication Section -->
+          <div style="background:#f8fafd;border:1px solid #d2e3fc;border-radius:var(--radius);padding:14px;margin-top:14px;">
+            <h4 style="margin:0 0 8px 0;font-size:0.9rem;color:var(--primary);display:flex;align-items:center;gap:6px;">
+              <span>In-Country Dual-Site Disaster Recovery (DR) &amp; Sovereignty Enforcement</span>
+            </h4>
+            <div class="row">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;font-weight:600;">
+                <input id="storage-enforce-domestic" type="checkbox" style="margin-bottom:0;" checked />
+                <span>Enforce Domestic-Only Sovereignty (Strictly reject foreign AWS/GCP/Azure buckets)</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;font-weight:600;margin-left:24px;">
+                <input id="storage-dr-enabled" type="checkbox" style="margin-bottom:0;" />
+                <span>Enable Secondary In-Country Offsite DR Replication (Jinja DR Site)</span>
+              </label>
+            </div>
+            <div class="row" style="margin-top:10px;">
+              <div style="flex:1;min-width:200px;">
+                <label for="storage-dr-dc">Secondary DR Datacenter</label>
+                <input id="storage-dr-dc" type="text" placeholder="NITA-U Jinja Disaster Recovery Site" />
+              </div>
+              <div style="flex:1;min-width:220px;">
+                <label for="storage-dr-endpoint">Secondary DR Endpoint URL</label>
+                <input id="storage-dr-endpoint" type="text" placeholder="http://minio-jja.ugadocs.ug:9000 or http://10.0.20.50:9000" />
+              </div>
+              <div style="flex:1;min-width:180px;">
+                <label for="storage-dr-bucket">Secondary DR Bucket</label>
+                <input id="storage-dr-bucket" type="text" placeholder="ugadocs-jinja-dr-vault" />
+              </div>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
             <div style="width:140px;">
               <label for="storage-retention-days">Retention Days</label>
               <input id="storage-retention-days" type="number" min="0" placeholder="30" />
             </div>
             <div style="display:flex;align-items:center;padding-top:12px;">
+            <div style="display:flex;align-items:center;padding-top:14px;">
               <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;">
                 <input id="storage-auto-backup" type="checkbox" style="margin-bottom:0;" />
                 <span>Automated Daily Backups</span>
               </label>
             </div>
+            <div style="padding-top:16px;margin-left:auto;">
+              <button type="submit">Save Storage Configuration</button>
+            </div>
           </div>
           <div class="row" style="margin-top:12px;">
             <button type="submit">Save Storage Configuration</button>
+          <div style="margin-top:8px;">
             <span id="storage-status-msg" style="font-size:0.84rem;color:var(--text-secondary);"></span>
           </div>
         </form>
@@ -856,9 +989,10 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;">🗄️ Sovereign Vault Backups &amp; Snapshots</h3>
+            <h3 style="margin:0;">Sovereign Vault Backups &amp; Snapshots</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
               Immutable state snapshots containing documents, permissions, and security policies ready for instant restoration.
+              Immutable state snapshots containing documents, permissions, and security policies replicated in-country.
             </p>
           </div>
           <button class="secondary" id="refresh-backups-btn" type="button">↻ Refresh Backups</button>
@@ -872,6 +1006,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
                 <th>Size</th>
                 <th>Created At</th>
                 <th>Destination</th>
+                <th>In-Country DR Status</th>
                 <th>Created By</th>
                 <th>Actions</th>
               </tr>
@@ -881,7 +1016,113 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         </div>
       </div>
     </section>
+
+    <!-- Tab: Enterprise Organizations, Quotas & Support Desk -->
+    <section id="tab-organizations" class="tab-pane hidden">
+      <div class="card">
+        <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">Enterprise Organizations, Usage Quotas &amp; Support Desk</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Multi-tenant organization onboarding, clean resource allocation ceilings, real-time telemetry, dedicated enterprise support desk, and automated security misuse monitoring.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="primary" id="open-onboard-org-btn" type="button">+ Onboard Organization</button>
+            <button class="secondary" id="open-support-ticket-btn" type="button">+ Open Support Ticket</button>
+            <button class="secondary" id="refresh-orgs-btn" type="button">Refresh Data</button>
+          </div>
+        </div>
+
+        <!-- Telemetry Summary Cards -->
+        <div id="orgs-telemetry-summary" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:12px;margin-bottom:18px;"></div>
+
+        <!-- Organizations Table -->
+        <div class="table-responsive">
+          <table id="organizations-table">
+            <thead>
+              <tr>
+                <th>Organization &amp; Domain</th>
+                <th>Tier &amp; SLA</th>
+                <th>Primary Contact</th>
+                <th>Clean Quotas &amp; Live Usage</th>
+                <th>Incidents / Support</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="organizations-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Automated Misuse & Anomaly Monitoring -->
+      <div class="card" id="misuse-incidents-card">
+        <div class="space-between" style="margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">Automated Misuse Monitoring &amp; Threat Quarantine</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Real-time anomaly detection for rapid bulk exports, proxy/VPN bypass attempts, privilege escalation bursts, and quota abuse with instant quarantine enforcement.
+            </p>
+          </div>
+          <button class="secondary" id="refresh-misuse-btn" type="button">Refresh Incidents</button>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Incident ID &amp; Severity</th>
+                <th>Misuse Category</th>
+                <th>Offending Actor</th>
+                <th>Telemetry Evidence &amp; Details</th>
+                <th>IP / Origin</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="misuse-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Enterprise Support & Assistance Desk -->
+      <div class="card">
+        <div class="space-between" style="margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">Sovereign Enterprise Support &amp; Assistance Desk</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
+              Dedicated 24/7 technical assistance for document migrations, disaster recovery failover, security DLP policy audits, and quota adjustments.
+            </p>
+          </div>
+          <button class="secondary" id="refresh-tickets-btn" type="button">Refresh Tickets</button>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Organization</th>
+                <th>Submitter</th>
+                <th>Category</th>
+                <th>Priority</th>
+                <th>Subject &amp; Details</th>
+                <th>Status</th>
+                <th>Resolution Notes</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="support-tickets-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer style="margin-top:auto;border-top:1px solid var(--border);background:#ffffff;">
+    <div style="padding:16px 24px;text-align:center;color:var(--text-secondary);font-size:0.82rem;">
+      Ugadocs Uganda's Enterprise Docs &middot; Sovereign In-Country Infrastructure
+    </div>
+    <div class="uganda-stripe"></div>
+  </footer>
 
   <!-- Share / Invite Modal -->
   <div id="share-modal" class="modal-backdrop">
@@ -891,9 +1132,9 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         <button type="button" class="secondary" id="share-modal-close">Close</button>
       </div>
 
-      <label for="share-target-email">Invite People by Email</label>
+      <label for="share-target-email">Invite People by Email or Local Network IP (LAN)</label>
       <div class="row" style="margin-bottom:10px;">
-        <input id="share-target-email" type="email" placeholder="colleague@ministry.go.ug" style="margin-bottom:0;flex:1;" />
+        <input id="share-target-email" type="text" placeholder="colleague@ministry.go.ug or 192.168.1.50" style="margin-bottom:0;flex:1;" />
         <select id="share-target-role" style="margin-bottom:0;width:130px;">
           <option value="editor">Editor</option>
           <option value="commenter">Commenter</option>
@@ -938,7 +1179,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       </div>
 
       <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
-      <h4 style="margin:0 0 8px 0;font-size:0.86rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px;">🛡️ Perimeter Security, Domain Restriction &amp; Geofencing</h4>
+      <h4 style="margin:0 0 8px 0;font-size:0.86rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px;">Perimeter Security, Domain Restriction &amp; Geofencing</h4>
       
       <div style="margin-bottom:12px;">
         <label for="share-sec-domains">Restricted Email Domains (comma-separated, e.g. finance.go.ug, statehouse.go.ug)</label>
@@ -963,7 +1204,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       <div style="margin-bottom:12px;padding:10px;background:var(--surface-variant);border-radius:var(--radius-sm);">
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;margin-bottom:6px;">
           <input id="share-sec-restrict-resharing" type="checkbox" style="margin-bottom:0;" />
-          <strong>🔒 Restrict Resharing</strong> (Only document owner can invite collaborators or share)
+          <strong>Restrict Resharing</strong> (Only document owner can invite collaborators or share)
         </label>
         <div style="margin-left:22px;display:flex;flex-direction:column;gap:4px;font-size:0.8rem;color:var(--text-secondary);">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
@@ -993,6 +1234,245 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         <h4 style="margin:0 0 8px 0;font-size:0.86rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px;">People with Access</h4>
         <div id="share-members-list" style="display:flex;flex-direction:column;gap:8px;max-height:160px;overflow-y:auto;"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- Document Activity Modal -->
+  <div id="doc-activity-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:760px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 id="doc-activity-title" style="margin:0;">Document Activity &amp; Security Log</h3>
+        <button type="button" class="secondary" id="doc-activity-close">Close</button>
+      </div>
+      <p id="doc-activity-subtitle" style="color:var(--text-secondary);font-size:0.86rem;margin:0 0 14px 0;"></p>
+      <div class="table-responsive" style="max-height:360px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>Actor</th>
+              <th>IP / Origin</th>
+              <th>Time</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="doc-activity-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Onboard Organization Modal -->
+  <div id="org-onboard-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:580px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Onboard Organization &amp; Allocate Quotas</h3>
+        <button type="button" class="secondary" id="org-onboard-close">Close</button>
+      </div>
+      <form id="org-onboard-form">
+        <div class="row">
+          <div style="flex:1;">
+            <label for="onboard-org-name">Organization Name *</label>
+            <input id="onboard-org-name" type="text" placeholder="e.g. Uganda Revenue Authority" required />
+          </div>
+          <div style="flex:1;">
+            <label for="onboard-org-domain">Domain Name *</label>
+            <input id="onboard-org-domain" type="text" placeholder="e.g. ura.go.ug" required />
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:1;">
+            <label for="onboard-org-tier">Enterprise Tier</label>
+            <select id="onboard-org-tier">
+              <option value="sovereign_enterprise">Sovereign Enterprise</option>
+              <option value="government">Government &amp; Public Sector</option>
+              <option value="corporate">Corporate Private Sector</option>
+              <option value="education">Academic &amp; Higher Education</option>
+              <option value="standard">Standard Organization</option>
+            </select>
+          </div>
+          <div style="flex:1;">
+            <label for="onboard-org-sla">Support SLA Tier</label>
+            <select id="onboard-org-sla">
+              <option value="sovereign_24_7">24/7 Mission-Critical SLA</option>
+              <option value="priority">Priority SLA (4-hour response)</option>
+              <option value="standard">Standard SLA (Next business day)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:1;">
+            <label for="onboard-org-contact-name">Primary Contact Name</label>
+            <input id="onboard-org-contact-name" type="text" placeholder="e.g. Sarah Namubiru" />
+          </div>
+          <div style="flex:1;">
+            <label for="onboard-org-contact-email">Contact Email</label>
+            <input id="onboard-org-contact-email" type="email" placeholder="contact@domain.go.ug" />
+          </div>
+          <div style="flex:1;">
+            <label for="onboard-org-contact-phone">Phone (Optional)</label>
+            <input id="onboard-org-contact-phone" type="text" placeholder="+256 700 000 000" />
+          </div>
+        </div>
+
+        <div style="background:#f8fafd;border:1px solid #d2e3fc;border-radius:var(--radius);padding:12px;margin:12px 0;">
+          <h4 style="margin:0 0 8px 0;font-size:0.86rem;color:var(--primary);">Clean Quota Ceilings Allocation</h4>
+          <div class="row">
+            <div style="flex:1;">
+              <label for="onboard-org-max-docs" style="font-size:0.78rem;">Max Documents</label>
+              <input id="onboard-org-max-docs" type="number" value="10000" min="10" />
+            </div>
+            <div style="flex:1;">
+              <label for="onboard-org-max-storage-gb" style="font-size:0.78rem;">Storage Allocation (GB)</label>
+              <input id="onboard-org-max-storage-gb" type="number" value="100" min="1" />
+            </div>
+            <div style="flex:1;">
+              <label for="onboard-org-max-ai-tokens-m" style="font-size:0.78rem;">AI Tokens (Millions)</label>
+              <input id="onboard-org-max-ai-tokens-m" type="number" value="20" min="1" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:6px;">
+            <div style="flex:1;">
+              <label for="onboard-org-max-members" style="font-size:0.78rem;">Max Member Accounts</label>
+              <input id="onboard-org-max-members" type="number" value="200" min="1" />
+            </div>
+            <div style="flex:1;">
+              <label for="onboard-org-max-exports" style="font-size:0.78rem;">Daily Document Exports</label>
+              <input id="onboard-org-max-exports" type="number" value="500" min="10" />
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="org-onboard-cancel">Cancel</button>
+          <button type="submit">Onboard &amp; Activate Organization</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Open Support Ticket Modal -->
+  <div id="org-support-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:540px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Submit Enterprise Support Request</h3>
+        <button type="button" class="secondary" id="org-support-close">Close</button>
+      </div>
+      <form id="org-support-form">
+        <label for="support-ticket-org-select">Organization</label>
+        <select id="support-ticket-org-select" required></select>
+
+        <div class="row">
+          <div style="flex:1;">
+            <label for="support-ticket-category">Assistance Category</label>
+            <select id="support-ticket-category">
+              <option value="migration">Document Migration &amp; Import</option>
+              <option value="disaster_recovery">Disaster Recovery &amp; Backup</option>
+              <option value="security_dlp">Security &amp; DLP Policies</option>
+              <option value="performance">Performance &amp; Scalability</option>
+              <option value="quota_increase">Quota Increase Request</option>
+              <option value="general">General Enterprise Support</option>
+            </select>
+          </div>
+          <div style="flex:1;">
+            <label for="support-ticket-priority">Priority</label>
+            <select id="support-ticket-priority">
+              <option value="standard">Standard</option>
+              <option value="high">High</option>
+              <option value="critical">Critical (Service Interruption)</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="support-ticket-subject">Subject *</label>
+        <input id="support-ticket-subject" type="text" placeholder="Brief summary of request" required />
+
+        <label for="support-ticket-description">Description &amp; Problem Details *</label>
+        <textarea id="support-ticket-description" rows="4" placeholder="Detailed technical description, affected documents, or requested quota increase" required></textarea>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="org-support-cancel">Cancel</button>
+          <button type="submit">Dispatch Support Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Resolve Support Ticket Modal -->
+  <div id="ticket-resolve-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Update Support Ticket Status</h3>
+        <button type="button" class="secondary" id="ticket-resolve-close">Close</button>
+      </div>
+      <form id="ticket-resolve-form">
+        <div id="resolve-ticket-info" style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:12px;"></div>
+        <label for="resolve-ticket-status">Ticket Status</label>
+        <select id="resolve-ticket-status">
+          <option value="resolved">Resolved</option>
+          <option value="in_investigation">Under Investigation</option>
+          <option value="open">Re-open / Keep Open</option>
+        </select>
+        <label for="resolve-ticket-notes">Resolution Notes / Response</label>
+        <textarea id="resolve-ticket-notes" rows="4" placeholder="Actions taken by engineering or response to organization contact"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="ticket-resolve-cancel">Cancel</button>
+          <button type="submit">Save Ticket Update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Adjust Organization Quotas Modal -->
+  <div id="org-quotas-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:480px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Adjust Organization Quotas</h3>
+        <button type="button" class="secondary" id="org-quotas-close">Close</button>
+      </div>
+      <form id="org-quotas-form">
+        <div id="quotas-org-info" style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:12px;"></div>
+        <label for="quotas-max-docs">Max Documents</label>
+        <input id="quotas-max-docs" type="number" min="10" required />
+        <label for="quotas-max-storage-gb">Max Storage Allocation (GB)</label>
+        <input id="quotas-max-storage-gb" type="number" min="1" required />
+        <label for="quotas-max-ai-tokens-m">Max AI Tokens (Millions)</label>
+        <input id="quotas-max-ai-tokens-m" type="number" min="1" required />
+        <label for="quotas-max-members">Max Member Accounts</label>
+        <input id="quotas-max-members" type="number" min="1" required />
+        <label for="quotas-max-exports">Max Daily Document Exports</label>
+        <input id="quotas-max-exports" type="number" min="10" required />
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="org-quotas-cancel">Cancel</button>
+          <button type="submit">Update Quota Ceilings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Misuse Action Modal -->
+  <div id="misuse-action-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:460px;">
+      <div class="space-between" style="margin-bottom:14px;">
+        <h3 style="margin:0;">Mitigate Misuse Incident</h3>
+        <button type="button" class="secondary" id="misuse-action-close">Close</button>
+      </div>
+      <form id="misuse-action-form">
+        <div id="misuse-action-info" style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:12px;"></div>
+        <label for="misuse-action-select">Remediation Action</label>
+        <select id="misuse-action-select">
+          <option value="quarantine">Quarantine Offending Account (Restrict downloads &amp; actions)</option>
+          <option value="mitigate">Mark Mitigated (Threat neutralized)</option>
+          <option value="dismiss">Dismiss False Positive</option>
+        </select>
+        <label for="misuse-action-notes">Administrative Notes</label>
+        <textarea id="misuse-action-notes" rows="3" placeholder="Reason for action or investigative conclusion"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="secondary" id="misuse-action-cancel">Cancel</button>
+          <button type="submit">Execute Mitigation</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -1031,6 +1511,10 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       return d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
+    function escapeHtml(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
     // Navigation Tabs
     document.querySelectorAll(".nav-tab").forEach(tab => {
       tab.addEventListener("click", () => {
@@ -1046,6 +1530,8 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         if (tab.dataset.tab === "storage") loadStorage();
         if (tab.dataset.tab === "email") loadEmail();
         if (tab.dataset.tab === "groups") loadGroups();
+        if (tab.dataset.tab === "notifications") loadNotifications();
+        if (tab.dataset.tab === "organizations") loadOrganizations();
       });
     });
 
@@ -1092,6 +1578,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
 
       loadDocuments();
       loadAiConfig();
+      loadNotifications();
     }
 
     // Documents
@@ -1119,25 +1606,25 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         const role = d.role;
         const isPdf = (doc.name || "").toLowerCase().endsWith(".pdf");
         const snapshotUrl = `/api/rooms/${doc.room_id}/snapshot`;
-        const editUrl = `/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(snapshotUrl)}${isPdf ? "&mode=view" : ""}`;
+        const editUrl = `/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(snapshotUrl)}&name=${encodeURIComponent(doc.name || "Document")}${isPdf ? "&mode=view" : ""}`;
         
         let badges = [];
         badges.push(`<span class="badge badge-primary">${role}</span>`);
         if (isPdf) {
-          badges.push(`<span class="badge" style="background:#fce8e6;color:#c5221f;border:1px solid #fad2cf;">📄 PDF Read-First</span>`);
+          badges.push(`<span class="badge" style="background:#fce8e6;color:#c5221f;border:1px solid #fad2cf;">PDF Read-First</span>`);
         }
         if (doc.security) {
           if (doc.security.geofenced_countries && doc.security.geofenced_countries.length > 0) {
-            badges.push(`<span class="badge" style="background:#e8f0fe;color:#1967d2;border:1px solid #c2e7ff;">🌍 ${doc.security.geofenced_countries.join(", ")} Geofenced</span>`);
+            badges.push(`<span class="badge" style="background:#e8f0fe;color:#1967d2;border:1px solid #c2e7ff;">${doc.security.geofenced_countries.join(", ")} Geofenced</span>`);
           }
           if (doc.security.block_proxies) {
-            badges.push(`<span class="badge" style="background:#fef7e0;color:#b06000;border:1px solid #fce8b2;">🛡️ Strict Anti-Proxy</span>`);
+            badges.push(`<span class="badge" style="background:#fef7e0;color:#b06000;border:1px solid #fce8b2;">Strict Anti-Proxy</span>`);
           }
           if (doc.security.allowed_domains && doc.security.allowed_domains.length > 0) {
-            badges.push(`<span class="badge" style="background:#e6f4ea;color:#137333;border:1px solid #ceead6;">🔒 ${doc.security.allowed_domains.join(", ")} Only</span>`);
+            badges.push(`<span class="badge" style="background:#e6f4ea;color:#137333;border:1px solid #ceead6;">${doc.security.allowed_domains.join(", ")} Only</span>`);
           }
           if (doc.security.watermark) {
-            badges.push(`<span class="badge" style="background:#f1f3f4;color:#3c4043;border:1px solid #dadce0;">🏷️ Watermarked</span>`);
+            badges.push(`<span class="badge" style="background:#f1f3f4;color:#3c4043;border:1px solid #dadce0;">Watermarked</span>`);
           }
         }
 
@@ -1159,12 +1646,17 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
             <button type="button" class="secondary share-btn" data-id="${doc.id}">Share</button>
             <button type="button" class="secondary copy-btn" data-id="${doc.id}" title="Make a duplicate copy">Copy</button>
             <button type="button" class="secondary download-btn" data-id="${doc.id}" title="Download document snapshot">Download</button>
+            <button type="button" class="secondary activity-btn" data-id="${doc.id}" data-name="${escapeHtml(doc.name || '')}" title="View document activity & logs">Activity</button>
           </div>
         </div>`;
       }).join("");
 
       document.querySelectorAll(".share-btn").forEach(b => {
         b.addEventListener("click", () => openShareModal(b.dataset.id));
+      });
+
+      document.querySelectorAll(".activity-btn").forEach(b => {
+        b.addEventListener("click", () => openDocActivityModal(b.dataset.id, b.dataset.name));
       });
 
       document.querySelectorAll(".copy-btn").forEach(b => {
@@ -1501,7 +1993,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
 
       document.getElementById("share-modal-title").textContent = `Share "${doc.name}"`;
       const snapshotUrl = `/api/rooms/${doc.room_id}/snapshot`;
-      const url = `${window.location.origin}/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(snapshotUrl)}`;
+      const url = `${window.location.origin}/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(snapshotUrl)}&name=${encodeURIComponent(doc.name || "Document")}`;
       document.getElementById("share-link-url").value = url;
       document.getElementById("share-link-access").value = doc.public_role || "restricted";
       document.getElementById("share-invite-feedback").classList.add("hidden");
@@ -1612,17 +2104,17 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
     document.getElementById("share-invite-btn").addEventListener("click", async () => {
       if (!activeShareDocId) return;
       const role = document.getElementById("share-target-role").value;
-      const singleEmail = document.getElementById("share-target-email").value.trim();
+      const singleTarget = document.getElementById("share-target-email").value.trim();
       const groupSelect = document.getElementById("share-group-select").value;
       const checkedEmails = Array.from(document.querySelectorAll(".share-group-email-cb:checked")).map(cb => cb.value);
 
       let payload = { role };
       if (groupSelect && checkedEmails.length > 0) {
         payload.selected_emails = checkedEmails;
-      } else if (singleEmail) {
-        payload.email = singleEmail;
+      } else if (singleTarget) {
+        payload.email = singleTarget;
       } else {
-        showStatus("Please enter an email or select members from an email group.", true);
+        showStatus("Please enter an email, local network IP, or select members from an email group.", true);
         return;
       }
 
@@ -1638,7 +2130,11 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         });
         const count = res.count || 1;
         const fb = document.getElementById("share-invite-feedback");
-        fb.textContent = `Dispatched ${count} invitation(s) as ${role}! Latest link: ${window.location.origin}${res.invite_url}`;
+        if (res.is_local_lan) {
+          fb.textContent = `Generated local LAN invitation for ${res.target || singleTarget} as ${role}! Link: ${window.location.origin}${res.invite_url}`;
+        } else {
+          fb.textContent = `Dispatched ${count} invitation(s) as ${role}! Latest link: ${window.location.origin}${res.invite_url}`;
+        }
         fb.classList.remove("hidden");
         document.getElementById("share-target-email").value = "";
         loadInvitesList(activeShareDocId);
@@ -1724,7 +2220,7 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         showStatus("Document created successfully.");
         loadDocuments();
         const snapUrl = `/api/rooms/${res.document.room_id}/snapshot`;
-        window.open(`/editor.html?room=${res.document.room_id}&document=${encodeURIComponent(snapUrl)}`, "_blank");
+        window.open(`/editor.html?room=${res.document.room_id}&document=${encodeURIComponent(snapUrl)}&name=${encodeURIComponent(res.document.name || "Document")}`, "_blank");
       } catch (err) {
         showStatus("Failed to create document: " + err.message, true);
       }
@@ -1903,11 +2399,18 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       try {
         const cfg = await api("/api/admin/storage/config");
         document.getElementById("storage-driver").value = cfg.driver || "local";
+        document.getElementById("storage-primary-dc").value = cfg.primary_datacenter || "NITA-U National Data Centre (Kampala)";
         document.getElementById("storage-s3-endpoint").value = cfg.s3_endpoint || "";
         document.getElementById("storage-s3-bucket").value = cfg.s3_bucket || "";
         document.getElementById("storage-s3-region").value = cfg.s3_region || "";
+        document.getElementById("storage-enforce-domestic").checked = cfg.enforce_domestic_only !== false;
+        document.getElementById("storage-dr-enabled").checked = Boolean(cfg.in_country_dr_enabled);
+        document.getElementById("storage-dr-dc").value = cfg.dr_datacenter || "NITA-U Jinja Disaster Recovery Site";
+        document.getElementById("storage-dr-endpoint").value = cfg.dr_endpoint || "";
+        document.getElementById("storage-dr-bucket").value = cfg.dr_bucket || "ugadocs-jinja-dr-vault";
         document.getElementById("storage-retention-days").value = cfg.backup_retention_days || 30;
         document.getElementById("storage-auto-backup").checked = !!cfg.auto_backup_enabled;
+        document.getElementById("storage-auto-backup").checked = Boolean(cfg.auto_backup_enabled);
 
         loadBackups();
       } catch (err) {
@@ -1920,21 +2423,28 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         const res = await api("/api/admin/storage/backups");
         const tbody = document.getElementById("backups-tbody");
         if (!res.backups || !res.backups.length) {
-          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:24px;">No backups created yet. Click "Create Backup Vault Now" above to generate a snapshot.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-secondary);padding:24px;">No backups created yet. Click "Create Backup Vault Now" above to generate a snapshot.</td></tr>`;
           return;
         }
         tbody.innerHTML = res.backups.map(b => {
+          const drBadge = b.dr_replication && b.dr_replication.startsWith("replicated")
+            ? `<span class="badge badge-success">${b.dr_replication}</span>`
+            : `<span class="badge" style="background:#e8eaed;color:#3c4043;">${b.dr_replication || "domestic local"}</span>`;
           return `<tr>
             <td><code>${b.id}</code></td>
             <td><strong>${b.filename}</strong></td>
             <td>${formatBytes(b.size_bytes)}</td>
             <td style="white-space:nowrap;font-size:0.82rem;color:var(--text-secondary);">${formatDate(b.created_at)}</td>
             <td><span class="badge badge-primary">${b.destination}</span></td>
+            <td>${drBadge}</td>
             <td>${b.created_by}</td>
             <td>
-              <a href="/api/admin/storage/backups/${b.id}/download" download="${b.filename}" style="text-decoration:none;">
-                <button type="button" class="secondary" style="padding:4px 10px;font-size:0.78rem;">⬇ Download</button>
-              </a>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <a href="/api/admin/storage/backups/${b.id}/download" download="${b.filename}" style="text-decoration:none;">
+                  <button type="button" class="secondary" style="padding:4px 8px;font-size:0.78rem;">Download</button>
+                </a>
+                <button type="button" class="secondary restore-backup-btn" data-id="${b.id}" data-filename="${b.filename}" style="padding:4px 8px;font-size:0.78rem;color:#b06000;border-color:#f9ab00;">Restore</button>
+              </div>
             </td>
           </tr>`;
         }).join("");
@@ -1952,11 +2462,18 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
           method: "PUT",
           body: JSON.stringify({
             driver: document.getElementById("storage-driver").value,
+            primary_datacenter: document.getElementById("storage-primary-dc").value.trim() || "NITA-U National Data Centre (Kampala)",
             s3_endpoint: document.getElementById("storage-s3-endpoint").value.trim() || null,
             s3_bucket: document.getElementById("storage-s3-bucket").value.trim() || null,
             s3_region: document.getElementById("storage-s3-region").value.trim() || null,
+            s3_region: document.getElementById("storage-s3-region").value.trim() || "ug-central-1",
             s3_access_key: document.getElementById("storage-s3-access-key").value.trim() || null,
             s3_secret_key: document.getElementById("storage-s3-secret-key").value || null,
+            enforce_domestic_only: document.getElementById("storage-enforce-domestic").checked,
+            in_country_dr_enabled: document.getElementById("storage-dr-enabled").checked,
+            dr_datacenter: document.getElementById("storage-dr-dc").value.trim() || "NITA-U Jinja Disaster Recovery Site",
+            dr_endpoint: document.getElementById("storage-dr-endpoint").value.trim() || null,
+            dr_bucket: document.getElementById("storage-dr-bucket").value.trim() || "ugadocs-jinja-dr-vault",
             backup_retention_days: parseInt(document.getElementById("storage-retention-days").value, 10) || 30,
             auto_backup_enabled: document.getElementById("storage-auto-backup").checked,
           }),
@@ -1984,6 +2501,160 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       loadBackups();
     });
 
+    document.getElementById("backups-tbody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".restore-backup-btn");
+      if (!btn) return;
+      const backupId = btn.dataset.id;
+      const filename = btn.dataset.filename || backupId;
+      const confirmed = window.confirm(
+        "Are you sure you want to restore the vault from " + filename + " (" + backupId + ")?\n\n" +
+        "This will restore documents, security policies, and access controls from this backup archive into the current vault."
+      );
+      if (!confirmed) return;
+      showStatus("Restoring system state from backup archive " + backupId + "...");
+      try {
+        const res = await api("/api/admin/storage/restore", {
+          method: "POST",
+          body: JSON.stringify({ backup_id: backupId }),
+        });
+        showStatus("Restore successful! " + (res.message || "State restored from archive."));
+        loadStats();
+        loadDocuments();
+        loadAuditLogs();
+        loadBackups();
+      } catch (err) {
+        showStatus("Restore failed: " + err.message, true);
+      }
+    });
+
+    // In-App Activity & Security Alerts
+    async function loadNotifications() {
+      try {
+        const res = await api("/api/notifications?limit=100");
+        const tbody = document.getElementById("notifications-tbody");
+        const badge = document.getElementById("notif-badge");
+        if (badge) {
+          if (res.unread_count > 0) {
+            badge.textContent = res.unread_count;
+            badge.style.display = "inline-block";
+          } else {
+            badge.style.display = "none";
+          }
+        }
+        if (!tbody) return;
+        const notifs = res.notifications || [];
+        if (!notifs.length) {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:30px;">No alerts or activity logs yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = notifs.map(n => {
+          let badgeColor = "#1a73e8";
+          if (n.event_type === "share_attempt_blocked" || n.event_type === "vpn_blocked") {
+            badgeColor = "#d93025";
+          } else if (n.event_type === "shared") {
+            badgeColor = "#1a73e8";
+          } else if (n.event_type === "login_accessed") {
+            badgeColor = "#188038";
+          } else if (n.event_type === "downloaded") {
+            badgeColor = "#c5221f";
+          } else if (n.event_type === "copied") {
+            badgeColor = "#b06000";
+          }
+          const unreadBg = n.read ? "" : "background:rgba(26,115,232,0.06);font-weight:600;";
+          return `<tr style="${unreadBg}">
+            <td><span class="badge" style="background:${badgeColor};color:#fff;">${escapeHtml(n.title)}</span></td>
+            <td><strong>${escapeHtml(n.document_title || "-")}</strong></td>
+            <td>${escapeHtml(n.actor_name)} &lt;${escapeHtml(n.actor_email)}&gt;</td>
+            <td><code>${escapeHtml(n.ip_address || "Internal")}</code></td>
+            <td style="font-size:0.82rem;color:var(--text-secondary);">${formatDate(n.created_at)}</td>
+            <td style="font-size:0.86rem;">${escapeHtml(n.message)}</td>
+          </tr>`;
+        }).join("");
+      } catch (err) {
+        console.warn("Failed to load notifications:", err);
+      }
+    }
+
+    document.getElementById("mark-all-read-btn")?.addEventListener("click", async () => {
+      try {
+        await api("/api/notifications/read-all", { method: "POST" });
+        showStatus("All notifications marked as read.");
+        loadNotifications();
+      } catch (err) {
+        showStatus("Failed to mark notifications read: " + err.message, true);
+      }
+    });
+
+    document.getElementById("refresh-notifs-btn")?.addEventListener("click", loadNotifications);
+
+    async function openDocActivityModal(docId, docName) {
+      const modal = document.getElementById("doc-activity-modal");
+      const title = document.getElementById("doc-activity-title");
+      const sub = document.getElementById("doc-activity-subtitle");
+      const tbody = document.getElementById("doc-activity-tbody");
+      if (!modal) return;
+      title.textContent = "Activity Log: " + docName;
+      sub.textContent = "Detailed security & access trail for document " + docId;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;">Loading activity...</td></tr>`;
+      modal.classList.remove("hidden");
+      try {
+        const res = await api(`/api/documents/${encodeURIComponent(docId)}/activity`);
+        const act = res.activity || [];
+        if (!act.length) {
+          tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-secondary);padding:24px;">No recorded activity yet for this document.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = act.map(n => {
+          let badgeColor = "#1a73e8";
+          if (n.event_type === "share_attempt_blocked" || n.event_type === "vpn_blocked") {
+            badgeColor = "#d93025";
+          } else if (n.event_type === "shared") {
+            badgeColor = "#1a73e8";
+          } else if (n.event_type === "login_accessed") {
+            badgeColor = "#188038";
+          } else if (n.event_type === "downloaded") {
+            badgeColor = "#c5221f";
+          } else if (n.event_type === "copied") {
+            badgeColor = "#b06000";
+          }
+          return `<tr>
+            <td><span class="badge" style="background:${badgeColor};color:#fff;">${escapeHtml(n.title)}</span></td>
+            <td>${escapeHtml(n.actor_name)} &lt;${escapeHtml(n.actor_email)}&gt;</td>
+            <td><code>${escapeHtml(n.ip_address || "Internal")}</code></td>
+            <td style="font-size:0.82rem;color:var(--text-secondary);">${formatDate(n.created_at)}</td>
+            <td style="font-size:0.86rem;">${escapeHtml(n.message)}</td>
+          </tr>`;
+        }).join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:var(--danger);padding:20px;">Failed to load activity: ${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    document.getElementById("doc-activity-close")?.addEventListener("click", () => {
+      document.getElementById("doc-activity-modal")?.classList.add("hidden");
+    });
+
+    const authErrorBanner = document.getElementById("auth-error-banner");
+    function setAuthError(msg, isAlreadyExists = false) {
+      if (!authErrorBanner) return;
+      if (!msg) {
+        authErrorBanner.textContent = "";
+        authErrorBanner.style.display = "none";
+        return;
+      }
+      authErrorBanner.style.display = "block";
+      if (isAlreadyExists) {
+        authErrorBanner.innerHTML = `${escapeHtml(msg)} <a href="javascript:void(0)" id="auth-switch-to-login" style="color:inherit;font-weight:700;text-decoration:underline;margin-left:6px;">Sign in now</a>`;
+        document.getElementById("auth-switch-to-login")?.addEventListener("click", () => {
+          if (registerMode) document.getElementById("auth-toggle").click();
+          setAuthError("");
+          document.getElementById("auth-password").focus();
+        });
+      } else {
+        authErrorBanner.textContent = msg;
+      }
+    }
+
     // Auth Form
     document.getElementById("auth-toggle").addEventListener("click", () => {
       registerMode = !registerMode;
@@ -1991,14 +2662,17 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       document.getElementById("auth-submit").textContent = registerMode ? "Register & Enter" : "Sign In";
       document.getElementById("auth-toggle").textContent = registerMode ? "Existing Account? Sign In" : "Create Account";
       document.getElementById("register-name-wrap").classList.toggle("hidden", !registerMode);
+      setAuthError("");
     });
 
     document.getElementById("auth-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = document.getElementById("auth-email").value.trim();
       const password = document.getElementById("auth-password").value;
-      const display_name = document.getElementById("auth-name").value.trim();
+      const rawName = document.getElementById("auth-name").value.trim();
+      const display_name = rawName || email.split("@")[0] || "User";
 
+      setAuthError("");
       try {
         const path = registerMode ? "/api/auth/register" : "/api/auth/login";
         const res = await api(path, {
@@ -2009,6 +2683,8 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
         showStatus("Signed in as " + currentUser.email);
         renderApp();
       } catch (err) {
+        const isExists = err.message.toLowerCase().includes("already exists");
+        setAuthError(err.message, isExists);
         showStatus(err.message, true);
       }
     });
@@ -2021,8 +2697,471 @@ pub const DASHBOARD_HTML: &str = r#"<!doctype html>
       } catch {}
     });
 
+    // Organizations, Quotas, Misuse & Support Desk
+    let organizationsList = [];
+    let currentEditingOrgId = null;
+    let currentResolvingTicketId = null;
+    let currentMisuseIncidentId = null;
+
+    async function loadOrganizations() {
+      try {
+        const orgsRes = await api("/api/organizations");
+        organizationsList = orgsRes.organizations || [];
+        renderOrganizations(organizationsList);
+
+        const orgSelect = document.getElementById("support-ticket-org-select");
+        if (orgSelect) {
+          orgSelect.innerHTML = organizationsList.map(item => {
+            const org = item.organization || item;
+            return `<option value="${escapeHtml(org.id)}">${escapeHtml(org.name)} (${escapeHtml(org.domain)})</option>`;
+          }).join("");
+        }
+
+        if (currentUser && currentUser.is_admin) {
+          const misuseCard = document.getElementById("misuse-incidents-card");
+          if (misuseCard) misuseCard.classList.remove("hidden");
+          const misuseRes = await api("/api/admin/misuse/incidents");
+          renderMisuseIncidents(misuseRes.incidents || []);
+          loadOrganizationsTelemetrySummary();
+        } else {
+          const misuseCard = document.getElementById("misuse-incidents-card");
+          if (misuseCard) misuseCard.classList.add("hidden");
+        }
+
+        const ticketsRes = await api("/api/organizations/support/all");
+        renderSupportTickets(ticketsRes.tickets || []);
+      } catch (err) {
+        showStatus("Could not load organization data: " + err.message, true);
+      }
+    }
+
+    async function loadOrganizationsTelemetrySummary() {
+      try {
+        const summary = await api("/api/admin/usage/telemetry");
+        const totals = summary.totals || {};
+        const host = document.getElementById("orgs-telemetry-summary");
+        if (!host) return;
+        const formatBytes = (bytes) => {
+          if (!bytes) return "0 MB";
+          const gb = bytes / (1024 * 1024 * 1024);
+          if (gb >= 1) return gb.toFixed(2) + " GB";
+          return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+        };
+        host.innerHTML = `
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Active Orgs</div>
+            <div style="font-size:1.35rem;font-weight:700;color:var(--primary);margin-top:2px;">${totals.organizations || 0}</div>
+          </div>
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Total Documents</div>
+            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${totals.documents || 0}</div>
+          </div>
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Total Storage Used</div>
+            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${formatBytes(totals.storage_bytes || 0)}</div>
+          </div>
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">AI Tokens Consumed</div>
+            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${(totals.ai_tokens || 0).toLocaleString()}</div>
+          </div>
+          <div class="card" style="margin:0;padding:12px 14px;">
+            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Flagged Misuse Incidents</div>
+            <div style="font-size:1.35rem;font-weight:700;color:${(totals.flagged_incidents || 0) > 0 ? '#d93025' : '#1e8e3e'};margin-top:2px;">${totals.flagged_incidents || 0}</div>
+          </div>
+        `;
+      } catch {}
+    }
+
+    function renderOrganizations(items) {
+      const tbody = document.getElementById("organizations-tbody");
+      if (!tbody) return;
+      if (!items || !items.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:24px;">No organizations onboarded yet.</td></tr>`;
+        return;
+      }
+      const formatBytes = (b) => {
+        if (!b) return "0 MB";
+        const gb = b / (1024 * 1024 * 1024);
+        if (gb >= 1) return gb.toFixed(2) + " GB";
+        return (b / (1024 * 1024)).toFixed(1) + " MB";
+      };
+
+      tbody.innerHTML = items.map(item => {
+        const org = item.organization || item;
+        const telem = item.telemetry || {};
+        const q = org.quotas || {};
+
+        const docPct = Math.min(100, Math.round(((telem.document_count || 0) / (q.max_documents || 10000)) * 100));
+        const storagePct = Math.min(100, Math.round(((telem.storage_bytes || 0) / (q.max_storage_bytes || 107374182400)) * 100));
+        const aiPct = Math.min(100, Math.round(((telem.ai_tokens || 0) / (q.max_ai_tokens || 20000000)) * 100));
+
+        const tierBadge = `<span class="badge" style="background:#1a73e8;color:#fff;font-size:0.72rem;">${escapeHtml(org.tier.replace(/_/g, " "))}</span>`;
+        const slaBadge = `<span class="badge" style="background:#5f6368;color:#fff;font-size:0.72rem;margin-left:4px;">${escapeHtml(org.support_tier.replace(/_/g, " "))}</span>`;
+
+        const incidentsBadge = (telem.flagged_incidents || 0) > 0
+          ? `<span class="badge" style="background:#d93025;color:#fff;font-weight:700;">${telem.flagged_incidents} Flagged Misuse</span>`
+          : `<span class="badge" style="background:#e6f4ea;color:#137333;">Clean (0 incidents)</span>`;
+
+        const ticketsBadge = (telem.open_support_tickets || 0) > 0
+          ? `<span class="badge" style="background:#fef7e0;color:#b06000;margin-top:4px;">${telem.open_support_tickets} Open Tickets</span>`
+          : `<span class="badge" style="background:#f1f3f4;color:#5f6368;margin-top:4px;">0 Open Tickets</span>`;
+
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:600;color:var(--text);">${escapeHtml(org.name)}</div>
+              <div style="font-size:0.82rem;color:var(--primary);font-family:monospace;">@${escapeHtml(org.domain)}</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:2px;">ID: <code>${escapeHtml(org.id)}</code></div>
+            </td>
+            <td>
+              <div>${tierBadge}</div>
+              <div style="margin-top:4px;">${slaBadge}</div>
+            </td>
+            <td>
+              <div style="font-size:0.86rem;font-weight:500;">${escapeHtml(org.contact_name)}</div>
+              <div style="font-size:0.82rem;color:var(--text-secondary);">&lt;${escapeHtml(org.contact_email)}&gt;</div>
+              ${org.contact_phone ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${escapeHtml(org.contact_phone)}</div>` : ""}
+            </td>
+            <td style="min-width:240px;">
+              <div style="font-size:0.8rem;margin-bottom:2px;display:flex;justify-content:space-between;">
+                <span>Docs: <b>${telem.document_count || 0}</b> / ${q.max_documents || 10000}</span>
+                <span style="color:var(--text-secondary);">${docPct}%</span>
+              </div>
+              <div style="background:#e8eaed;border-radius:3px;height:5px;width:100%;overflow:hidden;margin-bottom:6px;">
+                <div style="background:${docPct > 80 ? '#d93025' : 'var(--primary)'};width:${docPct}%;height:100%;"></div>
+              </div>
+
+              <div style="font-size:0.8rem;margin-bottom:2px;display:flex;justify-content:space-between;">
+                <span>Storage: <b>${formatBytes(telem.storage_bytes || 0)}</b> / ${formatBytes(q.max_storage_bytes || 107374182400)}</span>
+                <span style="color:var(--text-secondary);">${storagePct}%</span>
+              </div>
+              <div style="background:#e8eaed;border-radius:3px;height:5px;width:100%;overflow:hidden;margin-bottom:6px;">
+                <div style="background:${storagePct > 80 ? '#d93025' : '#1e8e3e'};width:${storagePct}%;height:100%;"></div>
+              </div>
+
+              <div style="font-size:0.78rem;color:var(--text-secondary);">
+                AI Tokens: <b>${(telem.ai_tokens || 0).toLocaleString()}</b> / ${(q.max_ai_tokens || 20000000).toLocaleString()} (${aiPct}%) &middot; Members: <b>${telem.member_count || 0}</b>/${q.max_members || 200} &middot; Exports Today: <b>${telem.exports_today || 0}</b>/${q.max_daily_exports || 500}
+              </div>
+            </td>
+            <td>
+              <div>${incidentsBadge}</div>
+              <div>${ticketsBadge}</div>
+            </td>
+            <td>
+              <div style="display:flex;gap:4px;flex-direction:column;">
+                ${currentUser && currentUser.is_admin ? `<button class="secondary" onclick="openQuotasModal('${escapeHtml(org.id)}')" style="padding:3px 8px;font-size:0.75rem;">Edit Quotas</button>` : ""}
+                <button class="secondary" onclick="openSupportModalForOrg('${escapeHtml(org.id)}')" style="padding:3px 8px;font-size:0.75rem;">New Ticket</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderMisuseIncidents(incidents) {
+      const tbody = document.getElementById("misuse-tbody");
+      if (!tbody) return;
+      if (!incidents || !incidents.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:24px;">No security misuse or anomalies detected. System operating normally.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = incidents.map(inc => {
+        const sevColor = inc.severity === "critical" ? "#d93025" : (inc.severity === "high" ? "#ea8600" : "#f9ab00");
+        const statusBadge = inc.status === "flagged"
+          ? `<span class="badge" style="background:#fce8e6;color:#c5221f;font-weight:700;">Flagged Active</span>`
+          : (inc.status === "quarantined"
+            ? `<span class="badge" style="background:#5f6368;color:#fff;font-weight:700;">Account Quarantined</span>`
+            : `<span class="badge" style="background:#e6f4ea;color:#137333;">${escapeHtml(inc.status)}</span>`);
+
+        return `
+          <tr>
+            <td>
+              <span class="badge" style="background:${sevColor};color:#fff;font-size:0.72rem;text-transform:uppercase;">${escapeHtml(inc.severity)}</span>
+              <div style="font-size:0.78rem;font-family:monospace;margin-top:4px;">${escapeHtml(inc.id)}</div>
+            </td>
+            <td>
+              <div style="font-weight:600;font-size:0.86rem;">${escapeHtml(inc.incident_type.replace(/_/g, " "))}</div>
+              ${inc.document_title ? `<div style="font-size:0.78rem;color:var(--text-secondary);">Doc: ${escapeHtml(inc.document_title)}</div>` : ""}
+            </td>
+            <td>
+              <div style="font-weight:500;font-size:0.86rem;">${escapeHtml(inc.actor_email)}</div>
+              ${inc.actor_id ? `<div style="font-size:0.76rem;color:var(--text-secondary);">ID: <code>${escapeHtml(inc.actor_id)}</code></div>` : ""}
+            </td>
+            <td style="max-width:280px;font-size:0.82rem;">
+              <div>${escapeHtml(inc.details)}</div>
+              ${inc.action_taken ? `<div style="margin-top:4px;padding:3px 6px;background:#f1f3f4;border-radius:3px;color:var(--text-secondary);font-size:0.78rem;">Action: ${escapeHtml(inc.action_taken)}</div>` : ""}
+            </td>
+            <td>
+              <div style="font-family:monospace;font-size:0.8rem;">${escapeHtml(inc.ip_address || "Internal")}</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);">${formatDate(inc.created_at)}</div>
+            </td>
+            <td>${statusBadge}</td>
+            <td>
+              ${inc.status === "flagged" ? `
+                <div style="display:flex;gap:4px;flex-direction:column;">
+                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'quarantine')" style="padding:3px 8px;font-size:0.75rem;background:#fce8e6;color:#c5221f;">Quarantine</button>
+                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'mitigate')" style="padding:3px 8px;font-size:0.75rem;">Mitigate</button>
+                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'dismiss')" style="padding:3px 8px;font-size:0.75rem;">Dismiss</button>
+                </div>
+              ` : `<span style="font-size:0.78rem;color:var(--text-secondary);">Remediated</span>`}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderSupportTickets(tickets) {
+      const tbody = document.getElementById("support-tickets-tbody");
+      if (!tbody) return;
+      if (!tickets || !tickets.length) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-secondary);padding:24px;">No support tickets recorded.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = tickets.map(t => {
+        const prioColor = t.priority === "critical" ? "#d93025" : (t.priority === "high" ? "#ea8600" : (t.priority === "standard" ? "#1a73e8" : "#5f6368"));
+        const statusBadge = t.status === "open"
+          ? `<span class="badge" style="background:#e6f4ea;color:#137333;font-weight:700;">Open</span>`
+          : (t.status === "in_investigation"
+            ? `<span class="badge" style="background:#fef7e0;color:#b06000;font-weight:700;">Under Investigation</span>`
+            : `<span class="badge" style="background:#f1f3f4;color:#5f6368;">Resolved</span>`);
+
+        return `
+          <tr>
+            <td><code>${escapeHtml(t.id)}</code></td>
+            <td>
+              <div style="font-weight:600;font-size:0.86rem;">${escapeHtml(t.org_name)}</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);"><code>${escapeHtml(t.org_id)}</code></div>
+            </td>
+            <td>
+              <div style="font-size:0.86rem;">${escapeHtml(t.user_name)}</div>
+              <div style="font-size:0.78rem;color:var(--text-secondary);">&lt;${escapeHtml(t.user_email)}&gt;</div>
+            </td>
+            <td><span class="badge" style="background:#e8f0fe;color:#174ea6;">${escapeHtml(t.category.replace(/_/g, " "))}</span></td>
+            <td><span class="badge" style="background:${prioColor};color:#fff;font-size:0.72rem;text-transform:uppercase;">${escapeHtml(t.priority)}</span></td>
+            <td style="max-width:260px;">
+              <div style="font-weight:600;font-size:0.86rem;">${escapeHtml(t.subject)}</div>
+              <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t.description)}</div>
+              <div style="font-size:0.74rem;color:var(--text-secondary);margin-top:2px;">${formatDate(t.created_at)}</div>
+            </td>
+            <td>${statusBadge}</td>
+            <td style="max-width:200px;font-size:0.8rem;">
+              ${t.resolution_notes ? escapeHtml(t.resolution_notes) : `<span style="color:var(--text-secondary);font-style:italic;">Pending response</span>`}
+            </td>
+            <td>
+              <button class="secondary" onclick="openTicketResolveModal('${escapeHtml(t.id)}', '${escapeHtml(t.status)}', '${escapeHtml(t.subject)}')" style="padding:3px 8px;font-size:0.75rem;">
+                ${t.status === "resolved" ? "Update Notes" : "Resolve / Respond"}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // Modal controls & handlers
+    window.openQuotasModal = function(orgId) {
+      currentEditingOrgId = orgId;
+      const found = organizationsList.find(i => (i.organization ? i.organization.id : i.id) === orgId);
+      const org = found ? (found.organization || found) : null;
+      if (!org) return;
+      document.getElementById("quotas-org-info").textContent = `${org.name} (${org.domain}) [${org.id}]`;
+      const q = org.quotas || {};
+      document.getElementById("quotas-max-docs").value = q.max_documents || 10000;
+      document.getElementById("quotas-max-storage-gb").value = Math.round((q.max_storage_bytes || 107374182400) / (1024 * 1024 * 1024));
+      document.getElementById("quotas-max-ai-tokens-m").value = Math.round((q.max_ai_tokens || 20000000) / 1000000);
+      document.getElementById("quotas-max-members").value = q.max_members || 200;
+      document.getElementById("quotas-max-exports").value = q.max_daily_exports || 500;
+      document.getElementById("org-quotas-modal").classList.remove("hidden");
+    };
+
+    window.openSupportModalForOrg = function(orgId) {
+      const orgSelect = document.getElementById("support-ticket-org-select");
+      if (orgSelect && orgId) orgSelect.value = orgId;
+      document.getElementById("org-support-modal").classList.remove("hidden");
+    };
+
+    window.openTicketResolveModal = function(ticketId, currentStatus, subject) {
+      currentResolvingTicketId = ticketId;
+      document.getElementById("resolve-ticket-info").textContent = `Ticket: ${ticketId} - ${subject}`;
+      document.getElementById("resolve-ticket-status").value = currentStatus || "resolved";
+      document.getElementById("resolve-ticket-notes").value = "";
+      document.getElementById("ticket-resolve-modal").classList.remove("hidden");
+    };
+
+    window.openMisuseActionModal = function(incidentId, action) {
+      currentMisuseIncidentId = incidentId;
+      document.getElementById("misuse-action-info").textContent = `Incident: ${incidentId}`;
+      document.getElementById("misuse-action-select").value = action || "quarantine";
+      document.getElementById("misuse-action-notes").value = "";
+      document.getElementById("misuse-action-modal").classList.remove("hidden");
+    };
+
+    // Close buttons
+    document.getElementById("org-onboard-close")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.add("hidden"));
+    document.getElementById("org-onboard-cancel")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.add("hidden"));
+    document.getElementById("open-onboard-org-btn")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.remove("hidden"));
+
+    document.getElementById("org-support-close")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.add("hidden"));
+    document.getElementById("org-support-cancel")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.add("hidden"));
+    document.getElementById("open-support-ticket-btn")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.remove("hidden"));
+
+    document.getElementById("ticket-resolve-close")?.addEventListener("click", () => document.getElementById("ticket-resolve-modal")?.classList.add("hidden"));
+    document.getElementById("ticket-resolve-cancel")?.addEventListener("click", () => document.getElementById("ticket-resolve-modal")?.classList.add("hidden"));
+
+    document.getElementById("org-quotas-close")?.addEventListener("click", () => document.getElementById("org-quotas-modal")?.classList.add("hidden"));
+    document.getElementById("org-quotas-cancel")?.addEventListener("click", () => document.getElementById("org-quotas-modal")?.classList.add("hidden"));
+
+    document.getElementById("misuse-action-close")?.addEventListener("click", () => document.getElementById("misuse-action-modal")?.classList.add("hidden"));
+    document.getElementById("misuse-action-cancel")?.addEventListener("click", () => document.getElementById("misuse-action-modal")?.classList.add("hidden"));
+
+    document.getElementById("refresh-orgs-btn")?.addEventListener("click", loadOrganizations);
+    document.getElementById("refresh-misuse-btn")?.addEventListener("click", loadOrganizations);
+    document.getElementById("refresh-tickets-btn")?.addEventListener("click", loadOrganizations);
+
+    // Form Submissions
+    document.getElementById("org-onboard-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const name = document.getElementById("onboard-org-name").value.trim();
+        const domain = document.getElementById("onboard-org-domain").value.trim();
+        const tier = document.getElementById("onboard-org-tier").value;
+        const support_tier = document.getElementById("onboard-org-sla").value;
+        const contact_name = document.getElementById("onboard-org-contact-name").value.trim();
+        const contact_email = document.getElementById("onboard-org-contact-email").value.trim();
+        const contact_phone = document.getElementById("onboard-org-contact-phone").value.trim() || null;
+
+        const max_documents = parseInt(document.getElementById("onboard-org-max-docs").value, 10) || 10000;
+        const max_storage_bytes = (parseInt(document.getElementById("onboard-org-max-storage-gb").value, 10) || 100) * 1024 * 1024 * 1024;
+        const max_ai_tokens = (parseInt(document.getElementById("onboard-org-max-ai-tokens-m").value, 10) || 20) * 1000000;
+        const max_members = parseInt(document.getElementById("onboard-org-max-members").value, 10) || 200;
+        const max_daily_exports = parseInt(document.getElementById("onboard-org-max-exports").value, 10) || 500;
+
+        await api("/api/organizations/onboard", {
+          method: "POST",
+          body: JSON.stringify({
+            name,
+            domain,
+            tier,
+            support_tier,
+            contact_name,
+            contact_email,
+            contact_phone,
+            quotas: {
+              max_documents,
+              max_storage_bytes,
+              max_ai_tokens,
+              max_members,
+              max_daily_exports,
+            }
+          })
+        });
+
+        document.getElementById("org-onboard-modal").classList.add("hidden");
+        showStatus("Organization " + name + " onboarded and activated successfully");
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to onboard organization: " + err.message, true);
+      }
+    });
+
+    document.getElementById("org-support-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const org_id = document.getElementById("support-ticket-org-select").value;
+        const category = document.getElementById("support-ticket-category").value;
+        const priority = document.getElementById("support-ticket-priority").value;
+        const subject = document.getElementById("support-ticket-subject").value.trim();
+        const description = document.getElementById("support-ticket-description").value.trim();
+
+        await api(`/api/organizations/${encodeURIComponent(org_id)}/support`, {
+          method: "POST",
+          body: JSON.stringify({ category, priority, subject, description })
+        });
+
+        document.getElementById("org-support-modal").classList.add("hidden");
+        document.getElementById("support-ticket-subject").value = "";
+        document.getElementById("support-ticket-description").value = "";
+        showStatus("Enterprise support ticket dispatched successfully");
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to submit support ticket: " + err.message, true);
+      }
+    });
+
+    document.getElementById("ticket-resolve-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentResolvingTicketId) return;
+      try {
+        const status = document.getElementById("resolve-ticket-status").value;
+        const resolution_notes = document.getElementById("resolve-ticket-notes").value.trim();
+
+        await api(`/api/organizations/support/${encodeURIComponent(currentResolvingTicketId)}/resolve`, {
+          method: "PUT",
+          body: JSON.stringify({ status, resolution_notes })
+        });
+
+        document.getElementById("ticket-resolve-modal").classList.add("hidden");
+        showStatus("Support ticket updated successfully");
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to update support ticket: " + err.message, true);
+      }
+    });
+
+    document.getElementById("org-quotas-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentEditingOrgId) return;
+      try {
+        const max_documents = parseInt(document.getElementById("quotas-max-docs").value, 10);
+        const max_storage_bytes = parseInt(document.getElementById("quotas-max-storage-gb").value, 10) * 1024 * 1024 * 1024;
+        const max_ai_tokens = parseInt(document.getElementById("quotas-max-ai-tokens-m").value, 10) * 1000000;
+        const max_members = parseInt(document.getElementById("quotas-max-members").value, 10);
+        const max_daily_exports = parseInt(document.getElementById("quotas-max-exports").value, 10);
+
+        await api(`/api/organizations/${encodeURIComponent(currentEditingOrgId)}/quotas`, {
+          method: "PUT",
+          body: JSON.stringify({
+            quotas: {
+              max_documents,
+              max_storage_bytes,
+              max_ai_tokens,
+              max_members,
+              max_daily_exports,
+            }
+          })
+        });
+
+        document.getElementById("org-quotas-modal").classList.add("hidden");
+        showStatus("Organization quotas updated successfully");
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to update quotas: " + err.message, true);
+      }
+    });
+
+    document.getElementById("misuse-action-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentMisuseIncidentId) return;
+      try {
+        const action = document.getElementById("misuse-action-select").value;
+        const notes = document.getElementById("misuse-action-notes").value.trim();
+
+        await api(`/api/admin/misuse/incidents/${encodeURIComponent(currentMisuseIncidentId)}/action`, {
+          method: "POST",
+          body: JSON.stringify({ action, notes })
+        });
+
+        document.getElementById("misuse-action-modal").classList.add("hidden");
+        showStatus("Misuse incident mitigation applied: " + action);
+        loadOrganizations();
+      } catch (err) {
+        showStatus("Failed to apply misuse action: " + err.message, true);
+      }
+    });
+
     checkAuth();
   </script>
 </body>
 </html>
-"#;
+"##;

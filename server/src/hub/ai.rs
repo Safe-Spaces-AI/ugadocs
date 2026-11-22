@@ -191,17 +191,24 @@ pub fn complete(
         "builtin" => run_builtin_assistant(req),
         "openai" | "ollama" | "gemini" => {
             if config.base_url.trim().is_empty() || config.base_url.starts_with("builtin://") {
-                run_builtin_assistant(req)
-            } else {
-                call_openai_compatible(&config.base_url, effective_key, &model, req)?
+                return Err((
+                    "provider_misconfigured",
+                    format!(
+                        "Provider `{}` needs an upstream base_url; the built-in assistant is only used when provider is exactly `builtin`",
+                        config.provider
+                    ),
+                ));
             }
+            call_openai_compatible(&config.base_url, effective_key, &model, req)?
         }
         "anthropic" => {
             if config.base_url.trim().is_empty() || config.base_url.starts_with("builtin://") {
-                run_builtin_assistant(req)
-            } else {
-                call_anthropic(&config.base_url, effective_key, &model, req)?
+                return Err((
+                    "provider_misconfigured",
+                    "Provider `anthropic` needs an upstream base_url; the built-in assistant is only used when provider is exactly `builtin`".to_owned(),
+                ));
             }
+            call_anthropic(&config.base_url, effective_key, &model, req)?
         }
         other => {
             return Err(("invalid_request", format!("unsupported provider '{other}'")));

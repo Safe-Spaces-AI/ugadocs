@@ -38,6 +38,28 @@ serde.workspace = true
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std"] }
 serde_json.workspace = true
+# Real side effects for the features the Hub advertises (`docs/182`, RM-64):
+#
+# * `tar` builds the backup archive that actually carries document bytes;
+# * `sha2` + `hmac` sign S3 requests (SigV4) so backups and snapshots reach MinIO/Ceph;
+# * `ureq` is the blocking HTTP client those uploads use (native-tls keeps the Windows
+#   GNU build free of a vendored OpenSSL; the Linux image installs `libssl-dev`);
+# * `lettre` is the SMTP client that speaks STARTTLS/AUTH and reports 5xx as failures
+#   instead of the old stub's unconditional "delivered".
+#
+# None of these are optional for a self-hosted Hub: a backup that stays on the disk it
+# is meant to protect, or an invitation reported as sent after a 550, is worse than no
+# feature at all.
+tar = { version = "0.4.44", default-features = false }
+sha2 = { version = "0.10.9", default-features = false }
+hmac = { version = "0.12.1", default-features = false }
+ureq = { version = "2.12.1", default-features = false, features = ["native-tls"] }
+lettre = { version = "0.11.19", default-features = false, features = [
+    "smtp-transport",
+    "native-tls",
+    "builder",
+    "hostname",
+] }
 
 [dev-dependencies]
 # The journal's guards drive a real relay through real chunks: a durability test that builds its
