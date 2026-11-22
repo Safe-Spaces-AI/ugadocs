@@ -125,16 +125,27 @@ pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 /// silently fall back to timestamps, process IDs, counters or other predictable values.
 #[must_use]
 pub fn random_bytes_32(domain: &str) -> [u8; 32] {
-    let mut entropy = [0u8; 32];
-    getrandom::getrandom(&mut entropy)
-        .expect("operating-system CSPRNG unavailable; refusing to mint security material");
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut entropy = [0u8; 32];
+        getrandom::getrandom(&mut entropy)
+            .expect("operating-system CSPRNG unavailable; refusing to mint security material");
 
-    // Domain separation preserves the existing API while the entropy itself comes exclusively
-    // from the operating system CSPRNG on every supported platform.
-    let mut input = Vec::with_capacity(domain.len() + entropy.len());
-    input.extend_from_slice(domain.as_bytes());
-    input.extend_from_slice(&entropy);
-    sha256(&input)
+        // Domain separation preserves the existing API while the entropy itself comes exclusively
+        // from the operating-system CSPRNG on every supported native platform.
+        let mut input = Vec::with_capacity(domain.len() + entropy.len());
+        input.extend_from_slice(domain.as_bytes());
+        input.extend_from_slice(&entropy);
+        sha256(&input)
+    }
+
+    // The Hub is a server-only component and is never run in WebAssembly. Keep workspace-wide
+    // WASM checks buildable without enabling a JavaScript entropy backend for server credentials.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = domain;
+        panic!("Hub cryptographic material generation is unavailable in WebAssembly builds");
+    }
 }
 
 /// Generates an opaque URL-safe random token with a human-readable prefix.
