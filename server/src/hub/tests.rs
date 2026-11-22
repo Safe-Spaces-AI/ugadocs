@@ -407,6 +407,17 @@ fn full_http_and_websocket_room_collaboration_round_trip() {
         }
         other => panic!("expected ServerMessage::Welcome, got {other:?}"),
     }
+
+    // An explicit restricted selection must revoke a previously public link.
+    let (restrict_status, restricted_json) = http_json(
+        addr,
+        "POST",
+        "/api/rooms/share",
+        Some(&session_token),
+        Some(r#"{"room_id":"engine_room","link_access":"restricted"}"#),
+    );
+    assert_eq!(restrict_status, 200);
+    assert_eq!(restricted_json["link_access"], "restricted");
 }
 
 fn http_json(
