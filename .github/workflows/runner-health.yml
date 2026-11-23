@@ -1,0 +1,123 @@
+# Runner health probe.
+#
+# Why this file exists
+# --------------------
+# Between 2026-11-22 and 2026-11-23 every job in `ci.yml` and `pages.yml` came
+# back `failure` with:
+#
+#   * `steps: []` and `runner_name: null` in the Jobs API,
+#   * `logs_url: null`, and a job-log download answering `BlobNotFound`,
+#   * a job annotation reading:
+#
+#       "The job was not started because recent account payments have failed
+#        or your spending limit needs to be increased."
+#
+# That is not a test failure and it is not a workflow-syntax failure: the job
+# never reached a runner. `steps: []` is the discriminator. A job that starts
+# and fails always records at least a `Set up job` step; a job that fails to be
+# provisioned records none, and has no log archive to download.
+#
+# This probe isolates the three possible layers with one dispatch:
+#
+#   1. the workflow file itself (this is deliberately trivial: checkout, echo,
+#      write a file, upload it);
+#   2. runner provisioning (a hosted `ubuntu-24.04` runner must be assigned);
+#   3. the log and artifact services (the summary and the uploaded artifact must
+#      both be readable afterwards).
+#
+# If this probe fails with `steps: []` and the billing annotation, the account
+# cannot start hosted runners and no change to `ci.yml` will help: see
+# `docs/15-CI-AND-RELEASE-GATES.md` ("Runner provisioning and Actions budget").
+# If the probe passes, the runner path is healthy and a failing `ci.yml` job
+# must be read as a real result.
+#
+# Cost: one job, well under two minutes. Manual only; never on push or schedule.
+
+name: Runner health
+
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: Why this probe is being run (recorded in the job summary)
+        required: false
+        default: manual runner health check
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: runner-probe
+    # The same label `ci.yml` and `pages.yml` use. If this runner cannot be
+    # provisioned, neither can any gate job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The first step after checkout is the cheapest possible proof that a
+      # runner was assigned: it cannot run without one, and its presence in the
+      # Jobs API is the thing that was missing on the failed runs.
+      - name: Prove the runner is assigned
+        run: |
+          echo "runner assigned: job started"
+          echo "probe reason: ${{ inputs.note }}"
+
+      - name: Record runner identity
+        shell: bash
+        run: |
+          {
+            echo "### Runner health probe"
+            echo ""
+            echo "| field | value |"
+            echo "| --- | --- |"
+            echo "| reason | \`${{ inputs.note }}\` |"
+            echo "| OS | \`$(uname -srm)\` |"
+            echo "| kernel | \`$(uname -r)\` |"
+            echo "| CPUs | \`$(nproc)\` |"
+            echo "| memory | \`$(free -h | awk '/^Mem:/ {print $2}')\` |"
+            echo "| disk free | \`$(df -h / | awk 'NR==2 {print $4}')\` |"
+            echo "| python | \`$(python3 --version 2>&1)\` |"
+            echo "| node | \`$(node --version 2>&1)\` |"
+            echo "| rustup | \`$(rustup --version 2>&1 | head -1)\` |"
+            echo "| commit | \`${GITHUB_SHA}\` |"
+            echo "| run | \`${GITHUB_RUN_ID}\` attempt \`${GITHUB_RUN_ATTEMPT}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+
+      # Artifacts exercise a different service from logs. An upload that
+      # succeeds but cannot be downloaded is exactly the failure mode that made
+      # the previous job-log archives unreadable, so the probe keeps the file
+      # small and the retention short.
+      - name: Write a probe artifact
+        shell: bash
+        run: |
+          mkdir -p runner-probe
+          {
+            echo "opendoc runner health probe"
+            echo "commit=${GITHUB_SHA}"
+            echo "run=${GITHUB_RUN_ID}"
+            echo "attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "reason=${{ inputs.note }}"
+          } > runner-probe/probe.txt
+          cat runner-probe/probe.txt
+
+      - name: Upload probe artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runner-health-probe
+          path: runner-probe/
+          retention-days: 1
+          if-no-files-found: error
+
+      # A deliberately failing switch for operators who need to confirm that a
+      # failure is reported as a failure (and not swallowed). Off by default.
+      - name: Confirm failure reporting
+        if: ${{ inputs.note == 'expect-failure' }}
+        run: |
+          echo "::error::deliberate failure requested by the probe input"
+          exit 1

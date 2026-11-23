@@ -97,10 +97,10 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     }
     .nav-tabs {
       display: flex;
-      gap: 8px;
+      gap: 4px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 0 24px;
+      padding: 0 16px;
       overflow-x: auto;
       white-space: nowrap;
       -webkit-overflow-scrolling: touch;
@@ -112,15 +112,16 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     .nav-tab {
       flex-shrink: 0;
       white-space: nowrap;
-      padding: 12px 16px;
+      padding: 10px 11px;
+      min-height: 44px;
       cursor: pointer;
       font-weight: 600;
-      font-size: 0.9rem;
+      font-size: 0.84rem;
       color: var(--text-secondary);
       border-bottom: 3px solid transparent;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       transition: color 0.15s, border-color 0.15s;
       touch-action: manipulation;
     }
@@ -202,11 +203,19 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     }
     button {
       cursor: pointer;
-      padding: 8px 18px;
+      padding: 8px 16px;
+      min-height: 38px;
       border-radius: var(--radius-pill);
       border: 1px solid transparent;
       font-weight: 600;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
+      line-height: 1.2;
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       background: var(--primary);
       color: #ffffff;
       box-shadow: var(--shadow-sm);
@@ -215,6 +224,14 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     button:hover {
       background: var(--primary-hover);
       box-shadow: var(--shadow-md);
+    }
+    button.btn-sm {
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      min-height: 38px;
+    }
+    input:not([type="checkbox"]):not([type="hidden"]), select {
+      min-height: 38px;
     }
     button.secondary {
       background: #ffffff;
@@ -241,6 +258,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      flex-wrap: wrap;
     }
     .status-msg {
       padding: 12px 16px;
@@ -276,8 +294,8 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     .quota-fill { height: 100%; background: var(--primary); width: 0%; }
     .quota-fill.warn { background: var(--warning); }
     .quota-fill.danger { background: var(--danger); }
-    .quota-mini { min-width: 150px; margin-bottom: 7px; }
-    .quota-mini:last-child { margin-bottom: 0; }
+    .quota-grid { display: grid; grid-template-columns: repeat(2, minmax(120px, 1fr)); gap: 8px 14px; }
+    .quota-mini { min-width: 115px; margin-bottom: 0; }
     .quota-mini .quota-label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.72rem; color: var(--text-secondary); }
     .quota-mini .quota-bar { height: 5px; margin-top: 2px; }
     .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -287,37 +305,39 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     .kpi-value { font-size: 1.5rem; font-weight: 700; margin: 6px 0 2px; color: #202124; }
     .kpi-sub { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.35; }
     .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-sm); min-height: 210px; }
+    .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-sm); }
     .chart-title { font-size: 0.9rem; font-weight: 700; margin: 0 0 4px 0; }
-    .chart-sub { font-size: 0.74rem; color: var(--text-secondary); margin: 0 0 12px 0; }
-    .bar-row { display: grid; grid-template-columns: minmax(70px, 110px) 1fr 58px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 0.76rem; }
-    .bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3c4043; }
+    .chart-sub { font-size: 0.74rem; color: var(--text-secondary); margin: 0 0 10px 0; }
+    .bar-row { display: grid; grid-template-columns: minmax(100px, 42%) 1fr auto; gap: 8px 10px; align-items: center; margin-bottom: 8px; font-size: 0.76rem; }
+    .bar-label { color: #3c4043; line-height: 1.25; overflow-wrap: anywhere; }
     .bar-track { height: 9px; background: #e8eaed; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: var(--primary); border-radius: 999px; }
-    .bar-value { text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-    .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; font-size: 0.72rem; color: var(--text-secondary); }
+    .bar-value { text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .badge-group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; font-size: 0.72rem; color: var(--text-secondary); }
     .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
     .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 12px 0 14px; }
     .filter-group { display: flex; flex-direction: column; gap: 4px; min-width: 130px; }
     .filter-group label { margin: 0; font-size: 0.72rem; color: var(--text-secondary); }
-    .filter-group input, .filter-group select { margin: 0; padding: 7px 10px; }
+    .filter-group input, .filter-group select { margin: 0; padding: 7px 10px; min-height: 38px; }
     .toolbar .grow { flex: 1; min-width: 200px; }
-    .table-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-    .link-btn { background: none; border: none; color: var(--primary); padding: 0; font-size: 0.78rem; font-weight: 600; box-shadow: none; }
+    .table-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .link-btn { background: none; border: none; color: var(--primary); padding: 4px 6px; min-height: 32px; font-size: 0.78rem; font-weight: 600; box-shadow: none; }
     .link-btn:hover { background: none; text-decoration: underline; box-shadow: none; }
     .empty-state { text-align: center; color: var(--text-secondary); padding: 24px; }
     .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); display: inline-block; margin-right: 6px; }
     .table-responsive { width: 100%; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th { text-align: left; padding: 10px 14px; background: var(--surface-variant); color: var(--text-secondary); font-weight: 600; border-bottom: 1px solid var(--border); }
-    td { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
     tr:hover { background: #fafafa; }
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(32,33,36,0.6); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+      position: fixed; inset: 0; background: rgba(32,33,36,0.6); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px;
     }
     .modal {
       width: 100%; max-width: 620px; background: #ffffff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow-md); max-height: 90vh; overflow-y: auto;
     }
+    .modal .row > div { flex: 1 1 150px; min-width: 140px; }
     .hidden { display: none !important; }
     .doc-item {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: #ffffff; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; transition: border-color 0.15s, box-shadow 0.15s;
@@ -328,27 +348,31 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .charts-grid { grid-template-columns: 1fr; }
     }
-    @media (max-width: 600px) {
-      .kpi-grid { grid-template-columns: 1fr; }
-      .bar-row { grid-template-columns: 90px 1fr 48px; }
-    }
     @media (max-width: 768px) {
       header { padding: 10px 16px; }
       .container { margin: 16px auto; padding: 0 14px; }
       .nav-tabs { padding: 0 14px; }
+      button:not(.link-btn), input:not([type="checkbox"]):not([type="hidden"]), select, .nav-tab { min-height: 42px !important; }
+      .filter-group input, .filter-group select { min-height: 42px; }
+      button.btn-sm { min-height: 42px !important; }
     }
     @media (max-width: 600px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+      .quota-grid { grid-template-columns: 1fr; }
+      .bar-row { grid-template-columns: minmax(90px, 44%) 1fr auto; }
       header { padding: 8px 12px; flex-wrap: wrap; gap: 8px; }
       .brand-wrap { gap: 8px; }
       .brand-name { font-size: 1.15rem; }
       .brand-tagline { display: none; }
       #header-user { font-size: 0.8rem; gap: 6px; }
-      #header-user button, #header-user a { font-size: 0.8rem; padding: 6px 10px; }
+      #header-user button, #header-user a { font-size: 0.8rem; padding: 6px 12px; }
+      #new-doc-title { width: 100% !important; min-width: 0; flex: 1 1 100%; }
       .doc-item { flex-direction: column; align-items: flex-start; gap: 10px; }
-      .doc-item > div:last-child { width: 100%; display: flex; justify-content: flex-end; gap: 8px; }
+      .doc-item > div:last-child { width: 100%; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
       .modal { padding: 16px; max-height: 94vh; width: 95%; }
+      .modal .row > input, .modal .row > select, .modal .row > button { flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; }
       input, select, textarea { font-size: 16px; padding: 10px 12px; }
-      button { padding: 10px 16px; min-height: 42px; }
+      button:not(.link-btn) { padding: 10px 16px; }
       .metrics-grid { grid-template-columns: 1fr; }
       #auth-view { margin: 20px auto !important; padding: 20px !important; }
     }
@@ -364,10 +388,10 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         <span class="brand-tagline">Uganda's Enterprise Docs</span>
       </div>
     </div>
-    <div class="row" id="header-user" class="hidden">
+    <div class="row hidden" id="header-user">
       <span id="user-pill" style="font-size:0.88rem;color:var(--text-secondary);font-weight:500;"></span>
       <a href="/editor.html" target="_blank" style="color:var(--primary);text-decoration:none;font-size:0.88rem;font-weight:600;display:flex;align-items:center;gap:4px;">
-        <span>Document Editor</span>
+        <span>Editor</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>
       </a>
       <button class="secondary" id="logout-btn" type="button">Sign Out</button>
@@ -377,34 +401,34 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
   <!-- Navigation Tabs (Authenticated Only) -->
   <nav class="nav-tabs hidden" id="hub-nav">
     <div class="nav-tab active" data-tab="docs">
-      <span>Documents &amp; Collaboration</span>
+      <span>Documents</span>
     </div>
     <div class="nav-tab" data-tab="migrate" id="nav-tab-migrate">
-      <span>Document Migration Suite</span>
+      <span>Migration</span>
     </div>
     <div class="nav-tab" data-tab="accounts" id="nav-tab-accounts">
-      <span>Account Management Suite</span>
+      <span>Accounts &amp; Usage</span>
     </div>
     <div class="nav-tab" data-tab="organizations" id="nav-tab-organizations">
-      <span>Organizations &amp; Support</span>
+      <span>Organizations</span>
     </div>
     <div class="nav-tab" data-tab="audit">
-      <span>Security &amp; Audit Trail</span>
+      <span>Security &amp; Audit</span>
     </div>
     <div class="nav-tab" data-tab="storage" id="nav-tab-storage">
-      <span>Storage &amp; Cloud Backups</span>
+      <span>Storage &amp; DR</span>
     </div>
     <div class="nav-tab" data-tab="email">
-      <span>Email Dispatch</span>
+      <span>Email</span>
     </div>
     <div class="nav-tab" data-tab="groups" id="nav-tab-groups">
-      <span>Email Groups</span>
+      <span>Groups</span>
     </div>
     <div class="nav-tab" data-tab="notifications" id="nav-tab-notifications">
-      <span>In-App Alerts &amp; Logs <span id="notif-badge" class="badge" style="display:none;background:#d93025;color:#fff;padding:2px 7px;border-radius:10px;font-size:11px;margin-left:4px;">0</span></span>
+      <span>Alerts <span id="notif-badge" class="badge" style="display:none;background:#d93025;color:#fff;padding:2px 7px;border-radius:10px;font-size:11px;margin-left:4px;">0</span></span>
     </div>
     <div class="nav-tab" data-tab="ai">
-      <span>Sovereign AI Copilot</span>
+      <span>AI Copilot</span>
     </div>
   </nav>
 
@@ -444,8 +468,8 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         <div class="row">
           <input id="new-doc-title" type="text" placeholder="New document title..." style="width:220px;margin-bottom:0;" />
           <button id="create-doc-btn" type="button">+ New Document</button>
-          <button id="import-doc-btn" type="button" class="secondary" title="Import external Word DOCX, ODT, RTF, TXT, PDF">
-            Import External Document
+          <button id="import-doc-btn" type="button" class="secondary" title="Import Word DOCX, ODT, RTF, TXT, or PDF">
+            Import Document
           </button>
           <input type="file" id="import-doc-input" accept=".docx,.odt,.rtf,.txt,.json,.pdf" style="display:none;" />
         </div>
@@ -453,16 +477,16 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div id="doc-list"></div>
 
       <div id="collab-config-card" class="card hidden" style="margin-top:24px;">
-        <h3 style="margin:0 0 6px 0;">Organization Documents &amp; Collaboration Policies</h3>
+        <h3 style="margin:0 0 6px 0;">Collaboration Policies</h3>
         <p style="color:var(--text-secondary);font-size:0.84rem;margin:0 0 14px 0;">
-          Administrative governance for sharing ceilings, maximum file import quotas, and default access.
+          Default link access, import size limits, and snapshot retention.
         </p>
         <form id="collab-config-form">
           <div class="row">
             <div style="flex:1;min-width:200px;">
-              <label for="collab-default-role">Default General Link Access</label>
+              <label for="collab-default-role">Default Link Access</label>
               <select id="collab-default-role">
-                <option value="restricted">Restricted (No link access)</option>
+                <option value="restricted">Restricted</option>
                 <option value="viewer">Viewer</option>
                 <option value="commenter">Commenter</option>
                 <option value="suggester">Suggester</option>
@@ -550,10 +574,10 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
           <div>
-            <h3 style="margin:0;">Account Management Suite</h3>
-            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">Search, filter, provision, suspend and adjust quotas with live usage bars.</p>
+            <h3 style="margin:0;">Accounts</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">Manage accounts, roles, statuses, and quotas.</p>
           </div>
-          <button id="provision-user-btn" type="button">+ Provision User Account</button>
+          <button id="provision-user-btn" type="button">+ Provision Account</button>
         </div>
         <div class="toolbar">
           <div class="filter-group grow">
@@ -671,39 +695,39 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     <!-- Tab 3: Security & Activity Audit Trail -->
     <section id="tab-audit" class="tab-pane hidden">
       <div id="security-config-card" class="card hidden" style="margin-bottom:20px;">
-        <h3 style="margin:0 0 6px 0;">Organization Perimeter Security, Geofencing &amp; Anti-Proxy Policy</h3>
+        <h3 style="margin:0 0 6px 0;">Perimeter Security &amp; Geofencing</h3>
         <p style="color:var(--text-secondary);font-size:0.84rem;margin:0 0 14px 0;">
-          Enforce national geofencing, reject anonymous VPN/proxy tunnels, and restrict organizational access to trusted domains.
+          Restrict access by country, VPN/proxy status, and organization domain.
         </p>
         <form id="security-config-form">
           <div class="row">
             <div style="flex:1;min-width:220px;">
-              <label for="sec-allowed-countries">Allowed Geofenced Countries (ISO-3166, e.g. UG, KE)</label>
+              <label for="sec-allowed-countries">Allowed Countries (ISO-3166, e.g. UG, KE)</label>
               <input id="sec-allowed-countries" type="text" placeholder="UG" />
             </div>
             <div style="flex:1;min-width:220px;">
-              <label for="sec-allowed-domains">Permitted Organization Email Domains</label>
+              <label for="sec-allowed-domains">Allowed Domains</label>
               <input id="sec-allowed-domains" type="text" placeholder="ugadocs.ug, go.ug, finance.go.ug" />
             </div>
           </div>
           <div class="row" style="margin-top:8px;">
-            <div style="flex:1;min-width:300px;">
-              <label for="sec-trusted-cidrs">Trusted Network CIDR Ranges</label>
+            <div style="flex:1;min-width:240px;">
+              <label for="sec-trusted-cidrs">Trusted Network CIDRs</label>
               <input id="sec-trusted-cidrs" type="text" placeholder="127.0.0.1/32, 10.0.0.0/8, 192.168.0.0/16" />
             </div>
           </div>
           <div class="row" style="margin-top:12px;">
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;margin-right:16px;">
               <input id="sec-geofence-enabled" type="checkbox" style="margin-bottom:0;" />
-              <span><strong>Enforce Global Geofencing</strong> (Deny foreign requests)</span>
+              <span><strong>Global Geofencing</strong> (block foreign IPs)</span>
             </label>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;margin-right:16px;">
               <input id="sec-block-proxies" type="checkbox" style="margin-bottom:0;" />
-              <span><strong>Strict Anti-Proxy</strong> (Block all VPN, Tor, and Proxy tunnels)</span>
+              <span><strong>Block VPNs &amp; Proxies</strong></span>
             </label>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;">
               <input id="sec-enforce-domain" type="checkbox" style="margin-bottom:0;" />
-              <span><strong>Strict Domain Enforcement</strong> (Mandatory org email match)</span>
+              <span><strong>Enforce Org Domains</strong></span>
             </label>
           </div>
           <div class="row" style="margin-top:16px;">
@@ -716,13 +740,13 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;">Enterprise Activity &amp; Security Audit Trail</h3>
+            <h3 style="margin:0;">Security Audit Trail</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Immutable log of authentication, document creation, sharing changes, geofence blocks, and security events.
+              Authentication, document, sharing, and security block events.
             </p>
           </div>
           <div class="row">
-            <button class="secondary" id="refresh-audit-btn" type="button">↻ Refresh Trail</button>
+            <button class="secondary" id="refresh-audit-btn" type="button">Refresh</button>
             <button id="audit-export-csv-btn" type="button" style="background:var(--success);">Export CSV</button>
           </div>
         </div>
@@ -730,23 +754,23 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         <div style="background:var(--surface-variant);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;margin-bottom:14px;">
           <div class="row" style="gap:10px;align-items:flex-end;">
             <div style="flex:1;min-width:140px;">
-              <label for="audit-filter-action" style="margin-bottom:2px;font-size:0.78rem;">Filter Action</label>
-              <input id="audit-filter-action" type="text" placeholder="e.g. security, login, create" style="margin-bottom:0;padding:6px 10px;" />
+              <label for="audit-filter-action" style="margin-bottom:2px;font-size:0.78rem;">Action</label>
+              <input id="audit-filter-action" type="text" placeholder="security, login, create" style="margin-bottom:0;" />
             </div>
-            <div style="width:110px;">
+            <div style="flex:0 1 110px;min-width:95px;">
               <label for="audit-filter-country" style="margin-bottom:2px;font-size:0.78rem;">Country</label>
-              <input id="audit-filter-country" type="text" placeholder="e.g. UG, US" style="margin-bottom:0;padding:6px 10px;" />
+              <input id="audit-filter-country" type="text" placeholder="UG, US" style="margin-bottom:0;" />
             </div>
             <div style="flex:1;min-width:150px;">
               <label for="audit-filter-actor" style="margin-bottom:2px;font-size:0.78rem;">Actor</label>
-              <input id="audit-filter-actor" type="text" placeholder="email or user id" style="margin-bottom:0;padding:6px 10px;" />
+              <input id="audit-filter-actor" type="text" placeholder="email or user ID" style="margin-bottom:0;" />
             </div>
             <div style="flex:1;min-width:160px;">
-              <label for="audit-filter-search" style="margin-bottom:2px;font-size:0.78rem;">Search Text</label>
-              <input id="audit-filter-search" type="text" placeholder="Search actor, target, IP..." style="margin-bottom:0;padding:6px 10px;" />
+              <label for="audit-filter-search" style="margin-bottom:2px;font-size:0.78rem;">Search</label>
+              <input id="audit-filter-search" type="text" placeholder="Search actor, target, IP..." style="margin-bottom:0;" />
             </div>
-            <button class="secondary" id="audit-apply-filters-btn" type="button" style="margin-bottom:0;padding:6px 14px;">Filter</button>
-            <button class="secondary" id="audit-reset-filters-btn" type="button" style="margin-bottom:0;padding:6px 14px;">Reset</button>
+            <button class="secondary" id="audit-apply-filters-btn" type="button" style="margin-bottom:0;">Filter</button>
+            <button class="secondary" id="audit-reset-filters-btn" type="button" style="margin-bottom:0;">Reset</button>
           </div>
         </div>
         <div class="table-responsive">
@@ -770,9 +794,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     <!-- Tab 4: Email Dispatch -->
     <section id="tab-email" class="tab-pane hidden">
       <div class="card">
-        <h3>SMTP Email Dispatch Configuration</h3>
+        <h3>SMTP Email Dispatch</h3>
         <p style="color:var(--text-secondary);font-size:0.84rem;margin-top:0;">
-          Configure outbound mail delivery for collaboration invitations, access grants, and security notices.
+          Configure outbound mail delivery for invites and alerts.
         </p>
         <form id="email-config-form">
           <div class="row">
@@ -804,7 +828,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             </div>
             <div style="display:flex;align-items:center;gap:8px;margin-top:14px;">
               <input id="smtp-enabled" type="checkbox" style="width:auto;margin-bottom:0;" />
-              <label for="smtp-enabled" style="margin-bottom:0;cursor:pointer;">Enable Outbound Delivery (If disabled, emails are safely logged to Outbox)</label>
+              <label for="smtp-enabled" style="margin-bottom:0;cursor:pointer;">Enable Outbound Delivery (logged to Outbox when off)</label>
             </div>
           </div>
           <div class="row" style="margin-top:12px;">
@@ -840,10 +864,10 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           <div>
             <h3 style="margin:0;">Email Distribution Groups</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Create custom distribution lists of colleagues and teams to quickly share documents and restrict access.
+              Reusable recipient lists for document sharing and access control.
             </p>
           </div>
-          <button class="secondary" id="refresh-groups-btn" type="button">↻ Refresh Groups</button>
+          <button class="secondary" id="refresh-groups-btn" type="button">Refresh</button>
         </div>
 
         <form id="create-group-form" style="margin-bottom:20px;padding:16px;background:var(--surface-variant);border-radius:var(--radius-sm);">
@@ -890,14 +914,14 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
           <div>
-            <h3 style="margin:0;">In-App Activity &amp; Security Alerts</h3>
+            <h3 style="margin:0;">Activity &amp; Security Alerts</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Real-time audit log of file shares, collaborator logins, download alerts, and blocked attempts for your documents.
+              Shares, collaborator logins, downloads, and blocked attempts across your documents.
             </p>
           </div>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="secondary" id="mark-all-read-btn" type="button">Mark All Read</button>
-            <button class="secondary" id="refresh-notifs-btn" type="button">↻ Refresh</button>
+            <button class="secondary" id="refresh-notifs-btn" type="button">Refresh</button>
           </div>
         </div>
 
@@ -924,25 +948,25 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <h2>Sovereign AI Provider &amp; Co-Editor</h2>
         <p style="color:var(--text-secondary);font-size:0.86rem;margin-top:0;">
-          Configure local or cloud AI models for document synthesis, translations, and co-authoring.
+          Configure local or enterprise AI models for drafting, translation, and co-authoring.
         </p>
         <form id="ai-config-form">
           <div class="row">
             <div style="flex:1;min-width:200px;">
               <label for="ai-provider">Engine / Provider</label>
               <select id="ai-provider">
-                <option value="builtin">Built-in Deterministic Assistant (Zero-Key / Offline Sovereign)</option>
-                <option value="ollama">Ollama Local Server (http://127.0.0.1:11434/v1)</option>
-                <option value="openai">OpenAI / Enterprise vLLM (/v1/chat/completions)</option>
-                <option value="gemini">Google Gemini OpenAI-Compatible</option>
-                <option value="anthropic">Anthropic Claude (/v1/messages)</option>
+                <option value="builtin">Built-in Assistant (Offline Sovereign)</option>
+                <option value="ollama">Ollama Local (127.0.0.1:11434/v1)</option>
+                <option value="openai">OpenAI / Enterprise vLLM</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="anthropic">Anthropic Claude</option>
               </select>
             </div>
             <div style="flex:1;min-width:200px;">
               <label for="ai-model">Model Name</label>
               <input id="ai-model" type="text" placeholder="ugadocs-sovereign-v1" />
             </div>
-            <div style="width:160px;">
+            <div style="flex:0 1 190px;min-width:170px;">
               <label for="ai-edit-mode">Edit Mode</label>
               <select id="ai-edit-mode">
                 <option value="suggest">Tracked Suggestions</option>
@@ -951,13 +975,13 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             </div>
           </div>
           <div class="row">
-            <div style="flex:1;min-width:240px;">
+            <div style="flex:1;min-width:220px;">
               <label for="ai-base-url">Upstream Endpoint URL</label>
               <input id="ai-base-url" type="text" placeholder="http://127.0.0.1:11434/v1 or https://api.openai.com/v1" />
             </div>
-            <div style="flex:1;min-width:240px;">
-              <label for="ai-api-key">API Key (stored securely on server)</label>
-              <input id="ai-api-key" type="password" placeholder="Leave blank to preserve existing key" />
+            <div style="flex:1;min-width:220px;">
+              <label for="ai-api-key">API Key (stored on server)</label>
+              <input id="ai-api-key" type="password" placeholder="Leave blank to keep existing key" />
             </div>
           </div>
           <div class="row">
@@ -972,7 +996,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         <div class="space-between" style="margin-bottom:12px;flex-wrap:wrap;gap:10px;">
           <div>
             <h3 style="margin:0;">AI Usage &amp; Token Audit</h3>
-            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">Privacy-preserving records from every AI request; prompts and document text are never stored.</p>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">Token records only; prompts and document text are never stored.</p>
           </div>
           <button class="secondary" id="refresh-ai-audit-btn" type="button">Refresh Audit</button>
         </div>
@@ -1001,20 +1025,20 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">Universal Document Migration Suite</h3>
+            <h3 style="margin:0;">Document Migration Suite</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Migrate existing documents from Google Docs, Google Drive, Microsoft Office 365, or bulk document archives directly into Ugadocs.
+              Import from Google Docs, remote URLs, or local batch archives.
             </p>
           </div>
           <span class="badge badge-primary">Enterprise Importer</span>
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:20px;margin-top:16px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr));gap:20px;margin-top:16px;">
           <!-- Card 1: Google Docs / Drive -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
             <h4 style="margin:0 0 8px 0;">Google Docs &amp; Drive Importer</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
-              Paste any Google Docs shareable URL or document ID. Ugadocs downloads the complete DOCX stream with headings, formatting, and tables intact.
+              Paste a Google Docs URL or ID to import DOCX with headings, formatting, and tables.
             </p>
             <form id="migrate-gdocs-form">
               <label for="gdocs-url">Google Docs URL or Document ID</label>
@@ -1031,7 +1055,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
             <h4 style="margin:0 0 8px 0;">External Document URL Importer</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
-              Import documents hosted on web servers, SharePoint, OneDrive, or internal intranet URLs (DOCX, ODT, RTF, PDF, TXT).
+              Fetch DOCX, ODT, RTF, PDF, or TXT from SharePoint, OneDrive, or intranet URLs.
             </p>
             <form id="migrate-url-form">
               <label for="ext-url">Public or Protected File URL</label>
@@ -1046,9 +1070,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
 
           <!-- Card 3: Batch Local Files Archive -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">Batch Enterprise Documents Migration</h4>
+            <h4 style="margin:0 0 8px 0;">Batch File Migration</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
-              Select multiple documents simultaneously to migrate legacy folder archives into Ugadocs in one operation.
+              Upload multiple local files to migrate folders in a single batch.
             </p>
             <form id="migrate-batch-form">
               <label for="batch-files-input">Select Multiple Documents (.docx, .odt, .pdf, .txt)</label>
@@ -1066,13 +1090,12 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;">
           <div>
-            <h3 style="margin:0;">Sovereign Ugandan Storage &amp; In-Country Disaster Recovery (DR)</h3>
+            <h3 style="margin:0;">Sovereign Storage &amp; Disaster Recovery</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Persist document journals and snapshot states to sovereign local storage or sync to S3-compatible cloud providers (AWS, MinIO, Cloudflare R2, GCS).
-              Persist document journals and snapshot states strictly within Ugandan national borders (e.g. NITA-U National Data Centre Kampala, Raxio Tier III Namanve) with dual-site in-country Disaster Recovery (DR) replication to Jinja. Rejects foreign cloud storage (AWS/GCP/Azure) to preserve complete national data sovereignty.
+              Persist journals and snapshots locally or on domestic S3/MinIO endpoints with in-country DR replication. Foreign cloud endpoints (AWS, GCP, Azure) are rejected.
             </p>
           </div>
-          <button id="create-backup-btn" type="button" style="background:var(--success);">Create Backup Vault Now</button>
+          <button id="create-backup-btn" type="button" style="background:var(--success);">Create Backup</button>
         </div>
 
         <form id="storage-config-form" style="margin-top:16px;">
@@ -1080,9 +1103,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             <div style="flex:1;min-width:200px;">
               <label for="storage-driver">Storage Backend Driver</label>
               <select id="storage-driver">
-                <option value="local">Sovereign Local Disk (Root Directory)</option>
-                <option value="s3">S3-Compatible Object Store (MinIO / Ceph / R2)</option>
-                <option value="uganda_domestic">Ugandan In-Country Object Vault (MinIO/Ceph in Uganda)</option>
+                <option value="local">Local Disk (Root Directory)</option>
+                <option value="s3">S3-Compatible Object Store (MinIO / Ceph)</option>
+                <option value="uganda_domestic">In-Country Object Vault (MinIO / Ceph)</option>
               </select>
             </div>
             <div style="flex:1;min-width:220px;">
@@ -1120,7 +1143,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
                 <input id="storage-enforce-domestic" type="checkbox" style="margin:0;width:auto;" checked />
                 <span>Enforce domestic-only sovereignty (reject foreign AWS/GCP/Azure endpoints)</span>
               </label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;font-weight:600;margin:0 0 0 24px;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.86rem;font-weight:600;margin:0;">
                 <input id="storage-dr-enabled" type="checkbox" style="margin:0;width:auto;" />
                 <span>Enable secondary in-country DR replication</span>
               </label>
@@ -1175,13 +1198,12 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;">Sovereign Vault Backups &amp; Snapshots</h3>
+            <h3 style="margin:0;">Vault Backups &amp; Snapshots</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Immutable state snapshots containing documents, permissions, and security policies ready for instant restoration.
-              Immutable state snapshots containing documents, permissions, and security policies replicated in-country.
+              Snapshots containing documents, permissions, and security policies replicated in-country.
             </p>
           </div>
-          <button class="secondary" id="refresh-backups-btn" type="button">↻ Refresh Backups</button>
+          <button class="secondary" id="refresh-backups-btn" type="button">Refresh</button>
         </div>
         <div class="table-responsive">
           <table>
@@ -1208,15 +1230,15 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
           <div>
-            <h3 style="margin:0;">Enterprise Organizations, Usage Quotas &amp; Support Desk</h3>
+            <h3 style="margin:0;">Organizations &amp; Support Desk</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Multi-tenant organization onboarding, clean resource allocation ceilings, real-time telemetry, dedicated enterprise support desk, and automated security misuse monitoring.
+              Organization quotas, live usage telemetry, support tickets, and misuse controls.
             </p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="primary" id="open-onboard-org-btn" type="button">+ Onboard Organization</button>
-            <button class="secondary" id="open-support-ticket-btn" type="button">+ Open Support Ticket</button>
-            <button class="secondary" id="refresh-orgs-btn" type="button">Refresh Data</button>
+            <button class="primary" id="open-onboard-org-btn" type="button">+ Onboard Org</button>
+            <button class="secondary" id="open-support-ticket-btn" type="button">+ Support Ticket</button>
+            <button class="secondary" id="refresh-orgs-btn" type="button">Refresh</button>
           </div>
         </div>
 
@@ -1245,12 +1267,12 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card" id="misuse-incidents-card">
         <div class="space-between" style="margin-bottom:12px;flex-wrap:wrap;gap:10px;">
           <div>
-            <h3 style="margin:0;">Automated Misuse Monitoring &amp; Threat Quarantine</h3>
+            <h3 style="margin:0;">Misuse Monitoring &amp; Quarantine</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Real-time anomaly detection for rapid bulk exports, proxy/VPN bypass attempts, privilege escalation bursts, and quota abuse with instant quarantine enforcement.
+              Flags rapid exports, proxy bypass attempts, privilege bursts, and quota abuse.
             </p>
           </div>
-          <button class="secondary" id="refresh-misuse-btn" type="button">Refresh Incidents</button>
+          <button class="secondary" id="refresh-misuse-btn" type="button">Refresh</button>
         </div>
         <div class="table-responsive">
           <table>
@@ -1274,12 +1296,12 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       <div class="card">
         <div class="space-between" style="margin-bottom:12px;flex-wrap:wrap;gap:10px;">
           <div>
-            <h3 style="margin:0;">Sovereign Enterprise Support &amp; Assistance Desk</h3>
+            <h3 style="margin:0;">Enterprise Support Desk</h3>
             <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">
-              Dedicated 24/7 technical assistance for document migrations, disaster recovery failover, security DLP policy audits, and quota adjustments.
+              Tickets for migrations, disaster recovery failover, DLP audits, and quota adjustments.
             </p>
           </div>
-          <button class="secondary" id="refresh-tickets-btn" type="button">Refresh Tickets</button>
+          <button class="secondary" id="refresh-tickets-btn" type="button">Refresh</button>
         </div>
         <div class="table-responsive">
           <table>
@@ -1311,17 +1333,17 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
   </footer>
 
   <!-- Share / Invite Modal -->
-  <div id="share-modal" class="modal-backdrop">
+  <div id="share-modal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="space-between" style="margin-bottom:14px;">
         <h3 id="share-modal-title" style="margin:0;">Share with People &amp; Groups</h3>
         <button type="button" class="secondary" id="share-modal-close">Close</button>
       </div>
 
-      <label for="share-target-email">Invite People by Email or Local Network IP (LAN)</label>
+      <label for="share-target-email">Invite by Email or LAN IP</label>
       <div class="row" style="margin-bottom:10px;">
-        <input id="share-target-email" type="text" placeholder="colleague@ministry.go.ug or 192.168.1.50" style="margin-bottom:0;flex:1;" />
-        <select id="share-target-role" style="margin-bottom:0;width:130px;">
+        <input id="share-target-email" type="text" placeholder="colleague@ministry.go.ug or 192.168.1.50" style="margin-bottom:0;flex:1 1 200px;min-width:180px;" />
+        <select id="share-target-role" style="margin-bottom:0;flex:0 1 135px;min-width:120px;">
           <option value="editor">Editor</option>
           <option value="commenter">Commenter</option>
           <option value="viewer">Viewer</option>
@@ -1331,14 +1353,14 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       </div>
 
       <div style="margin-bottom:12px;">
-        <label for="share-group-select" style="font-size:0.82rem;color:var(--text-secondary);">Or select from an Email Group / Distribution List:</label>
+        <label for="share-group-select" style="font-size:0.82rem;color:var(--text-secondary);">Or choose an Email Group:</label>
         <select id="share-group-select" style="margin-bottom:6px;">
           <option value="">-- Choose Email Group (Optional) --</option>
         </select>
         <div id="share-group-members-container" class="hidden" style="margin-top:6px;padding:8px 12px;background:var(--surface-variant);border-radius:var(--radius-sm);">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
             <span style="font-size:0.8rem;font-weight:600;">Select Members to Invite:</span>
-            <button type="button" class="secondary" id="share-group-select-all" style="padding:2px 8px;font-size:0.75rem;">Toggle All</button>
+            <button type="button" class="secondary btn-sm" id="share-group-select-all">Toggle All</button>
           </div>
           <div id="share-group-checkboxes" style="display:flex;flex-wrap:wrap;gap:8px;max-height:120px;overflow-y:auto;"></div>
         </div>
@@ -1349,18 +1371,18 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
 
       <label for="share-link-access">General Access</label>
       <div class="row" style="margin-bottom:12px;">
-        <select id="share-link-access" style="margin-bottom:0;flex:1;">
-          <option value="restricted">Restricted (Only people with access can open with link)</option>
-          <option value="viewer">Anyone with the link can View</option>
-          <option value="commenter">Anyone with the link can Comment</option>
-          <option value="suggester">Anyone with the link can Suggest</option>
-          <option value="editor">Anyone with the link can Edit</option>
+        <select id="share-link-access" style="margin-bottom:0;flex:1 1 200px;min-width:180px;">
+          <option value="restricted">Restricted (invited only)</option>
+          <option value="viewer">Anyone with link: View</option>
+          <option value="commenter">Anyone with link: Comment</option>
+          <option value="suggester">Anyone with link: Suggest</option>
+          <option value="editor">Anyone with link: Edit</option>
         </select>
         <button type="button" class="secondary" id="share-save-access-btn" style="margin-bottom:0;">Update Access</button>
       </div>
 
       <div class="row" style="margin-bottom:14px;">
-        <input id="share-link-url" type="text" readonly style="margin-bottom:0;flex:1;background:var(--surface-variant);" />
+        <input id="share-link-url" type="text" readonly style="margin-bottom:0;flex:1 1 200px;min-width:180px;background:var(--surface-variant);" />
         <button type="button" class="secondary" id="share-copy-link-btn" style="margin-bottom:0;">Copy Link</button>
       </div>
 
@@ -1688,7 +1710,8 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     function formatBytes(bytes) {
       if (!bytes || bytes < 1024) return (bytes || 0) + " B";
       if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+      if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+      return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
     }
 
     function formatDate(ts) {
@@ -1701,25 +1724,71 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("hidden");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    }
+
+    document.querySelectorAll(".modal-backdrop").forEach(backdrop => {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) backdrop.classList.add("hidden");
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach(m => m.classList.add("hidden"));
+    });
+
+    function debounce(fn, delayMs = 150) {
+      let timer = null;
+      return (...args) => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delayMs);
+      };
+    }
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      const chunks = [];
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+      }
+      return btoa(chunks.join(""));
+    }
+
+    function activateTab(tabName) {
+      document.querySelectorAll(".nav-tab").forEach(t => {
+        t.classList.toggle("active", t.dataset.tab === tabName);
+      });
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.add("hidden"));
+      document.getElementById("tab-" + tabName)?.classList.remove("hidden");
+
+      if (tabName === "accounts") loadAccounts();
+      if (tabName === "ai") {
+        loadAiConfig();
+        loadAiAudit();
+      }
+      if (tabName === "audit") {
+        if (currentUser && currentUser.is_admin) loadSecurityConfig();
+        loadAudit();
+      }
+      if (tabName === "storage") loadStorage();
+      if (tabName === "email") loadEmail();
+      if (tabName === "groups") loadGroups();
+      if (tabName === "notifications") loadNotifications();
+      if (tabName === "organizations") loadOrganizations();
+    }
+
     // Navigation Tabs
     document.querySelectorAll(".nav-tab").forEach(tab => {
-      tab.addEventListener("click", () => {
-        document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
-        document.querySelectorAll(".tab-pane").forEach(p => p.classList.add("hidden"));
-        tab.classList.add("active");
-        const targetId = "tab-" + tab.dataset.tab;
-        const target = document.getElementById(targetId);
-        if (target) target.classList.remove("hidden");
-
-        if (tab.dataset.tab === "accounts") loadAccounts();
-        if (tab.dataset.tab === "ai") loadAiAudit();
-        if (tab.dataset.tab === "audit") loadAudit();
-        if (tab.dataset.tab === "storage") loadStorage();
-        if (tab.dataset.tab === "email") loadEmail();
-        if (tab.dataset.tab === "groups") loadGroups();
-        if (tab.dataset.tab === "notifications") loadNotifications();
-        if (tab.dataset.tab === "organizations") loadOrganizations();
-      });
+      tab.addEventListener("click", () => activateTab(tab.dataset.tab));
     });
 
     async function checkAuth() {
@@ -1763,11 +1832,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         document.getElementById("collab-config-card").classList.remove("hidden");
         document.getElementById("security-config-card").classList.remove("hidden");
         loadCollabConfig();
-        loadSecurityConfig();
       }
 
       loadDocuments();
-      loadAiConfig();
       loadNotifications();
     }
 
@@ -1909,31 +1976,30 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
 
     function svgBars(rows, formatter, defaultColor) {
       if (!rows.length) return `<div class="empty-state">No data yet.</div>`;
-      const width = 320, rowH = 25, labelW = 100, barW = 150, height = rows.length * rowH + 6;
       const max = Math.max(...rows.map(r => r.value), 1);
-      const body = rows.map((row, index) => {
-        const y = 4 + index * rowH;
-        const w = Math.max(2, Math.round((row.value / max) * barW));
-        return `<text x="0" y="${y + 13}" font-size="10" fill="#5f6368">${escapeHtml(String(row.label).slice(0, 15))}</text>
-          <rect x="${labelW}" y="${y + 4}" width="${barW}" height="10" rx="5" fill="#e8eaed"></rect>
-          <rect x="${labelW}" y="${y + 4}" width="${w}" height="10" rx="5" fill="${row.color || defaultColor}"></rect>
-          <text x="${width}" y="${y + 13}" font-size="10" text-anchor="end" fill="#5f6368">${escapeHtml(formatter(row.value))}</text>`;
+      return rows.map(row => {
+        const pct = Math.max(3, Math.round((row.value / max) * 100));
+        const label = String(row.label || "");
+        return `<div class="bar-row">
+          <div class="bar-label" title="${escapeHtml(label)}">${escapeHtml(label)}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${row.color || defaultColor};"></div></div>
+          <div class="bar-value">${escapeHtml(formatter(row.value))}</div>
+        </div>`;
       }).join("");
-      return `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img" aria-label="bar chart">${body}</svg>`;
     }
 
     function svgStacked(entries, total) {
       if (!entries.length || total <= 0) return `<div class="empty-state">No AI usage recorded yet.</div>`;
-      const width = 320, height = 42;
+      const width = 320, height = 20;
       let x = 0;
       const segments = entries.map(entry => {
         const w = Math.max(1, Math.round((entry.value / total) * width));
-        const rect = `<rect x="${x}" y="6" width="${w}" height="18" fill="${entry.color}"></rect>`;
+        const rect = `<rect x="${x}" y="2" width="${w}" height="16" fill="${entry.color}"></rect>`;
         x += w;
         return rect;
       }).join("");
       return `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img" aria-label="stacked token chart">
-        <rect x="0" y="6" width="${width}" height="18" rx="4" fill="#e8eaed"></rect>${segments}</svg>`;
+        <rect x="0" y="2" width="${width}" height="16" rx="4" fill="#e8eaed"></rect>${segments}</svg>`;
     }
 
     function renderTelemetry(metrics) {
@@ -2006,7 +2072,10 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       const providerTotal = providerEntries.reduce((sum, entry) => sum + entry.value, 0);
       document.getElementById("chart-ai").innerHTML = svgStacked(providerEntries, providerTotal);
       document.getElementById("ai-provider-legend").innerHTML = providerEntries.length
-        ? providerEntries.map(entry => `<span><span class="legend-dot" style="background:${entry.color}"></span>${escapeHtml(entry.name)}: ${entry.value.toLocaleString()}</span>`).join("")
+        ? providerEntries.map(entry => {
+            const share = providerTotal > 0 ? Math.round((entry.value / providerTotal) * 100) : 0;
+            return `<span><span class="legend-dot" style="background:${entry.color}"></span>${escapeHtml(entry.name)}: ${entry.value.toLocaleString()} (${share}%)</span>`;
+          }).join("")
         : "";
       const purposeEntries = Object.entries(ai.by_purpose || {})
         .sort((a, b) => b[1] - a[1])
@@ -2014,7 +2083,10 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       const purposeTotal = purposeEntries.reduce((sum, entry) => sum + entry.value, 0);
       document.getElementById("chart-ai-purpose").innerHTML = svgStacked(purposeEntries, purposeTotal);
       document.getElementById("ai-purpose-legend").innerHTML = purposeEntries.length
-        ? purposeEntries.map(entry => `<span><span class="legend-dot" style="background:${entry.color}"></span>${escapeHtml(entry.name)}: ${entry.value.toLocaleString()}</span>`).join("")
+        ? purposeEntries.map(entry => {
+            const share = purposeTotal > 0 ? Math.round((entry.value / purposeTotal) * 100) : 0;
+            return `<span><span class="legend-dot" style="background:${entry.color}"></span>${escapeHtml(entry.name)}: ${entry.value.toLocaleString()} (${share}%)</span>`;
+          }).join("")
         : "";
 
       const actionEntries = Object.entries(security.by_action || {})
@@ -2067,14 +2139,14 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           <td>${statusBadge}</td>
           <td><span class="badge ${pct >= 100 ? "badge-danger" : pct >= 80 ? "badge" : "badge-success"}" style="${pct >= 80 && pct < 100 ? "background:#fff3cd;color:#8a5300;border:1px solid #ffe08a;" : ""}">${pct}%</span>
             <div class="quota-bar" style="margin-top:6px;"><div class="quota-fill ${quotaClass(pct)}" style="width:${pct}%"></div></div></td>
-          <td>${quotaMini("Docs", usage.documents_count || 0, quotas.max_documents || 0, value => String(value))}
+          <td><div class="quota-grid">${quotaMini("Docs", usage.documents_count || 0, quotas.max_documents || 0, value => String(value))}
             ${quotaMini("Storage", usage.storage_bytes || 0, quotas.max_storage_bytes || 0, formatBytes)}
             ${quotaMini("AI req", usage.ai_requests || 0, quotas.max_ai_requests || 0, value => String(value))}
-            ${quotaMini("AI tokens", usage.ai_tokens || 0, quotas.max_ai_tokens || 0, value => Number(value).toLocaleString())}</td>
+            ${quotaMini("AI tokens", usage.ai_tokens || 0, quotas.max_ai_tokens || 0, value => Number(value).toLocaleString())}</div></td>
           <td style="white-space:nowrap;font-size:0.8rem;color:var(--text-secondary);">${formatDate(user.created_at)}</td>
           <td><div class="table-actions">
-            <button type="button" class="secondary edit-user-btn" data-id="${escapeHtml(user.id)}" style="padding:4px 8px;font-size:0.76rem;">Edit Quotas &amp; Role</button>
-            <button type="button" class="secondary toggle-status-btn" data-id="${escapeHtml(user.id)}" data-status="${statusValue === "active" ? "suspended" : "active"}" style="padding:4px 8px;font-size:0.76rem;">${statusValue === "active" ? "Suspend" : "Activate"}</button>
+            <button type="button" class="secondary btn-sm edit-user-btn" data-id="${escapeHtml(user.id)}">Edit Quotas &amp; Role</button>
+            <button type="button" class="secondary btn-sm toggle-status-btn" data-id="${escapeHtml(user.id)}" data-status="${statusValue === "active" ? "suspended" : "active"}">${statusValue === "active" ? "Suspend" : "Activate"}</button>
             <button type="button" class="link-btn audit-user-btn" data-email="${escapeHtml(user.email)}">View Audit</button>
           </div></td>
         </tr>`;
@@ -2121,7 +2193,8 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       if (!allWorkspaces.length) {
         tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No workspaces yet.</td></tr>`;
       } else {
-        const ownerName = id => allUsers.find(user => user.id === id)?.email || id;
+        const usersById = new Map(allUsers.map(user => [user.id, user.email]));
+        const ownerName = id => usersById.get(id) || id;
         tbody.innerHTML = allWorkspaces.map(workspace => `<tr>
           <td><strong>${escapeHtml(workspace.name)}</strong><div style="font-size:0.72rem;color:var(--text-secondary);">${escapeHtml(workspace.id)}</div></td>
           <td style="font-size:0.8rem;">${escapeHtml(ownerName(workspace.owner_id))}</td>
@@ -2148,21 +2221,11 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("user-edit-max-ai-requests").value = quotas.max_ai_requests || 0;
       document.getElementById("user-edit-max-ai-tokens").value = quotas.max_ai_tokens || 0;
       document.getElementById("user-edit-status-msg").textContent = "";
-      const editModal = document.getElementById("user-edit-modal");
-      editModal.classList.remove("hidden");
-      editModal.style.display = "flex";
+      openModal("user-edit-modal");
     }
 
-    document.getElementById("user-edit-cancel")?.addEventListener("click", () => {
-      const editModal = document.getElementById("user-edit-modal");
-      editModal.style.display = "none";
-      editModal.classList.add("hidden");
-    });
-    document.getElementById("provision-cancel")?.addEventListener("click", () => {
-      const provisionModal = document.getElementById("user-provision-modal");
-      provisionModal.style.display = "none";
-      provisionModal.classList.add("hidden");
-    });
+    document.getElementById("user-edit-cancel")?.addEventListener("click", () => closeModal("user-edit-modal"));
+    document.getElementById("provision-cancel")?.addEventListener("click", () => closeModal("user-provision-modal"));
     document.getElementById("provision-user-btn")?.addEventListener("click", () => {
       document.getElementById("provision-user-form").reset();
       document.getElementById("provision-max-docs").value = 100;
@@ -2170,9 +2233,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("provision-max-ai-requests").value = 1000;
       document.getElementById("provision-max-ai-tokens").value = 2000000;
       document.getElementById("provision-status-msg").textContent = "";
-      const provisionModal = document.getElementById("user-provision-modal");
-      provisionModal.classList.remove("hidden");
-      provisionModal.style.display = "flex";
+      openModal("user-provision-modal");
     });
 
     document.getElementById("users-tbody")?.addEventListener("click", async (event) => {
@@ -2184,14 +2245,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       }
       const auditButton = event.target.closest(".audit-user-btn");
       if (auditButton) {
-        document.querySelectorAll(".nav-tab").forEach(tab => {
-          tab.classList.toggle("active", tab.dataset.tab === "audit");
-        });
-        document.querySelectorAll(".tab-pane").forEach(pane => pane.classList.add("hidden"));
-        document.getElementById("tab-audit")?.classList.remove("hidden");
         const search = document.getElementById("audit-filter-search");
         if (search) search.value = auditButton.dataset.email || "";
-        loadAudit();
+        activateTab("audit");
         return;
       }
       const toggleButton = event.target.closest(".toggle-status-btn");
@@ -2229,7 +2285,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             },
           }),
         });
-        document.getElementById("user-edit-modal").classList.add("hidden");
+        closeModal("user-edit-modal");
         showStatus("Account and quotas updated.");
         loadAccounts();
       } catch (err) {
@@ -2258,7 +2314,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             },
           }),
         });
-        document.getElementById("user-provision-modal").classList.add("hidden");
+        closeModal("user-provision-modal");
         showStatus(`Account provisioned: ${res.user.email}`);
         loadAccounts();
       } catch (err) {
@@ -2311,8 +2367,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("workspace-member-email").focus();
     });
 
-    ["user-search", "user-filter-role", "user-filter-status", "user-filter-quota"].forEach(id => {
-      document.getElementById(id)?.addEventListener("input", renderUsers);
+    const debouncedRenderUsers = debounce(renderUsers, 120);
+    document.getElementById("user-search")?.addEventListener("input", debouncedRenderUsers);
+    ["user-filter-role", "user-filter-status", "user-filter-quota"].forEach(id => {
       document.getElementById(id)?.addEventListener("change", renderUsers);
     });
 
@@ -2370,6 +2427,11 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
     document.getElementById("refresh-audit-btn")?.addEventListener("click", () => {
       loadAudit();
       loadSecurityConfig();
+    });
+
+    const debouncedLoadAudit = debounce(loadAudit, 200);
+    ["audit-filter-action", "audit-filter-country", "audit-filter-actor", "audit-filter-search"].forEach(id => {
+      document.getElementById(id)?.addEventListener("input", debouncedLoadAudit);
     });
 
     document.getElementById("audit-apply-filters-btn")?.addEventListener("click", () => {
@@ -2607,7 +2669,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("share-sec-notify-copy").checked = sec.notify_on_copy !== false;
       document.getElementById("share-sec-notify-share").checked = sec.notify_on_share !== false;
 
-      document.getElementById("share-modal").style.display = "flex";
+      openModal("share-modal");
 
       fetchUserEmailGroups();
       loadInvitesList(docId);
@@ -2624,14 +2686,14 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         }
         host.innerHTML = invites.map(inv => {
           const invUrl = `${window.location.origin}/invite.html?token=${encodeURIComponent(inv.token)}`;
-          return `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);">
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
             <div>
-              <span style="font-weight:600;">${inv.email}</span>
-              <span class="badge badge-primary" style="margin-left:6px;">${inv.role}</span>
-              <span style="font-size:0.75rem;color:var(--text-secondary);margin-left:6px;">(${inv.status})</span>
+              <span style="font-weight:600;">${escapeHtml(inv.email)}</span>
+              <span class="badge badge-primary" style="margin-left:6px;">${escapeHtml(inv.role)}</span>
+              <span style="font-size:0.75rem;color:var(--text-secondary);margin-left:6px;">(${escapeHtml(inv.status)})</span>
             </div>
             <div class="row">
-              <button type="button" class="secondary" style="padding:3px 8px;font-size:0.75rem;" onclick="navigator.clipboard.writeText('${invUrl}')">Copy Invite Link</button>
+              <button type="button" class="secondary btn-sm" onclick="navigator.clipboard.writeText('${invUrl}')">Copy Invite Link</button>
             </div>
           </div>`;
         }).join("");
@@ -2640,9 +2702,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       }
     }
 
-    document.getElementById("share-modal-close").addEventListener("click", () => {
-      document.getElementById("share-modal").style.display = "none";
-    });
+    document.getElementById("share-modal-close").addEventListener("click", () => closeModal("share-modal"));
 
     document.getElementById("share-copy-link-btn").addEventListener("click", () => {
       const inp = document.getElementById("share-link-url");
@@ -2753,14 +2813,14 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           return;
         }
         tbody.innerHTML = userEmailGroups.map(g => {
-          const pills = g.emails.map(e => `<span class="badge" style="background:#e8eaed;color:#202124;font-family:monospace;font-size:0.75rem;">${e}</span>`).join(" ");
+          const pills = g.emails.map(e => `<span class="badge" style="background:#e8eaed;color:#202124;font-family:monospace;font-size:0.75rem;">${escapeHtml(e)}</span>`).join(" ");
           return `<tr>
-            <td style="font-weight:600;">${g.name}</td>
-            <td style="color:var(--text-secondary);font-size:0.85rem;">${g.description || "-"}</td>
+            <td style="font-weight:600;">${escapeHtml(g.name)}</td>
+            <td style="color:var(--text-secondary);font-size:0.85rem;">${escapeHtml(g.description || "-")}</td>
             <td><div style="display:flex;flex-wrap:wrap;gap:4px;max-width:350px;">${pills || "<em>No members</em>"}</div></td>
             <td style="font-size:0.8rem;color:var(--text-secondary);">${formatDate(g.created_at)}</td>
             <td>
-              <button type="button" class="secondary delete-group-btn" data-id="${g.id}" style="padding:4px 8px;font-size:0.78rem;color:var(--danger);border-color:var(--danger);">Delete</button>
+              <button type="button" class="secondary btn-sm delete-group-btn" data-id="${escapeHtml(g.id)}" style="color:var(--danger);border-color:var(--danger);">Delete</button>
             </td>
           </tr>`;
         }).join("");
@@ -2837,7 +2897,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       const reader = new FileReader();
       reader.onload = async () => {
         try {
-          const b64 = btoa(new Uint8Array(reader.result).reduce((acc, byte) => acc + String.fromCharCode(byte), ""));
+          const b64 = arrayBufferToBase64(reader.result);
           const res = await api("/api/documents/import", {
             method: "POST",
             body: JSON.stringify({ title: file.name, file_base64: b64 }),
@@ -3005,7 +3065,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         const f = files[i];
         prog.textContent = `Reading ${i + 1}/${files.length}: ${f.name}...`;
         const buffer = await f.arrayBuffer();
-        const b64 = btoa(new Uint8Array(buffer).reduce((acc, byte) => acc + String.fromCharCode(byte), ""));
+        const b64 = arrayBufferToBase64(buffer);
         filePayloads.push({ filename: f.name, data_base64: b64 });
       }
 
@@ -3075,11 +3135,11 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             <td>${drBadge}</td>
             <td>${escapeHtml(b.created_by || "")}</td>
             <td>
-              <div style="display:flex;gap:6px;align-items:center;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <a href="/api/admin/storage/backups/${encodeURIComponent(b.id)}/download" download="${escapeHtml(b.filename)}" style="text-decoration:none;">
-                  <button type="button" class="secondary" style="padding:4px 8px;font-size:0.78rem;">Download</button>
+                  <button type="button" class="secondary btn-sm">Download</button>
                 </a>
-                <button type="button" class="secondary restore-backup-btn" data-id="${escapeHtml(b.id)}" data-filename="${escapeHtml(b.filename)}" style="padding:4px 8px;font-size:0.78rem;color:#b06000;border-color:#f9ab00;">Restore</button>
+                <button type="button" class="secondary btn-sm restore-backup-btn" data-id="${escapeHtml(b.id)}" data-filename="${escapeHtml(b.filename)}" style="color:#b06000;border-color:#f9ab00;">Restore</button>
               </div>
             </td>
           </tr>`;
@@ -3249,7 +3309,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       title.textContent = "Activity Log: " + docName;
       sub.textContent = "Detailed security & access trail for document " + docId;
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;">Loading activity...</td></tr>`;
-      modal.classList.remove("hidden");
+      openModal("doc-activity-modal");
       try {
         const res = await api(`/api/documents/${encodeURIComponent(docId)}/activity`);
         const act = res.activity || [];
@@ -3283,9 +3343,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       }
     }
 
-    document.getElementById("doc-activity-close")?.addEventListener("click", () => {
-      document.getElementById("doc-activity-modal")?.classList.add("hidden");
-    });
+    document.getElementById("doc-activity-close")?.addEventListener("click", () => closeModal("doc-activity-modal"));
 
     const authErrorBanner = document.getElementById("auth-error-banner");
     function setAuthError(msg, isAlreadyExists = false) {
@@ -3358,7 +3416,16 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
 
     async function loadOrganizations() {
       try {
-        const orgsRes = await api("/api/organizations");
+        const isAdmin = Boolean(currentUser && currentUser.is_admin);
+        const misuseCard = document.getElementById("misuse-incidents-card");
+        if (misuseCard) misuseCard.classList.toggle("hidden", !isAdmin);
+
+        const [orgsRes, ticketsRes, misuseRes] = await Promise.all([
+          api("/api/organizations"),
+          api("/api/organizations/support/all"),
+          isAdmin ? api("/api/admin/misuse/incidents") : Promise.resolve(null),
+        ]);
+
         organizationsList = orgsRes.organizations || [];
         renderOrganizations(organizationsList);
 
@@ -3370,59 +3437,51 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           }).join("");
         }
 
-        if (currentUser && currentUser.is_admin) {
-          const misuseCard = document.getElementById("misuse-incidents-card");
-          if (misuseCard) misuseCard.classList.remove("hidden");
-          const misuseRes = await api("/api/admin/misuse/incidents");
-          renderMisuseIncidents(misuseRes.incidents || []);
-          loadOrganizationsTelemetrySummary();
-        } else {
-          const misuseCard = document.getElementById("misuse-incidents-card");
-          if (misuseCard) misuseCard.classList.add("hidden");
+        if (isAdmin) {
+          renderMisuseIncidents((misuseRes && misuseRes.incidents) || []);
+          renderOrganizationsTelemetrySummary(organizationsList);
         }
 
-        const ticketsRes = await api("/api/organizations/support/all");
         renderSupportTickets(ticketsRes.tickets || []);
       } catch (err) {
         showStatus("Could not load organization data: " + err.message, true);
       }
     }
 
-    async function loadOrganizationsTelemetrySummary() {
-      try {
-        const summary = await api("/api/admin/usage/telemetry");
-        const totals = summary.totals || {};
-        const host = document.getElementById("orgs-telemetry-summary");
-        if (!host) return;
-        const formatBytes = (bytes) => {
-          if (!bytes) return "0 MB";
-          const gb = bytes / (1024 * 1024 * 1024);
-          if (gb >= 1) return gb.toFixed(2) + " GB";
-          return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-        };
-        host.innerHTML = `
-          <div class="card" style="margin:0;padding:12px 14px;">
-            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Active Orgs</div>
-            <div style="font-size:1.35rem;font-weight:700;color:var(--primary);margin-top:2px;">${totals.organizations || 0}</div>
-          </div>
-          <div class="card" style="margin:0;padding:12px 14px;">
-            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Total Documents</div>
-            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${totals.documents || 0}</div>
-          </div>
-          <div class="card" style="margin:0;padding:12px 14px;">
-            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Total Storage Used</div>
-            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${formatBytes(totals.storage_bytes || 0)}</div>
-          </div>
-          <div class="card" style="margin:0;padding:12px 14px;">
-            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">AI Tokens Consumed</div>
-            <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${(totals.ai_tokens || 0).toLocaleString()}</div>
-          </div>
-          <div class="card" style="margin:0;padding:12px 14px;">
-            <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Flagged Misuse Incidents</div>
-            <div style="font-size:1.35rem;font-weight:700;color:${(totals.flagged_incidents || 0) > 0 ? '#d93025' : '#1e8e3e'};margin-top:2px;">${totals.flagged_incidents || 0}</div>
-          </div>
-        `;
-      } catch {}
+    function renderOrganizationsTelemetrySummary(items) {
+      const host = document.getElementById("orgs-telemetry-summary");
+      if (!host) return;
+      const totals = (items || []).reduce((acc, item) => {
+        const t = item.telemetry || {};
+        acc.organizations += 1;
+        acc.documents += t.document_count || 0;
+        acc.storage_bytes += t.storage_bytes || 0;
+        acc.ai_tokens += t.ai_tokens || 0;
+        acc.flagged_incidents += t.flagged_incidents || 0;
+        return acc;
+      }, { organizations: 0, documents: 0, storage_bytes: 0, ai_tokens: 0, flagged_incidents: 0 });
+      host.innerHTML = `
+        <div class="card" style="margin:0;padding:12px 14px;">
+          <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Active Orgs</div>
+          <div style="font-size:1.35rem;font-weight:700;color:var(--primary);margin-top:2px;">${totals.organizations}</div>
+        </div>
+        <div class="card" style="margin:0;padding:12px 14px;">
+          <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Total Documents</div>
+          <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${totals.documents}</div>
+        </div>
+        <div class="card" style="margin:0;padding:12px 14px;">
+          <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Total Storage Used</div>
+          <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${formatBytes(totals.storage_bytes)}</div>
+        </div>
+        <div class="card" style="margin:0;padding:12px 14px;">
+          <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">AI Tokens Consumed</div>
+          <div style="font-size:1.35rem;font-weight:700;color:var(--text);margin-top:2px;">${totals.ai_tokens.toLocaleString()}</div>
+        </div>
+        <div class="card" style="margin:0;padding:12px 14px;">
+          <div style="font-size:0.75rem;color:var(--text-secondary);text-transform:uppercase;font-weight:700;">Flagged Misuse Incidents</div>
+          <div style="font-size:1.35rem;font-weight:700;color:${totals.flagged_incidents > 0 ? '#d93025' : '#1e8e3e'};margin-top:2px;">${totals.flagged_incidents}</div>
+        </div>
+      `;
     }
 
     function renderOrganizations(items) {
@@ -3432,12 +3491,6 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:24px;">No organizations onboarded yet.</td></tr>`;
         return;
       }
-      const formatBytes = (b) => {
-        if (!b) return "0 MB";
-        const gb = b / (1024 * 1024 * 1024);
-        if (gb >= 1) return gb.toFixed(2) + " GB";
-        return (b / (1024 * 1024)).toFixed(1) + " MB";
-      };
 
       tbody.innerHTML = items.map(item => {
         const org = item.organization || item;
@@ -3449,7 +3502,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
         const aiPct = Math.min(100, Math.round(((telem.ai_tokens || 0) / (q.max_ai_tokens || 20000000)) * 100));
 
         const tierBadge = `<span class="badge" style="background:#1a73e8;color:#fff;font-size:0.72rem;">${escapeHtml(org.tier.replace(/_/g, " "))}</span>`;
-        const slaBadge = `<span class="badge" style="background:#5f6368;color:#fff;font-size:0.72rem;margin-left:4px;">${escapeHtml(org.support_tier.replace(/_/g, " "))}</span>`;
+        const slaBadge = `<span class="badge" style="background:#5f6368;color:#fff;font-size:0.72rem;">${escapeHtml(org.support_tier.replace(/_/g, " "))}</span>`;
 
         const incidentsBadge = (telem.flagged_incidents || 0) > 0
           ? `<span class="badge" style="background:#d93025;color:#fff;font-weight:700;">${telem.flagged_incidents} Flagged Misuse</span>`
@@ -3467,8 +3520,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
               <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:2px;">ID: <code>${escapeHtml(org.id)}</code></div>
             </td>
             <td>
-              <div>${tierBadge}</div>
-              <div style="margin-top:4px;">${slaBadge}</div>
+              <div class="badge-group">${tierBadge}${slaBadge}</div>
             </td>
             <td>
               <div style="font-size:0.86rem;font-weight:500;">${escapeHtml(org.contact_name)}</div>
@@ -3501,9 +3553,9 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
               <div>${ticketsBadge}</div>
             </td>
             <td>
-              <div style="display:flex;gap:4px;flex-direction:column;">
-                ${currentUser && currentUser.is_admin ? `<button class="secondary" onclick="openQuotasModal('${escapeHtml(org.id)}')" style="padding:3px 8px;font-size:0.75rem;">Edit Quotas</button>` : ""}
-                <button class="secondary" onclick="openSupportModalForOrg('${escapeHtml(org.id)}')" style="padding:3px 8px;font-size:0.75rem;">New Ticket</button>
+              <div class="table-actions" style="flex-direction:column;align-items:stretch;">
+                ${currentUser && currentUser.is_admin ? `<button class="secondary btn-sm" onclick="openQuotasModal('${escapeHtml(org.id)}')">Edit Quotas</button>` : ""}
+                <button class="secondary btn-sm" onclick="openSupportModalForOrg('${escapeHtml(org.id)}')">New Ticket</button>
               </div>
             </td>
           </tr>
@@ -3552,10 +3604,10 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             <td>${statusBadge}</td>
             <td>
               ${inc.status === "flagged" ? `
-                <div style="display:flex;gap:4px;flex-direction:column;">
-                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'quarantine')" style="padding:3px 8px;font-size:0.75rem;background:#fce8e6;color:#c5221f;">Quarantine</button>
-                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'mitigate')" style="padding:3px 8px;font-size:0.75rem;">Mitigate</button>
-                  <button class="secondary" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'dismiss')" style="padding:3px 8px;font-size:0.75rem;">Dismiss</button>
+                <div class="table-actions" style="flex-direction:column;align-items:stretch;">
+                  <button class="secondary btn-sm" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'quarantine')" style="background:#fce8e6;color:#c5221f;">Quarantine</button>
+                  <button class="secondary btn-sm" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'mitigate')">Mitigate</button>
+                  <button class="secondary btn-sm" onclick="openMisuseActionModal('${escapeHtml(inc.id)}', 'dismiss')">Dismiss</button>
                 </div>
               ` : `<span style="font-size:0.78rem;color:var(--text-secondary);">Remediated</span>`}
             </td>
@@ -3603,7 +3655,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
               ${t.resolution_notes ? escapeHtml(t.resolution_notes) : `<span style="color:var(--text-secondary);font-style:italic;">Pending response</span>`}
             </td>
             <td>
-              <button class="secondary" onclick="openTicketResolveModal('${escapeHtml(t.id)}', '${escapeHtml(t.status)}', '${escapeHtml(t.subject)}')" style="padding:3px 8px;font-size:0.75rem;">
+              <button class="secondary btn-sm" onclick="openTicketResolveModal('${escapeHtml(t.id)}', '${escapeHtml(t.status)}', '${escapeHtml(t.subject)}')">
                 ${t.status === "resolved" ? "Update Notes" : "Resolve / Respond"}
               </button>
             </td>
@@ -3625,13 +3677,13 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("quotas-max-ai-tokens-m").value = Math.round((q.max_ai_tokens || 20000000) / 1000000);
       document.getElementById("quotas-max-members").value = q.max_members || 200;
       document.getElementById("quotas-max-exports").value = q.max_daily_exports || 500;
-      document.getElementById("org-quotas-modal").classList.remove("hidden");
+      openModal("org-quotas-modal");
     };
 
     window.openSupportModalForOrg = function(orgId) {
       const orgSelect = document.getElementById("support-ticket-org-select");
       if (orgSelect && orgId) orgSelect.value = orgId;
-      document.getElementById("org-support-modal").classList.remove("hidden");
+      openModal("org-support-modal");
     };
 
     window.openTicketResolveModal = function(ticketId, currentStatus, subject) {
@@ -3639,7 +3691,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("resolve-ticket-info").textContent = `Ticket: ${ticketId} - ${subject}`;
       document.getElementById("resolve-ticket-status").value = currentStatus || "resolved";
       document.getElementById("resolve-ticket-notes").value = "";
-      document.getElementById("ticket-resolve-modal").classList.remove("hidden");
+      openModal("ticket-resolve-modal");
     };
 
     window.openMisuseActionModal = function(incidentId, action) {
@@ -3647,26 +3699,27 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
       document.getElementById("misuse-action-info").textContent = `Incident: ${incidentId}`;
       document.getElementById("misuse-action-select").value = action || "quarantine";
       document.getElementById("misuse-action-notes").value = "";
-      document.getElementById("misuse-action-modal").classList.remove("hidden");
+      openModal("misuse-action-modal");
     };
 
-    // Close buttons
-    document.getElementById("org-onboard-close")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.add("hidden"));
-    document.getElementById("org-onboard-cancel")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.add("hidden"));
-    document.getElementById("open-onboard-org-btn")?.addEventListener("click", () => document.getElementById("org-onboard-modal")?.classList.remove("hidden"));
+    // Modal open & close bindings
+    [
+      ["org-onboard-close", "org-onboard-modal"],
+      ["org-onboard-cancel", "org-onboard-modal"],
+      ["org-support-close", "org-support-modal"],
+      ["org-support-cancel", "org-support-modal"],
+      ["ticket-resolve-close", "ticket-resolve-modal"],
+      ["ticket-resolve-cancel", "ticket-resolve-modal"],
+      ["org-quotas-close", "org-quotas-modal"],
+      ["org-quotas-cancel", "org-quotas-modal"],
+      ["misuse-action-close", "misuse-action-modal"],
+      ["misuse-action-cancel", "misuse-action-modal"],
+    ].forEach(([btnId, modalId]) => {
+      document.getElementById(btnId)?.addEventListener("click", () => closeModal(modalId));
+    });
 
-    document.getElementById("org-support-close")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.add("hidden"));
-    document.getElementById("org-support-cancel")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.add("hidden"));
-    document.getElementById("open-support-ticket-btn")?.addEventListener("click", () => document.getElementById("org-support-modal")?.classList.remove("hidden"));
-
-    document.getElementById("ticket-resolve-close")?.addEventListener("click", () => document.getElementById("ticket-resolve-modal")?.classList.add("hidden"));
-    document.getElementById("ticket-resolve-cancel")?.addEventListener("click", () => document.getElementById("ticket-resolve-modal")?.classList.add("hidden"));
-
-    document.getElementById("org-quotas-close")?.addEventListener("click", () => document.getElementById("org-quotas-modal")?.classList.add("hidden"));
-    document.getElementById("org-quotas-cancel")?.addEventListener("click", () => document.getElementById("org-quotas-modal")?.classList.add("hidden"));
-
-    document.getElementById("misuse-action-close")?.addEventListener("click", () => document.getElementById("misuse-action-modal")?.classList.add("hidden"));
-    document.getElementById("misuse-action-cancel")?.addEventListener("click", () => document.getElementById("misuse-action-modal")?.classList.add("hidden"));
+    document.getElementById("open-onboard-org-btn")?.addEventListener("click", () => openModal("org-onboard-modal"));
+    document.getElementById("open-support-ticket-btn")?.addEventListener("click", () => openModal("org-support-modal"));
 
     document.getElementById("refresh-orgs-btn")?.addEventListener("click", loadOrganizations);
     document.getElementById("refresh-misuse-btn")?.addEventListener("click", loadOrganizations);
@@ -3710,7 +3763,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           })
         });
 
-        document.getElementById("org-onboard-modal").classList.add("hidden");
+        closeModal("org-onboard-modal");
         showStatus("Organization " + name + " onboarded and activated successfully");
         loadOrganizations();
       } catch (err) {
@@ -3732,7 +3785,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           body: JSON.stringify({ category, priority, subject, description })
         });
 
-        document.getElementById("org-support-modal").classList.add("hidden");
+        closeModal("org-support-modal");
         document.getElementById("support-ticket-subject").value = "";
         document.getElementById("support-ticket-description").value = "";
         showStatus("Enterprise support ticket dispatched successfully");
@@ -3754,7 +3807,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           body: JSON.stringify({ status, resolution_notes })
         });
 
-        document.getElementById("ticket-resolve-modal").classList.add("hidden");
+        closeModal("ticket-resolve-modal");
         showStatus("Support ticket updated successfully");
         loadOrganizations();
       } catch (err) {
@@ -3785,7 +3838,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           })
         });
 
-        document.getElementById("org-quotas-modal").classList.add("hidden");
+        closeModal("org-quotas-modal");
         showStatus("Organization quotas updated successfully");
         loadOrganizations();
       } catch (err) {
@@ -3805,7 +3858,7 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
           body: JSON.stringify({ action, notes })
         });
 
-        document.getElementById("misuse-action-modal").classList.add("hidden");
+        closeModal("misuse-action-modal");
         showStatus("Misuse incident mitigation applied: " + action);
         loadOrganizations();
       } catch (err) {

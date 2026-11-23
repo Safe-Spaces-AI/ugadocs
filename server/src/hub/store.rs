@@ -7,7 +7,7 @@
 //! in `<data_dir>/hub-state.json` via atomic write-and-rename, alongside binary snapshots in
 //! `<data_dir>/snapshots/` and version blobs in `<data_dir>/versions/`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -3122,7 +3122,9 @@ impl HubStore {
                 "security_geofence_blocked" => blocked_geofence += 1,
                 "security_proxy_blocked" => blocked_proxy += 1,
                 "security_domain_blocked" => blocked_domain += 1,
-                "share_attempt_blocked" | "owner_alert_share_attempt_blocked" => blocked_reshare += 1,
+                "share_attempt_blocked" | "owner_alert_share_attempt_blocked" => {
+                    blocked_reshare += 1
+                }
                 _ => {}
             }
         }
@@ -3177,7 +3179,7 @@ impl HubStore {
             "storage_breakdown": {
                 "snapshots_bytes": dir_size(&self.root.join("snapshots")),
                 "versions_bytes": dir_size(&self.root.join("versions")),
-                "backups_bytes": dir_size(&self.root.join("backups")),
+                "backups_bytes": self.backups.iter().map(|b| b.size_bytes).sum::<u64>(),
                 "total_quota_allocated_bytes": total_quota_allocated,
             },
             "ai_breakdown": {
@@ -4397,6 +4399,18 @@ impl HubStore {
     }
 
     /// Creates a new email distribution list / group.
+    fn normalize_unique_emails(emails: Vec<String>) -> Vec<String> {
+        let mut clean_emails = Vec::with_capacity(emails.len());
+        let mut seen = HashSet::with_capacity(emails.len());
+        for email in emails {
+            let em = email.trim().to_ascii_lowercase();
+            if !em.is_empty() && em.contains('@') && seen.insert(em.clone()) {
+                clean_emails.push(em);
+            }
+        }
+        clean_emails
+    }
+
     pub fn create_email_group(
         &mut self,
         owner_id: &str,
@@ -4412,13 +4426,7 @@ impl HubStore {
         }
         let now = unix_seconds();
         let id = generate_id("egrp");
-        let mut clean_emails = Vec::new();
-        for email in emails {
-            let em = email.trim().to_ascii_lowercase();
-            if !em.is_empty() && em.contains('@') && !clean_emails.contains(&em) {
-                clean_emails.push(em);
-            }
-        }
+        let clean_emails = Self::normalize_unique_emails(emails);
         let desc_opt = if description.trim().is_empty() {
             None
         } else {
@@ -4494,14 +4502,7 @@ impl HubStore {
             };
         }
         if let Some(ems) = emails {
-            let mut clean_emails = Vec::new();
-            for email in ems {
-                let em = email.trim().to_ascii_lowercase();
-                if !em.is_empty() && em.contains('@') && !clean_emails.contains(&em) {
-                    clean_emails.push(em);
-                }
-            }
-            group.emails = clean_emails;
+            group.emails = Self::normalize_unique_emails(ems);
         }
         group.updated_at = unix_seconds();
         let updated = group.clone();
@@ -4798,8 +4799,12 @@ impl HubStore {
 
         let member_count = org_users.len() as u64;
         let ai_tokens: u64 = org_users.iter().map(|u| u.usage.ai_tokens).sum();
-        let org_user_ids: std::collections::HashSet<&str> =
-            org_users.iter().map(|u| u.id.as_str()).collect();
+        let mut org_user_ids: HashSet<&str> = HashSet::with_capacity(org_users.len());
+        let mut org_user_emails: HashSet<&str> = HashSet::with_capacity(org_users.len());
+        for u in &org_users {
+            org_user_ids.insert(u.id.as_str());
+            org_user_emails.insert(u.email.as_str());
+        }
 
         let org_docs: Vec<&DocumentRecord> = self
             .documents
@@ -4834,7 +4839,7 @@ impl HubStore {
             .iter()
             .filter(|m| {
                 (m.org_id.as_deref() == Some(org_id)
-                    || org_users.iter().any(|u| u.email == m.actor_email))
+                    || org_user_emails.contains(m.actor_email.as_str()))
                     && m.status == "flagged"
             })
             .count() as u64;

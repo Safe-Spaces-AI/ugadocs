@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - main
+  # Deliberate runs, for re-verifying `main` after an infrastructure fix without
+  # pushing an empty commit. Costs a full run, so it is manual only.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,8 +35,48 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
+  # The cheapest job in the pipeline, and the one every other job waits for.
+  #
+  # WHY THIS EXISTS: on 2026-11-22 the Dependabot merge train bumped 13 crates and
+  # six actions. The action bumps were fine; the crate bumps updated the manifests
+  # but left `Cargo.lock` seven packages short (digest, hybrid-array, const-oid,
+  # naga, naga-types, glifo, vello_cpu). Every job runs with `--locked`, so all 21
+  # jobs died in their first cargo invocation -- but only after each one had
+  # already been provisioned: 365 billable minutes to learn one fact that takes
+  # ten seconds to establish.
+  #
+  # This job establishes that fact first: the workspace lock and the fuzz lock both
+  # resolve under `--locked`. Everything expensive depends on it, so lockfile drift
+  # costs ~2 minutes instead of a full matrix. It removes no gate: when preflight
+  # passes, every existing job still runs exactly as before.
+  #
+  # Budget context: this is a private repository on a free organization plan. The
+  # 2,000 included Linux minutes per month buy about five full runs of the matrix
+  # below -- measured at 365 billable minutes per run, of which the macOS leg alone
+  # is ~120 at the 10x multiplier. See `docs/15-CI-AND-RELEASE-GATES.md`.
+  preflight:
+    name: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.96.0
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # v2
+      - name: Resolve the locked workspace
+        run: cargo metadata --locked --format-version 1 --no-deps > /dev/null
+      - name: Resolve the locked fuzz workspace
+        run: >-
+          cargo metadata --manifest-path fuzz/Cargo.toml --locked
+          --format-version 1 --no-deps > /dev/null
+
   format:
     name: format
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -48,6 +91,7 @@ jobs:
 
   lint:
     name: lint
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -64,6 +108,7 @@ jobs:
 
   test:
     name: test
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -109,6 +154,7 @@ jobs:
 
   benchmark-smoke:
     name: benchmark-smoke
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -150,6 +196,7 @@ jobs:
 
   fuzz-build:
     name: fuzz-build
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -188,6 +235,7 @@ jobs:
 
   docs:
     name: docs
+    needs: preflight
     runs-on: ubuntu-24.04
     env:
       RUSTDOCFLAGS: -D warnings
@@ -205,6 +253,7 @@ jobs:
 
   wasm:
     name: wasm
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -226,6 +275,7 @@ jobs:
   # see it) and the only place the viewer's download budget is measured.
   viewer-package:
     name: viewer-package
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -258,6 +308,7 @@ jobs:
   # contents). Nothing is published.
   sdk-package:
     name: sdk-package
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -289,6 +340,7 @@ jobs:
   # docs/176 sections 12.8 and 12.9. Built and tested only; nothing is published.
   sdk-bindings:
     name: sdk-bindings
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -341,6 +393,7 @@ jobs:
   # partial picture is exactly how a second, unrelated failure gets missed.
   browser-smoke:
     name: browser-smoke (${{ matrix.shard }}/6)
+    needs: preflight
     runs-on: ubuntu-24.04
     # Shard 1 reached test 377/387 before the old 30-minute cap cancelled it.
     # Keep enough headroom for runner variance without masking test failures.
@@ -406,6 +459,7 @@ jobs:
 
   platform:
     name: platform (${{ matrix.name }})
+    needs: preflight
     strategy:
       fail-fast: false
       matrix:
@@ -437,6 +491,7 @@ jobs:
 
   dependency-policy:
     name: dependency-policy
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -468,6 +523,7 @@ jobs:
 
   repository-policy:
     name: repository-policy
+    needs: preflight
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
