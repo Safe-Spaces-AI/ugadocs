@@ -456,6 +456,10 @@ impl HubServer {
         }
 
         match (m, p) {
+            // The public root is the task-first entry page when static assets are
+            // configured. Keep the account/admin dashboard at /hub; without a
+            // webapp directory, retain the built-in dashboard as a safe fallback.
+            ("GET", "/") if self.webapp_dir.is_some() => self.serve_static("/workspace.html"),
             ("GET", "/" | "/hub" | "/hub/") => HttpResponse::bytes(
                 200,
                 "text/html; charset=utf-8",
