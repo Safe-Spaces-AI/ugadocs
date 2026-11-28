@@ -6,7 +6,7 @@
 > Independent, self-hosted, collaborative document runtime designed for enterprise and governmental sovereignty. Built with Google Docs styling and native security controls.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-production--ready-green.svg)](docs/184-SELF-HOSTED-COLLABORATION-ACCOUNTS-AND-AI-HUB.md)
+[![Status](https://img.shields.io/badge/status-pre--release--hardening-yellow.svg)](docs/184-SELF-HOSTED-COLLABORATION-ACCOUNTS-AND-AI-HUB.md)
 [![Rust](https://img.shields.io/badge/rust-1.88%2B-black.svg?logo=rust)](rust-toolchain.toml)
 [![UI Theme](https://img.shields.io/badge/theme-Google%20Docs-4285F4.svg)](webapp/editor.html)
 
@@ -32,12 +32,13 @@ Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable**
    - Resource quota monitoring: active documents, total storage consumed, AI tokens processed, and email dispatches.
    - Administrative role management (`admin` / `member`) and instant account activation or suspension controls.
 
-3. **🛡️ Security, Geofencing & Audit Trail**
-   - **National Geofencing:** Enforce access restricted strictly to designated countries (e.g., `UG` for Uganda, `KE` for Kenya) via ISO-3166 code validation.
-   - **Anti-Proxy & VPN Defense:** Blocks requests originating from anonymous VPNs, Tor exit nodes, hosting providers, and spoofed forward headers (`X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP`).
-   - **Domain Restrictions:** Restrict document sharing and collaboration to approved enterprise email domains (e.g., `finance.go.ug`, `ugadocs.ug`, `go.ug`).
-   - **Immutable Audit Logging:** Every document creation, view, edit, download, copy, share, export, permission change, and AI request is logged to an immutable append-only journal exportable to CSV.
-   - **Dynamic Watermarking:** Enforce organization-wide or per-document watermarks on screen views and exports.
+3. **🛡️ Access Controls & Security Audit**
+   - **Document permissions:** Owner, editor, suggester, commenter and viewer roles with per-document access lists.
+   - **Organization domain restrictions:** Administrators can restrict registration and invitations to approved email domains.
+   - **Network-origin policy:** The Hub can evaluate configured country and origin signals, but its bundled IP ranges are not a complete GeoIP database. Use a trusted network edge or maintained GeoIP service for high-assurance location policy.
+   - **Proxy heuristics:** Suspicious proxy headers can be detected. This is not a guaranteed VPN, Tor-exit or hosting-provider detection service.
+   - **Activity audit:** Security and document activity events can be inspected and exported. The local audit store is not a WORM or independently tamper-proof archive; protect and replicate it accordingly.
+   - **Watermark settings:** Watermark policy can be configured. Verify every relevant screen, download and export path before relying on it as a confidentiality control.
 
 4. **✉️ Email Dispatch & Alert Notifications**
    - **Email Groups:** Create and manage custom recipient groups (e.g., `Cabinet Ministers`, `Audit Committee`) for one-click multi-recipient document sharing.
@@ -48,10 +49,9 @@ Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable**
      - Document shared or reshared (`notify_on_share`).
    - Built-in SMTP engine supporting STARTTLS, custom display names, and safe outbox journaling.
 
-5. **🚀 Universal Document Migration Suite**
-   - **Google Docs & Drive:** Direct import via shareable URL, Document ID, or OAuth token. Automatically extracts complete DOCX streams preserving styles, headings, tables, and formatting.
-   - **Remote Web Ingestion:** Fetch and convert documents from SharePoint, OneDrive, intranet URLs, or public links.
-   - **Batch Migration:** Ingest legacy folders and bulk document archives simultaneously in parallel.
+5. **🚀 Document Migration**
+   - **Google Docs:** Import supported Google Docs document URLs or document IDs. Remote fetching is restricted to approved Google HTTPS hosts and redirects; arbitrary URLs and local/intranet targets are rejected.
+   - **Direct and batch uploads:** Import document bytes directly or submit a bounded batch of files. Other cloud providers should be integrated through dedicated, authenticated connectors rather than unrestricted URL fetching.
 
 6. **💾 Storage & Cloud Backups**
    - Pluggable storage engine supporting local disk and AWS S3-compatible object stores (MinIO, Ceph, Wasabi, Cloudflare R2).
@@ -60,25 +60,38 @@ Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable**
 
 7. **🧠 Sovereign AI Copilot**
    - Multi-provider AI assistant architecture supporting local LLMs (Ollama, local vLLM), OpenAI-compatible endpoints, Google Gemini, and Anthropic.
-   - Out-of-the-box offline built-in document assistant (`builtin`) providing zero-leakage drafting, summarization, proofreading, and translation without internet access.
+   - A deterministic built-in offline helper (`builtin`) for limited document assistance. It is not a general-purpose locally hosted LLM; deployments can connect an independently operated Ollama or compatible model endpoint for model-based drafting and summarization.
    - Token-capped quotas and audit logging per user.
 
 ---
 
 ## Independent Hosting Guide
 
-Ugadocs is designed for turn-key deployment on Linux, macOS, and Windows with complete domestic infrastructure isolation.
+UgaDocs supports self-hosted deployment on Linux, macOS and Windows. Domestic data isolation depends on the operator's selected facilities, network routes, object-storage endpoints and tested disaster-recovery arrangements.
 
-### Option 1: 100% Domestic Ugandan Infrastructure (Kampala Primary + Jinja DR)
+### Option 1: Target domestic Ugandan hosting topology (operator provisioned)
 
-For complete reliance on local Ugandan servers with zero foreign cloud exposure (eliminating AWS/GCP/Azure) and dual-site domestic disaster recovery:
+For a deployment intended to keep document storage and disaster-recovery copies inside Uganda, subject to confirmed hosting contracts, domestic connectivity and tested secondary-site operations. The Compose profile is a single-host development simulation only; both MinIO services run on the same machine and it does not provide off-site disaster recovery.
+
+First copy the environment template and replace every placeholder with unique credentials in a protected, uncommitted `.env` file:
+
+```bash
+cp deploy/.env.example .env
+# Edit UGADOCS_ADMIN_EMAIL, UGADOCS_ADMIN_PASSWORD,
+# MINIO_KLA_USER, MINIO_KLA_PASSWORD,
+# MINIO_JJA_USER and MINIO_JJA_PASSWORD.
+```
+
+Then start the local simulation:
 
 ```bash
 docker compose -f docker-compose.uganda-sovereign.yml up --build -d
 ```
-- **Primary Hosting:** NITA-U National Data Centre (Kampala) / Raxio Tier III (Namanve).
-- **Secondary Off-Site DR:** NITA-U Jinja Disaster Recovery Data Centre.
-- **In-Country Object Storage:** Distributed MinIO clusters peered at UIXP (Uganda Internet eXchange Point).
+
+The Hub and MinIO host ports bind to `127.0.0.1` by default. Put a TLS reverse proxy in front of the Hub for remote access; do not expose MinIO administration ports publicly.
+- **Primary hosting options to evaluate:** NITA-U or a contracted commercial data centre such as Raxio.
+- **Secondary DR option to verify:** A separately powered and networked Ugandan facility. Do not treat a proposed Jinja site as commissioned without written confirmation.
+- **Object storage:** MinIO or Ceph can be deployed at the selected facilities. UIXP peering and private-site connectivity require separate operator arrangements.
 - **Architecture Details:** See [`docs/186-UGANDAN-LOCAL-INFRASTRUCTURE-AND-IN-COUNTRY-DR.md`](docs/186-UGANDAN-LOCAL-INFRASTRUCTURE-AND-IN-COUNTRY-DR.md).
 
 ---
@@ -91,17 +104,21 @@ docker compose -f docker-compose.uganda-sovereign.yml up --build -d
    cd ugadocs
    ```
 
-2. Start the stack:
+2. Configure the initial administrator in a protected, uncommitted `.env` file:
+   ```dotenv
+   UGADOCS_ADMIN_EMAIL=admin@your-organisation.example
+   UGADOCS_ADMIN_PASSWORD=replace-with-a-unique-long-random-secret
+   ```
+
+3. Start the stack:
    ```bash
    docker compose -f docker-compose.ugadocs.yml up --build -d
    ```
 
-3. Open your browser:
+4. Open your browser:
    - **Ugadocs Hub:** [http://localhost:8787/hub](http://localhost:8787/hub)
    - **Document Editor:** [http://localhost:8787/editor.html](http://localhost:8787/editor.html)
-   - **Default Admin Credentials:**
-     - **Email:** `admin@ugadocs.ug`
-     - **Password:** `ugadocs-admin`
+   - **Administrator provisioning:** Set `UGADOCS_ADMIN_EMAIL` and a strong `UGADOCS_ADMIN_PASSWORD` in the deployment environment before first startup. Release builds refuse to create a new Hub data directory without an explicit password. Do not expose debug-build demo credentials to a network.
 
 ---
 
@@ -202,6 +219,24 @@ Reload and enable:
 sudo systemctl daemon-reload
 sudo systemctl enable --now ugadocs
 ```
+
+---
+
+### Option 6: Cloudflare public access with a persistent Hub origin
+
+Cloudflare Pages can serve the browser assets, but it does not run the Rust Hub. Accounts, shared workspaces, server-side document storage and live collaboration require the Hub process. For the current file-backed Hub, run the Hub on a persistent Linux server and expose it using Cloudflare Tunnel:
+
+1. Copy `deploy/.env.example` to an uncommitted `.env` file and set a unique administrator password and your Cloudflare Tunnel token.
+2. In Cloudflare Zero Trust, create a remotely-managed Tunnel and route the public hostname `ugadocs.dev` to `http://hub:8787`.
+3. Start the complete application:
+
+   ```bash
+   docker compose -f docker-compose.hub.yml -f docker-compose.cloudflare.yml up --build -d
+   ```
+
+4. Verify `https://ugadocs.dev/healthz` returns the UgaDocs Hub health response. The public entry page is `/`, the team dashboard is `/hub`, and the editor is `/editor.html`.
+
+The Hub image builds and packages the WebAssembly editor. Its persistent `hub-data` volume must be backed up. Do not replace it with an ephemeral container filesystem. See [docs/191 — Cloudflare Deployment and User Entry](docs/191-CLOUDFLARE-DEPLOYMENT-AND-USER-ENTRY.md) for the topology, Pages-only limitations, and operational checks.
 
 ---
 

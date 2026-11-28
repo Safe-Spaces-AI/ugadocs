@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Self-hosted OpenDoc Hub deployment (`docs/184`, RM-55).
+# The Hub image builds and bundles the WASM editor. Do not bind-mount the source
+# webapp directory over /opt/opendoc/webapp: that hides the generated WASM files.
 #
-# Usage:
-#   docker compose -f docker-compose.hub.yml up --build -d
-#
-# Opens the self-hosted Hub Dashboard at http://localhost:8787/hub and the
-# collaborative editor at http://localhost:8787/editor.html.
+# For Cloudflare Tunnel, combine this file with docker-compose.cloudflare.yml.
 
 services:
   hub:
@@ -14,9 +11,9 @@ services:
       context: .
       dockerfile: Dockerfile.hub
     ports:
-      - "${OPENDOC_HUB_PORT:-8787}:8787"
+      - "127.0.0.1:${OPENDOC_HUB_PORT:-8787}:8787"
     environment:
-      UGADOCS_ADMIN_EMAIL: "${OPENDOC_ADMIN_EMAIL:-admin@ugadocs.ug}"
+      UGADOCS_ADMIN_EMAIL: "${OPENDOC_ADMIN_EMAIL:?set OPENDOC_ADMIN_EMAIL}"
       UGADOCS_ADMIN_PASSWORD: "${OPENDOC_ADMIN_PASSWORD:?set OPENDOC_ADMIN_PASSWORD}"
       OPENDOC_AI_PROVIDER: "${OPENDOC_AI_PROVIDER:-builtin}"
       OPENDOC_AI_BASE_URL: "${OPENDOC_AI_BASE_URL:-builtin://local-assistant}"
@@ -24,9 +21,8 @@ services:
       OPENDOC_AI_API_KEY: "${OPENDOC_AI_API_KEY:-}"
     volumes:
       - hub-data:/var/lib/opendoc-hub
-      - ./webapp:/opt/opendoc/webapp:ro
     restart: unless-stopped
+    init: true
 
 volumes:
   hub-data:
-

@@ -179,8 +179,11 @@ async function main() {
   const providerIds = providersRes.body.providers.map(p => p.id);
   assert.ok(providerIds.includes("google_docs"), "Includes google_docs provider");
   assert.ok(providerIds.includes("batch"), "Includes batch provider");
-  assert.ok(providerIds.includes("url"), "Includes url provider");
-  console.log("✓ Migration providers listed:", providerIds.join(", "));
+  assert.ok(providerIds.includes("url"), "Includes compatibility URL provider");
+  const urlProvider = providersRes.body.providers.find(p => p.id === "url");
+  assert.match(urlProvider.description, /verified Google Docs HTTPS URLs/);
+  assert.match(urlProvider.description, /Arbitrary websites.*rejected/);
+  console.log("✓ Migration providers listed with the Google-only URL restriction:", providerIds.join(", "));
 
   // 4. Test Batch Document Migration (including PDF with Read-First check)
   const sampleDocxBase64 = Buffer.from("PK\x03\x04mock docx content").toString("base64");

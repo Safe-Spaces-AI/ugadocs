@@ -1,6 +1,6 @@
 # 184 — Self-Hosted Collaboration, Accounts, Workspaces and AI Hub (`opendoc-hub`)
 
-**Status:** Implemented (`RM-55`).
+**Status:** Implemented with security hardening in progress. The Hub and collaboration foundation exist; production readiness remains subject to the release gates and limitations recorded in the production-hardening review.
 **Opened:** 2026-11-07.
 **Scope:** `server/src/hub/**`, `server/src/bin/opendoc-hub.rs`, `webapp/src/hub_client.mjs`, `webapp/tests/hub_client.test.mjs`, `Dockerfile.hub`, and `docker-compose.hub.yml`.
 
@@ -28,8 +28,9 @@ OpenDoc's engine (`crates/**`) and browser editor (`webapp/**`) are local-first 
 ### 2.1 User accounts and sessions
 
 - Every account holds `{ id, email, name, initials, color, password_hash, salt, created_at, quotas, usage }`.
-- Passwords are salted with 16 random bytes and hashed with 10,000 rounds of keyed SHA-256; verification is constant-time.
-- Signing in or registering issues an opaque session token accepted via `Authorization: Bearer <token>` or the `opendoc_hub_session` `HttpOnly; SameSite=Lax` cookie.
+- Passwords use a versioned PBKDF2-HMAC-SHA256 format with a 600,000-iteration production work factor and constant-time comparison. Legacy iterated-SHA256 hashes are verified only to permit a successful-login migration to the new format.
+- Salts, session tokens and identifiers are derived from the operating-system cryptographic random-number generator. Failure to obtain OS entropy prevents security material from being minted.
+- Signing in or registering issues an opaque session token accepted via `Authorization: Bearer <token>` or a `__Host-opendoc_session` cookie with `Secure; HttpOnly; SameSite=Lax` attributes. Query-string session authentication is not supported.
 - Each account has explicit quotas (`AccountQuotas`) and live counters (`AccountUsage`):
   - `max_documents` (default `100`) and `documents_count`
   - `max_storage_bytes` (default `256 MiB`) and `storage_bytes`
@@ -177,36 +178,32 @@ The Hub features a built-in email notification subsystem for collaboration invit
 
 ---
 
-## 9. Perimeter Security, Domain Restriction, Sovereign Geofencing & Anti-Proxy Engine
+## 9. Network-Origin Policy, Domain Restrictions and Watermark Configuration
 
-To safeguard classified government and enterprise records, `opendoc-hub` includes an autonomous, zero-cloud-dependency network perimeter security engine (`server/src/hub/geo.rs`).
+The Hub includes configurable network-origin and document-access policy hooks in `server/src/hub/geo.rs` and `server/src/hub/store.rs`. These are useful policy controls, but they must not be presented as a complete national geolocation or VPN-reputation service.
 
-### 9.1 Sovereign Geolocation & IP Resolution
-- **Offline Autonomous IP Lookup:** Embedded matcher recognizing major sovereign Ugandan subnets (MTN Uganda `196.201.216.0/21`, `41.220.0.0/16`; Airtel Uganda `197.239.0.0/16`, `41.222.0.0/16`; RENU Research and Education Network `196.43.128.0/18`; Uganda Telecom `196.0.8.0/22`; Africell `41.210.128.0/18`; National loopback & intranet `127.0.0.1`, `10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`), alongside East African partner states (KE, TZ, RW) and international allocations.
-- **Zero Third-Party SaaS Calls:** No runtime calls to commercial GeoIP services or external APIs, preserving sovereign confidentiality and ensuring 100% functionality on air-gapped intranet networks.
-- **Edge Header Interoperability:** Safely reads upstream reverse-proxy/CDN geolocation headers (`CF-IPCountry`, `X-Country-Code`, `X-Geo-Country`, `X-Client-Country`) when present, falling back to autonomous IP subnet inspection.
+### 9.1 Country and client-origin information
+- The bundled IP range matcher recognises a limited set of Uganda, East African and other address ranges. It is **not a complete or continuously maintained GeoIP database**.
+- Country and forwarding headers are accepted only when the TCP peer belongs to the configured `trusted_cidrs`. Operators must configure the exact reverse-proxy addresses; do not trust browser-supplied forwarding headers.
+- An unrecognised location resolves to `ZZ` and must not be treated as Uganda for a country allowlist.
+- For high-assurance deployments, use a maintained operator-supplied GeoIP database or a trusted edge that writes authenticated origin metadata. Record the database/source version and update process.
 
-### 9.2 Strict Anti-Proxy & VPN Interception
-- When `block_proxies` is enabled on a document or globally (`block_all_proxies: true`), incoming client requests are inspected before admission:
-  - Detection of proxy intermediaries via `Via` header presence;
-  - Detection of forwarder proxy chains in `Forwarded` (`by=`, `for=`);
-  - Multi-hop detection in chained `X-Forwarded-For` headers (multiple comma-separated IP hops);
-  - Direct proxy signatures (`Proxy-Connection`, `X-Proxy-ID`, `X-Is-Proxy: 1`, `X-Force-Proxy: 1`).
-- Proxy violations immediately reject connection with HTTP `403 Forbidden` (`code: "proxy_forbidden"`), log a `security_proxy_blocked` audit event, and block room token issuance.
+### 9.2 Proxy heuristics are not VPN detection
+- The Hub can inspect selected proxy-related HTTP headers and reject untrusted proxy signals.
+- Header inspection cannot reliably identify a VPN, Tor exit, hosting provider or anonymous network that does not disclose itself through those headers.
+- Do not rely on this control as the sole perimeter defence. Apply network ACLs, authenticated reverse proxies, rate limits and independently maintained IP-reputation controls at the hosting edge.
 
-### 9.3 Organizational Email Domain Restrictions
-- Documents and organizations can restrict access to specified email domains (e.g., `["finance.go.ug", "gou.go.ug"]`).
-- **Enforcement Points:**
-  1. **Collaborator Invitations:** Creating an email invitation (`POST /api/documents/:id/invites`) validates the recipient domain. If not permitted, the invitation is rejected upfront with HTTP `400 Validation Error`.
-  2. **Room Admission & JWT Issuance:** Entering a collaborative room (`POST /api/rooms/:room_id/grant`) cross-references the user's verified account email domain against the document's allowed domain policy. Unauthorized domains are denied with HTTP `403 Forbidden` (`code: "domain_forbidden"`).
+### 9.3 Organizational email-domain restrictions
+- Documents and organizations can restrict invitations and admission to configured email domains.
+- Domain restrictions are an application access policy. They do not prove that an email address belongs to the named person unless the account's email address is independently verified.
+- Email verification and stronger enterprise identity federation remain release-readiness work.
 
-### 9.4 Document-Level & Organization-Level Geofencing
-- Document creators and administrators can specify an allowlist of approved countries (e.g. `["UG"]`).
-- Any attempt to access the document from an unapproved country is blocked at the perimeter with HTTP `403 Forbidden` (`code: "geofence_forbidden"`).
-- Watermark enforcement: documents can specify a visual classification watermark (e.g. `"CONFIDENTIAL - MINISTRY OF FINANCE UGANDA"`).
+### 9.4 Watermark configuration
+- Documents and organizations can store watermark policy text.
+- Configuration state is not proof that all screen, print, download and export paths render the watermark. Test each path independently before treating a watermark as a confidentiality control.
+- Use server-side export enforcement and a documented fallback for formats that cannot retain the watermark.
 
 ---
-
 ## 10. Centralized Administration & Governance Panel (`/hub`)
 
 All configuration knobs that power Ugadocs are retained directly within the verified Admin Panel (`/hub`), organized into dedicated enterprise suites:

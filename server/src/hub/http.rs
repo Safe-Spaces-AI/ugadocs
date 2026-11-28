@@ -4,9 +4,8 @@
 
 use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -23,6 +22,7 @@ use crate::hub::store::{
     RoomChatMessage, SecuritySettingsConfig, StorageConfig, StoreError, UserAccount, unix_seconds,
 };
 use crate::hub::ui::DASHBOARD_HTML;
+use url::Url;
 
 /// Maximum HTTP header size accepted on a single request (64 KiB).
 const MAX_HTTP_HEADER_BYTES: usize = 64 * 1024;
@@ -336,7 +336,8 @@ impl HubServer {
             for part in cookie_hdr.split(';') {
                 let part = part.trim();
                 if let Some(val) = part
-                    .strip_prefix("ugadocs_session=")
+                    .strip_prefix("__Host-opendoc_session=")
+                    .or_else(|| part.strip_prefix("ugadocs_session="))
                     .or_else(|| part.strip_prefix("opendoc_session="))
                 {
                     let trimmed = val.trim();
@@ -346,14 +347,8 @@ impl HubServer {
                 }
             }
         }
-        if let Some(tok) =
-            parse_query_param(&req.query, "token").or_else(|| parse_query_param(&req.query, "auth"))
-        {
-            let trimmed = tok.trim();
-            if let Some(user) = store.authenticate(trimmed) {
-                return Some((trimmed.to_owned(), user.clone()));
-            }
-        }
+        // Session credentials in query strings leak through browser history, referrers and
+        // reverse-proxy logs. Only Authorization headers and cookies are accepted.
         None
     }
 
@@ -461,6 +456,10 @@ impl HubServer {
         }
 
         match (m, p) {
+            // The public root is the task-first entry page when static assets are
+            // configured. Keep the account/admin dashboard at /hub; without a
+            // webapp directory, retain the built-in dashboard as a safe fallback.
+            ("GET", "/") if self.webapp_dir.is_some() => self.serve_static("/workspace.html"),
             ("GET", "/" | "/hub" | "/hub/") => HttpResponse::bytes(
                 200,
                 "text/html; charset=utf-8",
@@ -718,7 +717,7 @@ impl HubServer {
         match store.register_user(email, display_name, password) {
             Ok((user, session)) => {
                 let cookie = format!(
-                    "opendoc_session={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800",
+                    "__Host-opendoc_session={}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000",
                     session.token
                 );
                 HttpResponse::json(
@@ -753,7 +752,7 @@ impl HubServer {
         match store.login(email, password) {
             Ok((user, session)) => {
                 let cookie = format!(
-                    "opendoc_session={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800",
+                    "__Host-opendoc_session={}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000",
                     session.token
                 );
                 HttpResponse::json(
@@ -777,7 +776,7 @@ impl HubServer {
         }
         HttpResponse::json(200, &serde_json::json!({ "ok": true })).with_header(
             "Set-Cookie",
-            "opendoc_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+            "__Host-opendoc_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
         )
     }
 
@@ -1041,7 +1040,7 @@ impl HubServer {
                             Some(s.to_owned())
                         }
                     })
-                    .unwrap_or_else(|| Some("editor".to_owned()));
+                    .unwrap_or(None);
                 let b = body
                     .get("file_base64")
                     .or_else(|| body.get("content_base64"))
@@ -1620,13 +1619,23 @@ impl HubServer {
         let link_access = body
             .get("link_access")
             .or_else(|| body.get("role"))
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("editor");
-        let public_role = if link_access == "restricted" || link_access == "none" {
-            None
-        } else {
-            Some(link_access.to_owned())
-        };
+            .and_then(serde_json::Value::as_str);
+        if let Some(role) = link_access
+            && !matches!(role, "restricted" | "none" | "viewer" | "commenter" | "suggester" | "editor")
+        {
+            return HttpResponse::error(
+                400,
+                "invalid_link_role",
+                "Link access must be restricted, viewer, commenter, suggester or editor.",
+            );
+        }
+        // Omitted link access is private by default. Public links can never receive owner role.
+        let requested_public_role = link_access.map(|role| {
+            if role == "restricted" || role == "none" { "none" } else { role }
+        });
+        let public_role = requested_public_role
+            .filter(|role| *role != "none")
+            .map(str::to_owned);
         let snapshot_bytes = body
             .get("snapshot_base64")
             .and_then(serde_json::Value::as_str)
@@ -1639,30 +1648,41 @@ impl HubServer {
 
         let existing = requested_room.and_then(|r| store.document_by_room(r).cloned());
         let doc = if let Some(existing_doc) = existing {
+            let effective_role = store.resolve_document_role(&existing_doc, Some(&user.id));
+            if effective_role.as_deref() != Some("owner") {
+                return HttpResponse::error(
+                    403,
+                    "forbidden",
+                    "Only a document owner may create or update a collaboration share.",
+                );
+            }
+
             if !snapshot_bytes.is_empty() {
-                let next_rev = existing_doc.latest_revision + 1;
-                let _ = store.publish_snapshot(
+                let next_rev = existing_doc.latest_revision.saturating_add(1);
+                if let Err(err) = store.publish_snapshot(
                     Some(&user.id),
                     &existing_doc.room_id,
                     next_rev,
                     &snapshot_bytes,
-                );
+                ) {
+                    return HttpResponse::store_err(&err);
+                }
             }
-            let _ = store.update_document_sharing(
-                &user.id,
-                &existing_doc.id,
-                None,
-                None,
-                Some(if link_access == "restricted" {
-                    "none"
-                } else {
-                    link_access
-                }),
-            );
-            store
-                .document_by_room(&existing_doc.room_id)
-                .cloned()
-                .unwrap_or(existing_doc)
+
+            if let Some(public_role) = requested_public_role {
+                match store.update_document_sharing(
+                    &user.id,
+                    &existing_doc.id,
+                    None,
+                    None,
+                    Some(public_role),
+                ) {
+                    Ok(updated) => updated,
+                    Err(err) => return HttpResponse::store_err(&err),
+                }
+            } else {
+                existing_doc
+            }
         } else {
             match store.create_document_in_room(
                 &user.id,
@@ -1678,20 +1698,32 @@ impl HubServer {
         };
         drop(store);
 
-        let _ = self.rooms.get_or_open(&doc.room_id);
+        if self.rooms.get_or_open(&doc.room_id).is_err() {
+            return HttpResponse::error(
+                500,
+                "room_initialization_failed",
+                "The collaboration room could not be initialised.",
+            );
+        }
         let exp = unix_seconds() + DEFAULT_ROOM_JWT_TTL_SECS;
-        let token = self
-            .signing_key
-            .mint_room_grant(&RoomGrantClaims {
-                sub: user.id.clone(),
-                aud: doc.room_id.clone(),
-                exp,
-                role: "owner".to_owned(),
-                name: Some(user.name),
-                initials: Some(user.initials),
-                color: Some(user.color),
-            })
-            .unwrap_or_default();
+        let token = match self.signing_key.mint_room_grant(&RoomGrantClaims {
+            sub: user.id.clone(),
+            aud: doc.room_id.clone(),
+            exp,
+            role: "owner".to_owned(),
+            name: Some(user.name),
+            initials: Some(user.initials),
+            color: Some(user.color),
+        }) {
+            Ok(token) => token,
+            Err(_) => {
+                return HttpResponse::error(
+                    500,
+                    "room_grant_failed",
+                    "A secure collaboration grant could not be created.",
+                );
+            }
+        };
 
         HttpResponse::json(
             200,
@@ -1721,24 +1753,13 @@ impl HubServer {
             .lock()
             .map_err(|_| HttpResponse::error(500, "lock_poisoned", "store lock poisoned"))?;
 
-        let doc = if let Some(d) = store.document_by_room(room_id).cloned() {
-            d
-        } else if let Some(ref u) = authed {
-            store
-                .create_document_in_room(
-                    &u.id,
-                    &format!("Collaborative Room {room_id}"),
-                    None,
-                    Some("editor".to_owned()),
-                    Some(room_id),
-                    &[],
-                )
-                .map_err(|e| HttpResponse::store_err(&e))?
-        } else {
+        let Some(doc) = store.document_by_room(room_id).cloned() else {
+            // Rooms are created by the host through the document/share API. Never let a client
+            // pre-claim an arbitrary room identifier simply by requesting it.
             return Err(HttpResponse::error(
                 404,
                 "room_not_found",
-                "collaborative room does not exist or requires authentication",
+                "collaborative room does not exist",
             ));
         };
 
@@ -1881,18 +1902,24 @@ impl HubServer {
             ),
         };
 
-        let token = self
-            .signing_key
-            .mint_room_grant(&RoomGrantClaims {
-                sub: sub.clone(),
-                aud: room_id.to_owned(),
-                exp,
-                role: granted_role.clone(),
-                name,
-                initials,
-                color,
-            })
-            .unwrap_or_default();
+        let token = match self.signing_key.mint_room_grant(&RoomGrantClaims {
+            sub: sub.clone(),
+            aud: room_id.to_owned(),
+            exp,
+            role: granted_role.clone(),
+            name,
+            initials,
+            color,
+        }) {
+            Ok(token) => token,
+            Err(_) => {
+                return HttpResponse::error(
+                    500,
+                    "room_grant_failed",
+                    "A secure collaboration grant could not be created.",
+                );
+            }
+        };
 
         HttpResponse::json(
             200,
@@ -1927,18 +1954,24 @@ impl HubServer {
                 Some("#0891b2".to_owned()),
             ),
         };
-        let token = self
-            .signing_key
-            .mint_room_grant(&RoomGrantClaims {
-                sub: sub.clone(),
-                aud: room_id.to_owned(),
-                exp,
-                role: effective_role.clone(),
-                name,
-                initials,
-                color,
-            })
-            .unwrap_or_default();
+        let token = match self.signing_key.mint_room_grant(&RoomGrantClaims {
+            sub: sub.clone(),
+            aud: room_id.to_owned(),
+            exp,
+            role: effective_role.clone(),
+            name,
+            initials,
+            color,
+        }) {
+            Ok(token) => token,
+            Err(_) => {
+                return HttpResponse::error(
+                    500,
+                    "room_grant_failed",
+                    "A secure collaboration grant could not be created.",
+                );
+            }
+        };
         HttpResponse::json(
             200,
             &serde_json::json!({
@@ -3189,9 +3222,9 @@ impl HubServer {
                     },
                     {
                         "id": "url",
-                        "name": "Third-Party Cloud Link",
-                        "description": "Import from any cloud storage or web link (Microsoft OneDrive, SharePoint, Dropbox, Nextcloud, S3).",
-                        "supported_inputs": ["url"]
+                        "name": "Google Docs HTTPS URL (legacy alias)",
+                        "description": "Legacy URL-provider alias restricted to verified Google Docs HTTPS URLs or document IDs. Arbitrary websites, SharePoint, OneDrive, intranet hosts and private-network URLs are rejected; export those files and upload them directly.",
+                        "supported_inputs": ["google_docs_url_or_id"]
                     }
                 ]
             }),
@@ -3935,111 +3968,277 @@ impl HubServer {
 
 fn parse_google_doc_id(input: &str) -> Option<String> {
     let trimmed = input.trim();
-    if let Some(idx) = trimmed.find("/document/d/") {
-        let rest = &trimmed[idx + "/document/d/".len()..];
-        let id: String = rest
+    if !trimmed.is_empty()
+        && trimmed.len() >= 25
+        && trimmed
             .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-            .collect();
-        if !id.is_empty() {
-            return Some(id);
-        }
-    }
-    if let Some(idx) = trimmed.find("/file/d/") {
-        let rest = &trimmed[idx + "/file/d/".len()..];
-        let id: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-            .collect();
-        if !id.is_empty() {
-            return Some(id);
-        }
-    }
-    if !trimmed.contains('/') && !trimmed.contains('?') && trimmed.len() >= 25 {
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
         return Some(trimmed.to_string());
     }
+
+    let parsed = Url::parse(trimmed).ok()?;
+    if parsed.scheme() != "https"
+        || parsed.username() != ""
+        || parsed.password().is_some()
+        || !matches!(parsed.host_str()?, "docs.google.com" | "drive.google.com")
+    {
+        return None;
+    }
+
+    for marker in ["/document/d/", "/file/d/"] {
+        if let Some(idx) = parsed.path().find(marker) {
+            let rest = &parsed.path()[idx + marker.len()..];
+            let id: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                .collect();
+            if !id.is_empty() {
+                return Some(id);
+            }
+        }
+    }
     None
+}
+
+fn allowed_google_migration_host(host: &str) -> bool {
+    host.eq_ignore_ascii_case("docs.google.com")
+        || host.eq_ignore_ascii_case("drive.google.com")
+        || host.to_ascii_lowercase().ends_with(".googleusercontent.com")
+}
+
+fn public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let value = u32::from(ip);
+            let in_range = |network: u32, prefix: u32| {
+                let mask = u32::MAX << (32 - prefix);
+                value & mask == network & mask
+            };
+            !(ip.is_unspecified()
+                || ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || ip.is_broadcast()
+                || ip.is_multicast()
+                || in_range(0x00000000, 8)
+                || in_range(0x64400000, 10)
+                || in_range(0xc0000000, 24)
+                || in_range(0xc0000200, 24)
+                || in_range(0xc0586300, 24)
+                || in_range(0xc6120000, 15)
+                || in_range(0xc6336400, 24)
+                || in_range(0xcb007100, 24)
+                || in_range(0xf0000000, 4))
+        }
+        IpAddr::V6(ip) => {
+            let value = u128::from(ip);
+            let global_unicast = (ip.segments()[0] & 0xe000) == 0x2000;
+            let documentation_prefix = u128::from(Ipv6Addr::new(
+                0x2001, 0x0db8, 0, 0, 0, 0, 0, 0,
+            )) >> 96;
+            let teredo = ip.segments()[0] == 0x2001 && ip.segments()[1] == 0;
+            let six_to_four = ip.segments()[0] == 0x2002;
+            global_unicast
+                && !ip.is_loopback()
+                && !ip.is_unspecified()
+                && !ip.is_multicast()
+                && !ip.is_unicast_link_local()
+                && !ip.is_unique_local()
+                && (value >> 96) != documentation_prefix
+                && !teredo
+                && !six_to_four
+        }
+    }
+}
+
+fn resolve_public_host(host: &str) -> Result<Vec<SocketAddr>, (u16, &'static str, String)> {
+    let resolved = (host, 443).to_socket_addrs().map_err(|e| {
+        (
+            502,
+            "migration_dns_failed",
+            format!("Could not resolve approved Google host: {e}"),
+        )
+    })?;
+    let addresses: Vec<SocketAddr> = resolved.filter(|address| public_ip(address.ip())).collect();
+    if addresses.is_empty() {
+        return Err((
+            400,
+            "migration_host_not_public",
+            "The approved document host did not resolve to a public address.".to_string(),
+        ));
+    }
+    Ok(addresses)
 }
 
 fn fetch_external_document(
     url: &str,
     auth_bearer: Option<&str>,
 ) -> Result<(String, Vec<u8>), (u16, &'static str, String)> {
-    let trimmed = url.trim();
-    let (target_url, default_title) = if let Some(doc_id) = parse_google_doc_id(trimmed) {
-        (
-            format!("https://docs.google.com/document/d/{doc_id}/export?format=docx"),
-            format!("Google Doc {doc_id}.docx"),
-        )
-    } else {
-        let last_seg = trimmed
-            .split('?')
-            .next()
-            .unwrap_or(trimmed)
-            .split('/')
-            .last()
-            .unwrap_or("migrated_document.docx");
-        let name = if last_seg.is_empty() {
-            "migrated_document.docx"
-        } else {
-            last_seg
-        };
-        (trimmed.to_string(), name.to_string())
-    };
+    const MAX_REMOTE_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
+    const MAX_REDIRECTS: usize = 3;
 
-    let tmp_path = std::env::temp_dir().join(format!("ugadocs_mig_{}.bin", generate_id("tmp")));
-    let mut cmd = Command::new("curl");
-    cmd.arg("-sS")
-        .arg("-L")
-        .arg("--max-time")
-        .arg("45")
-        .arg("-o")
-        .arg(&tmp_path);
+    let doc_id = parse_google_doc_id(url).ok_or_else(|| (
+        400,
+        "unsupported_migration_source",
+        "Remote URL import is restricted to verified Google Docs URLs or document IDs. Upload other sources directly."
+            .to_string(),
+    ))?;
+    let default_title = format!("Google Doc {doc_id}.docx");
+    let mut current = Url::parse(&format!(
+        "https://docs.google.com/document/d/{doc_id}/export?format=docx"
+    ))
+    .map_err(|e| (400, "invalid_migration_url", e.to_string()))?;
 
-    if let Some(tok) = auth_bearer {
-        let t = tok.trim();
-        if !t.is_empty() {
-            cmd.arg("-H").arg(format!("Authorization: Bearer {t}"));
+    for redirect_count in 0..=MAX_REDIRECTS {
+        let host = current.host_str().unwrap_or_default().to_ascii_lowercase();
+        if current.scheme() != "https"
+            || current.username() != ""
+            || current.password().is_some()
+            || current.port_or_known_default() != Some(443)
+            || !allowed_google_migration_host(&host)
+        {
+            return Err((
+                400,
+                "migration_redirect_blocked",
+                "The document provider redirected to an unapproved host or URL scheme."
+                    .to_string(),
+            ));
         }
+
+        // Pin the DNS resolution used by ureq to the validated public address set. This prevents
+        // a second resolution from rebinding the destination to localhost, a private subnet or
+        // a cloud metadata endpoint between validation and connection.
+        let addresses = resolve_public_host(&host)?;
+        let resolver_host = host.clone();
+        let agent = ureq::AgentBuilder::new()
+            .redirects(0)
+            .timeout_connect(Duration::from_secs(10))
+            .timeout_read(Duration::from_secs(30))
+            .timeout_write(Duration::from_secs(10))
+            .resolver(move |netloc: &str| {
+                let (requested_host, requested_port) =
+                    netloc.rsplit_once(':').unwrap_or((netloc, "443"));
+                if requested_host.eq_ignore_ascii_case(&resolver_host) && requested_port == "443" {
+                    Ok(addresses.clone())
+                } else {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "unvalidated outbound host or port",
+                    ))
+                }
+            })
+            .build();
+
+        let mut request = agent.get(current.as_str());
+        // A provider token is only sent to docs.google.com and never follows a redirect.
+        if host == "docs.google.com"
+            && let Some(token) = auth_bearer.map(str::trim).filter(|t| !t.is_empty())
+        {
+            if !token
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-._~+/=".contains(c))
+            {
+                return Err((
+                    400,
+                    "invalid_provider_token",
+                    "The Google authorization token contains invalid characters.".to_string(),
+                ));
+            }
+            request = request.set("Authorization", &format!("Bearer {token}"));
+        }
+
+        let response = match request.call() {
+            Ok(response) => response,
+            // With automatic redirects disabled, ureq may return non-2xx responses as
+            // Error::Status. Retain the response so the explicit redirect allowlist below can
+            // validate and follow safe Google redirects.
+            Err(ureq::Error::Status(_, response)) => response,
+            Err(error) => {
+                return Err((
+                    502,
+                    "migration_fetch_failed",
+                    format!("The Google document export request failed: {error}"),
+                ));
+            }
+        };
+
+        if (300..400).contains(&response.status()) {
+            if redirect_count == MAX_REDIRECTS {
+                return Err((
+                    502,
+                    "migration_redirect_limit",
+                    "The document provider exceeded the permitted redirect limit.".to_string(),
+                ));
+            }
+            let location = response.header("Location").ok_or_else(|| (
+                502,
+                "migration_redirect_invalid",
+                "The document provider returned a redirect without a Location header."
+                    .to_string(),
+            ))?;
+            current = current.join(location).map_err(|e| (
+                502,
+                "migration_redirect_invalid",
+                format!("The document provider returned an invalid redirect: {e}"),
+            ))?;
+            continue;
+        }
+
+        if response.status() != 200 {
+            return Err((
+                502,
+                "migration_fetch_failed",
+                format!(
+                    "The Google document provider returned HTTP {}.",
+                    response.status()
+                ),
+            ));
+        }
+        if let Some(length) = response.header("Content-Length").and_then(|v| v.parse::<usize>().ok())
+            && length > MAX_REMOTE_DOCUMENT_BYTES
+        {
+            return Err((
+                413,
+                "migration_document_too_large",
+                "The remote document exceeds the 32 MiB import limit.".to_string(),
+            ));
+        }
+
+        let mut bytes = Vec::new();
+        response
+            .into_reader()
+            .take((MAX_REMOTE_DOCUMENT_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|e| {
+                (
+                    502,
+                    "migration_fetch_failed",
+                    format!("Could not read the Google export: {e}"),
+                )
+            })?;
+        if bytes.len() > MAX_REMOTE_DOCUMENT_BYTES {
+            return Err((
+                413,
+                "migration_document_too_large",
+                "The remote document exceeds the 32 MiB import limit.".to_string(),
+            ));
+        }
+        if !bytes.starts_with(b"PK\x03\x04") {
+            return Err((
+                415,
+                "migration_invalid_document",
+                "The provider response is not a valid DOCX/ZIP document.".to_string(),
+            ));
+        }
+        return Ok((default_title, bytes));
     }
-    cmd.arg(&target_url);
 
-    let output = cmd.output().map_err(|e| {
-        (
-            502,
-            "migration_fetch_failed",
-            format!("Failed to execute external migration fetch: {e}"),
-        )
-    })?;
-
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr);
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err((
-            502,
-            "migration_fetch_failed",
-            format!("External fetch error for {target_url}: {err}"),
-        ));
-    }
-
-    let bytes = std::fs::read(&tmp_path).map_err(|e| {
-        (
-            500,
-            "io_error",
-            format!("Failed to read downloaded document: {e}"),
-        )
-    })?;
-    let _ = std::fs::remove_file(&tmp_path);
-
-    if bytes.is_empty() {
-        return Err((
-            400,
-            "empty_document",
-            format!("Downloaded document from {target_url} was 0 bytes."),
-        ));
-    }
-
-    Ok((default_title, bytes))
+    Err((
+        502,
+        "migration_redirect_limit",
+        "The document provider exceeded the permitted redirect limit.".to_string(),
+    ))
 }
 
 fn user_payload(user: &UserAccount) -> serde_json::Value {
@@ -4228,4 +4427,74 @@ fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Resul
         stream.write_all(&resp.body)?;
     }
     stream.flush()
+}
+
+
+#[cfg(test)]
+mod migration_security_tests {
+    use super::{allowed_google_migration_host, parse_google_doc_id, public_ip};
+    use std::net::IpAddr;
+
+    #[test]
+    fn google_document_id_parser_rejects_untrusted_origins() {
+        assert!(parse_google_doc_id(
+            "https://docs.google.com/document/d/abcdefghijklmnopqrstuvwxyz/edit"
+        ).is_some());
+        assert!(parse_google_doc_id("abcdefghijklmnopqrstuvwxyz").is_some());
+        assert!(parse_google_doc_id(
+            "https://attacker.example/document/d/abcdefghijklmnopqrstuvwxyz"
+        ).is_none());
+        assert!(parse_google_doc_id("file:///etc/passwd").is_none());
+    }
+
+    #[test]
+    fn google_redirect_allowlist_is_exact_and_suffix_safe() {
+        assert!(allowed_google_migration_host("docs.google.com"));
+        assert!(allowed_google_migration_host("drive.google.com"));
+        assert!(allowed_google_migration_host("docs.googleusercontent.com"));
+        assert!(!allowed_google_migration_host("google.com"));
+        assert!(!allowed_google_migration_host("docs.google.com.attacker.example"));
+        assert!(!allowed_google_migration_host("attacker.googleusercontent.com.evil"));
+    }
+
+    #[test]
+    #[test]
+    fn arbitrary_remote_urls_are_rejected_before_network_access() {
+        for address in [
+            "http://127.0.0.1:8080/admin",
+            "https://169.254.169.254/latest/meta-data/",
+            "file:///etc/passwd",
+            "https://attacker.example/document/d/abcdefghijklmnopqrstuvwxyz",
+            "https://sharepoint.example.org/sites/private/budget.docx",
+        ] {
+            let error = super::fetch_external_document(address, None)
+                .expect_err("unapproved remote URL must be rejected");
+            assert_eq!(error.0, 400, "{address}");
+            assert_eq!(error.1, "unsupported_migration_source", "{address}");
+        }
+    }
+
+    fn private_and_special_ip_ranges_are_not_public() {
+        for address in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.1.2",
+            "192.168.1.2",
+            "169.254.169.254",
+            "100.64.0.1",
+            "192.0.2.10",
+            "198.18.0.1",
+            "::1",
+            "fc00::1",
+            "fe80::1",
+            "2001:db8::1",
+        ] {
+            let ip: IpAddr = address.parse().expect("test IP");
+            assert!(!public_ip(ip), "{address} must not be treated as public");
+        }
+        assert!(public_ip("8.8.8.8".parse().expect("public IPv4")));
+        assert!(public_ip(
+            "2606:4700:4700::1111".parse().expect("public IPv6")
+        ));
+    }
 }

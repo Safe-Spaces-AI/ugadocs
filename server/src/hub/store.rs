@@ -13,7 +13,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::access::role_capabilities;
 use crate::hub::backup;
-use crate::hub::crypto::{generate_id, generate_token, hash_password, verify_password};
+use crate::hub::crypto::{
+    generate_id, generate_token, hash_password, password_hash_needs_upgrade, verify_password,
+};
 use crate::hub::object_store::{S3Client, S3Target};
 
 /// Palette of WCAG-contrasted participant colours assigned to new accounts.
@@ -108,7 +110,7 @@ pub struct UserAccount {
     pub initials: String,
     /// Attested cursor/presence colour (`#rrggbb`).
     pub color: String,
-    /// Hex-encoded iterated SHA-256 password hash.
+    /// Versioned PBKDF2-HMAC-SHA256 password hash; legacy hashes are migrated after login.
     #[serde(skip_serializing)]
     pub password_hash: String,
     /// Per-user random salt.
@@ -1204,6 +1206,27 @@ impl HubStore {
             support_tickets: state.support_tickets,
             misuse_incidents: state.misuse_incidents,
         };
+
+        // A legacy or manually edited state file must never make an anonymous public link an
+        // owner. Remove that invalid historical setting before serving any requests.
+        let mut normalized_legacy_public_roles = false;
+        for document in store.documents.values_mut() {
+            if document.public_role.as_deref() == Some("owner") {
+                document.public_role = None;
+                normalized_legacy_public_roles = true;
+            }
+        }
+        if !matches!(
+            store.collab_config.default_public_role.as_str(),
+            "restricted" | "none" | "viewer" | "commenter" | "suggester" | "editor"
+        ) {
+            store.collab_config.default_public_role = "restricted".to_string();
+            normalized_legacy_public_roles = true;
+        }
+        if normalized_legacy_public_roles {
+            store.save_state()?;
+        }
+
         // Seed a default demo account + workspace if the store is brand new so self-hosters
         // can sign in immediately or register their own account.
         if store.users.is_empty() {
@@ -1252,27 +1275,29 @@ impl HubStore {
                     }
                 }
             }
-        } else {
-            // For existing stores created before is_admin was introduced, guarantee the instance
-            // is never locked out: ensure admin@ugadocs.ug or ada@opendoc.local or the first user has is_admin = true.
-            let mut updated = false;
-            for email in ["admin@ugadocs.ug", "ada@opendoc.local"] {
-                if let Some(user) = store.users.values_mut().find(|u| u.email == email) {
-                    if !user.is_admin {
-                        user.is_admin = true;
-                        updated = true;
-                    }
-                }
+        } else if !store.users.values().any(|u| u.is_admin) {
+            // Never re-promote a well-known email or an arbitrary first account. Recovery requires
+            // an operator to name an existing account explicitly in the deployment environment.
+            let recovery_email = std::env::var("UGADOCS_RECOVERY_ADMIN_EMAIL").map_err(|_| {
+                StoreError::BadRequest(
+                    "No administrator is configured. Set UGADOCS_RECOVERY_ADMIN_EMAIL to the email of an existing active account to perform explicit administrator recovery."
+                        .to_string(),
+                )
+            })?;
+            let recovery_id = store
+                .user_by_email(&recovery_email)
+                .filter(|user| user.status == "active")
+                .map(|user| user.id.clone())
+                .ok_or_else(|| {
+                    StoreError::BadRequest(
+                        "UGADOCS_RECOVERY_ADMIN_EMAIL must identify an existing active account."
+                            .to_string(),
+                    )
+                })?;
+            if let Some(user) = store.users.get_mut(&recovery_id) {
+                user.is_admin = true;
             }
-            if !store.users.values().any(|u| u.is_admin) {
-                if let Some(first_user) = store.users.values_mut().next() {
-                    first_user.is_admin = true;
-                    updated = true;
-                }
-            }
-            if updated {
-                let _ = store.save_state();
-            }
+            store.save_state()?;
         }
         if store.organizations.is_empty() {
             let default_org = Organization {
@@ -1506,7 +1531,9 @@ impl HubStore {
                 "Invalid email or password.".to_string(),
             ));
         };
-        if !verify_password(password, &account.salt, &account.password_hash) {
+        if !verify_password(password, &account.salt, &account.password_hash)
+            || account.status != "active"
+        {
             return Err(StoreError::Unauthorised(
                 "Invalid email or password.".to_string(),
             ));
@@ -1784,10 +1811,10 @@ impl HubStore {
         }
         if let Some(ref role) = public_role
             && role != "none"
-            && role_capabilities(role).is_none()
+            && !matches!(role.as_str(), "viewer" | "commenter" | "suggester" | "editor")
         {
             return Err(StoreError::BadRequest(format!(
-                "Invalid public role `{role}`."
+                "Invalid public link role `{role}`. Public links cannot grant owner access."
             )));
         }
 
@@ -1958,11 +1985,11 @@ impl HubStore {
         if let Some(pr) = public_role {
             if pr == "none" || pr.is_empty() {
                 doc.public_role = None;
-            } else if role_capabilities(pr).is_some() {
+            } else if matches!(pr, "viewer" | "commenter" | "suggester" | "editor") {
                 doc.public_role = Some(pr.to_string());
             } else {
                 return Err(StoreError::BadRequest(format!(
-                    "Unknown public role `{pr}`."
+                    "Invalid public link role `{pr}`. Public links cannot grant owner access."
                 )));
             }
         }
@@ -3063,6 +3090,11 @@ impl HubStore {
             user.initials = derive_initials(&user.name);
         }
         if let Some(s) = status {
+            if !matches!(s, "active" | "suspended") {
+                return Err(StoreError::BadRequest(
+                    "Account status must be either active or suspended.".to_string(),
+                ));
+            }
             user.status = s.to_string();
         }
         if let Some(adm) = is_admin {
@@ -3291,6 +3323,15 @@ impl HubStore {
         &mut self,
         next: DocCollabConfig,
     ) -> Result<DocCollabConfig, StoreError> {
+        if !matches!(
+            next.default_public_role.as_str(),
+            "restricted" | "none" | "viewer" | "commenter" | "suggester" | "editor"
+        ) {
+            return Err(StoreError::BadRequest(
+                "Default public role must be restricted, viewer, commenter, suggester or editor."
+                    .to_string(),
+            ));
+        }
         self.collab_config = next.clone();
         self.save_state()?;
         Ok(next)

@@ -328,3 +328,82 @@ describe("hub_client", () => {
   });
 });
 
+
+
+describe("hub_client session transport", () => {
+  it("uses the same-origin HttpOnly cookie by default and does not expose a bearer token", async () => {
+    const requests = [];
+    const client = createHubClient({
+      origin: "https://docs.example.org",
+      fetchImpl: async (url, options = {}) => {
+        requests.push({ url, options });
+        if (url.endsWith("/api/auth/login")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              token: "must-not-be-exposed",
+              user: { id: "usr_cookie", name: "Cookie User" },
+            }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ user: { id: "usr_cookie", name: "Cookie User" } }),
+        };
+      },
+    });
+
+    const login = await client.auth.login({
+      email: "cookie@example.org",
+      password: "password123",
+    });
+    assert.equal("token" in login, false);
+
+    await client.auth.me();
+    assert.equal(requests[0].options.credentials, "same-origin");
+    assert.equal(requests[1].options.credentials, "same-origin");
+    assert.equal(requests[1].options.headers.Authorization, undefined);
+  });
+
+  it("supports explicit storage for host-managed bearer integrations", async () => {
+    const values = new Map();
+    const requests = [];
+    const storage = {
+      getItem(key) { return values.get(key) ?? null; },
+      setItem(key, value) { values.set(key, value); },
+    };
+    const client = createHubClient({
+      origin: "https://api.example.org",
+      storage,
+      fetchImpl: async (url, options = {}) => {
+        requests.push({ url, options });
+        if (url.endsWith("/api/auth/login")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              token: "explicit-bearer-token",
+              user: { id: "usr_bearer", name: "Bearer User" },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ user: {} }) };
+      },
+    });
+
+    const login = await client.auth.login({
+      email: "bearer@example.org",
+      password: "password123",
+    });
+    assert.equal(login.token, "explicit-bearer-token");
+    assert.equal(values.get("opendoc.hub.token"), "explicit-bearer-token");
+
+    await client.auth.me();
+    assert.equal(
+      requests[1].options.headers.Authorization,
+      "Bearer explicit-bearer-token",
+    );
+  });
+});

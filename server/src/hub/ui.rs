@@ -1051,21 +1051,12 @@ pub const DASHBOARD_HTML: &str = r##"<!doctype html>
             </form>
           </div>
 
-          <!-- Card 2: External Web URL -->
+          <!-- Card 2: Other providers — direct upload only -->
           <div style="border:1px solid var(--border);border-radius:var(--radius);padding:18px;background:var(--surface);">
-            <h4 style="margin:0 0 8px 0;">External Document URL Importer</h4>
+            <h4 style="margin:0 0 8px 0;">SharePoint, OneDrive &amp; Other Sources</h4>
             <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 12px 0;">
               Fetch DOCX, ODT, RTF, PDF, or TXT from SharePoint, OneDrive, or intranet URLs.
             </p>
-            <form id="migrate-url-form">
-              <label for="ext-url">Public or Protected File URL</label>
-              <input id="ext-url" type="url" required placeholder="https://example.com/reports/budget_2026.docx" />
-              <label for="ext-title">Target Title (optional)</label>
-              <input id="ext-title" type="text" placeholder="Budget 2026 Report" />
-              <label for="ext-auth">Authorization Header / Bearer (optional)</label>
-              <input id="ext-auth" type="password" placeholder="Bearer secret-token" />
-              <button type="submit" style="width:100%;margin-top:4px;">Ingest Remote Document</button>
-            </form>
           </div>
 
           <!-- Card 3: Batch Local Files Archive -->

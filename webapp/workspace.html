@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f5f6f2" />
+  <title>UgaDocs — your document workspace</title>
+  <meta name="description" content="Create a document, open a Word file, or continue in your UgaDocs team workspace." />
+  <link rel="canonical" href="https://ugadocs.dev/" />
+  <link rel="stylesheet" href="/src/fonts.css" />
+  <link rel="icon" href="/favicon.png" type="image/png" />
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17221d;
+      --muted: #5d6a63;
+      --line: #e1e7e1;
+      --paper: #ffffff;
+      --wash: #f5f6f2;
+      --green: #176b45;
+      --green-dark: #105337;
+      --gold: #f2c94c;
+      --red: #c73532;
+      --shadow: 0 18px 55px rgba(23, 34, 29, .08);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--wash); color: var(--ink); min-height: 100vh; }
+    a { color: inherit; }
+    .flag { display: grid; grid-template-rows: repeat(3, 3px); }
+    .flag span:nth-child(1) { background: #171717; }
+    .flag span:nth-child(2) { background: var(--gold); }
+    .flag span:nth-child(3) { background: var(--red); }
+    .topbar { background: rgba(255,255,255,.9); border-bottom: 1px solid var(--line); }
+    .topbar-inner { width: min(1080px, calc(100% - 40px)); margin: 0 auto; min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; }
+    .brand-mark { width: 39px; height: 39px; border-radius: 11px; background: var(--green); color: white; display: grid; place-items: center; font-weight: 800; font-size: 21px; letter-spacing: -.06em; }
+    .brand-copy { display: grid; gap: 1px; }
+    .brand-copy strong { font-size: 19px; letter-spacing: -.04em; }
+    .brand-copy small { color: var(--muted); font-size: 11px; }
+    nav { display: flex; gap: 22px; align-items: center; }
+    nav a { text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 600; }
+    nav a:hover, nav a:focus-visible { color: var(--green); }
+    .wrap { width: min(920px, calc(100% - 40px)); margin: 0 auto; }
+    main { padding: 72px 0 60px; }
+    .intro { max-width: 720px; margin-bottom: 34px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+    h1 { margin: 15px 0 13px; font-size: clamp(36px, 5.5vw, 58px); line-height: 1.04; letter-spacing: -.055em; font-weight: 750; }
+    .lede { margin: 0; max-width: 650px; color: var(--muted); font-size: 17px; line-height: 1.65; }
+    .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
+    .action { min-height: 218px; padding: 23px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper); box-shadow: 0 4px 16px rgba(23,34,29,.035); display: flex; flex-direction: column; align-items: flex-start; }
+    .action.primary { border-color: rgba(23,107,69,.35); box-shadow: var(--shadow); }
+    .action-icon { width: 41px; height: 41px; border-radius: 12px; display: grid; place-items: center; background: #edf5ef; color: var(--green); font-size: 20px; font-weight: 800; }
+    .action h2 { margin: 17px 0 7px; font-size: 18px; letter-spacing: -.025em; }
+    .action p { margin: 0 0 20px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .action a { margin-top: auto; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; border-radius: 9px; background: var(--green); color: white; font-size: 13px; font-weight: 750; text-decoration: none; }
+    .action a:hover { background: var(--green-dark); }
+    .action:not(.primary) a { background: #f0f3f0; color: var(--ink); }
+    .action:not(.primary) a:hover { background: #e4ebe5; }
+    .status { margin-top: 22px; padding: 15px 17px; display: flex; align-items: flex-start; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+    .status-dot { margin-top: 5px; width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: #9aa59e; }
+    .status[data-state="online"] .status-dot { background: #278653; }
+    .status[data-state="offline"] .status-dot { background: #c58b2d; }
+    .status strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .status p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .status a { color: var(--green); font-weight: 700; }
+    .explain { margin-top: 49px; display: grid; grid-template-columns: .85fr 1.15fr; gap: 36px; padding-top: 26px; border-top: 1px solid var(--line); }
+    .explain h2 { margin: 0; font-size: 19px; letter-spacing: -.03em; }
+    .explain p { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+    .footer { padding: 22px 0 34px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .footer-inner { width: min(920px, calc(100% - 40px)); margin: auto; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    :focus-visible { outline: 3px solid rgba(23,107,69,.35); outline-offset: 3px; }
+    @media (max-width: 760px) {
+      main { padding-top: 48px; }
+      .actions { grid-template-columns: 1fr; }
+      .action { min-height: auto; }
+      .explain { grid-template-columns: 1fr; gap: 12px; }
+      nav { gap: 14px; }
+    }
+    @media (max-width: 480px) {
+      .topbar-inner { width: min(100% - 28px, 1080px); min-height: 67px; }
+      .brand-copy small { display: none; }
+      nav a:first-child { display: none; }
+      nav a { font-size: 12px; }
+      .wrap, .footer-inner { width: calc(100% - 28px); }
+      .lede { font-size: 15px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .action { transition: transform .18s ease, box-shadow .18s ease; }
+      .action:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+    }
+  </style>
+</head>
+<body>
+  <div class="flag" aria-hidden="true"><span></span><span></span><span></span></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="UgaDocs home">
+        <span class="brand-mark" aria-hidden="true">U</span>
+        <span class="brand-copy"><strong>UgaDocs</strong><small>Documents for work and life</small></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="/editor.html?blank=1">Editor</a>
+        <a href="/hub">Team workspace</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="intro" aria-labelledby="welcome">
+      <span class="eyebrow">Welcome to UgaDocs</span>
+      <h1 id="welcome">What would you like to work on?</h1>
+      <p class="lede">Start a new document, open a file from your device, or continue with your team. You do not need to learn a complicated dashboard to get started.</p>
+    </section>
+
+    <section class="actions" aria-label="Get started">
+      <article class="action primary">
+        <span class="action-icon" aria-hidden="true">＋</span>
+        <h2>Create a document</h2>
+        <p>Open a clean page and start writing. Start with a clean page. Your work stays in this browser until you choose to save or share it.</p>
+        <a href="/editor.html?blank=1">Create document <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="action">
+        <span class="action-icon" aria-hidden="true">↥</span>
+        <h2>Open a file</h2>
+        <p>Open the editor, choose Open in the toolbar, and select a Word, OpenDocument, PDF, or text file from this device.</p>
+        <a href="/editor.html?blank=1">Choose a file <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="action">
+        <span class="action-icon" aria-hidden="true">◎</span>
+        <h2>Work with your team</h2>
+        <p>Sign in or create an account to access your workspace, shared documents, and collaboration features.</p>
+        <a href="/hub">Go to team workspace <span aria-hidden="true">→</span></a>
+      </article>
+    </section>
+
+    <section id="serviceStatus" class="status" data-state="checking" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <div>
+        <strong id="statusTitle">Checking your workspace connection…</strong>
+        <p id="statusDetail">This checks whether the UgaDocs team service is connected. It does not affect documents you open locally.</p>
+      </div>
+    </section>
+
+    <section class="explain" aria-labelledby="privacyTitle">
+      <h2 id="privacyTitle">A simple note about your files</h2>
+      <div>
+        <p><strong>Working on your device:</strong> the editor can open and edit files in your browser. A file you open locally is not automatically uploaded to a team workspace.</p>
+        <p><strong>Working with others:</strong> accounts, shared workspaces, and live collaboration need the UgaDocs Hub service to be online. The status above tells you whether this site can reach it.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>UgaDocs · Built for clear, practical document work</span>
+      <a href="/docs.html">Product documentation</a>
+    </div>
+  </footer>
+
+  <script>
+    (async function checkWorkspace() {
+      const panel = document.getElementById("serviceStatus");
+      const title = document.getElementById("statusTitle");
+      const detail = document.getElementById("statusDetail");
+      try {
+        const health = await fetch("/healthz", { cache: "no-store", credentials: "same-origin" });
+        if (!health.ok) throw new Error("The UgaDocs Hub did not return a healthy response.");
+        const result = await health.json();
+        if (result.service !== "ugadocs-hub" || result.status !== "ok") {
+          throw new Error("The address responded, but it is not the UgaDocs Hub service.");
+        }
+        panel.dataset.state = "online";
+        const me = await fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin" });
+        if (me.ok) {
+          const account = await me.json();
+          const name = account?.user?.name || account?.user?.display_name;
+          title.textContent = name ? "Your team workspace is connected" : "UgaDocs team workspace is online";
+          detail.textContent = name ? "You are signed in as " + name + ". Open the team workspace to continue." : "The team service is online. Open the workspace to see your documents.";
+        } else if (me.status === 401) {
+          title.textContent = "Your team workspace is ready";
+          detail.textContent = "The service is online. Sign in or create an account to use shared documents and collaboration.";
+        } else {
+          title.textContent = "The team service is responding";
+          detail.textContent = "The service is online, but account status could not be checked. Open the team workspace for details.";
+        }
+      } catch (error) {
+        panel.dataset.state = "offline";
+        title.textContent = "Team workspace is not connected";
+        detail.textContent = "You can still use the browser editor for local files. Sign-in, shared storage, and collaboration will be unavailable until the UgaDocs Hub service is deployed and healthy.";
+      }
+    })();
+  </script>
+</body>
+</html>
