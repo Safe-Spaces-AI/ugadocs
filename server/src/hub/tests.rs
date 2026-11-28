@@ -64,6 +64,7 @@ fn sha256_matches_nist_vectors_and_password_hash_verifies() {
 
     let salt = "salt_test_123";
     let digest = hash_password("correct-horse-battery-staple", salt);
+    assert!(digest.starts_with("pbkdf2-sha256$"));
     assert!(verify_password(
         "correct-horse-battery-staple",
         salt,
@@ -297,6 +298,49 @@ fn full_http_and_websocket_room_collaboration_round_trip() {
     );
     assert_eq!(status, 200);
     assert_eq!(share_json["room_id"], "engine_room");
+    assert_eq!(share_json["link_access"], "editor");
+
+    // A second account must not receive an owner grant by naming the first account's room.
+    let (attacker_status, attacker_json) = http_json(
+        addr,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(
+            r#"{"email":"mallory@example.org","password":"password123","display_name":"Mallory"}"#,
+        ),
+    );
+    assert_eq!(attacker_status, 201);
+    let attacker_token = attacker_json["token"].as_str().expect("attacker token");
+    let (attack_status, _) = http_json(
+        addr,
+        "POST",
+        "/api/rooms/share",
+        Some(attacker_token),
+        Some(r#"{"room_id":"engine_room","link_access":"editor"}"#),
+    );
+    assert_eq!(attack_status, 403, "unrelated user must not mint an owner grant");
+
+    // Session tokens in query strings are not accepted.
+    let (query_auth_status, _) = http_json(
+        addr,
+        "GET",
+        &format!("/api/workspaces?token={session_token}"),
+        None,
+        None,
+    );
+    assert_eq!(query_auth_status, 401);
+
+    // Omitted sharing permission must remain private.
+    let (private_status, private_json) = http_json(
+        addr,
+        "POST",
+        "/api/rooms/share",
+        Some(&session_token),
+        Some(r#"{"title":"Private room","room_id":"private_engine_room"}"#),
+    );
+    assert_eq!(private_status, 200);
+    assert_eq!(private_json["link_access"], "restricted");
 
     // 3. Mint room grant via /api/rooms/engine_room/grant
     let (status, grant_json) = http_json(
@@ -363,6 +407,17 @@ fn full_http_and_websocket_room_collaboration_round_trip() {
         }
         other => panic!("expected ServerMessage::Welcome, got {other:?}"),
     }
+
+    // An explicit restricted selection must revoke a previously public link.
+    let (restrict_status, restricted_json) = http_json(
+        addr,
+        "POST",
+        "/api/rooms/share",
+        Some(&session_token),
+        Some(r#"{"room_id":"engine_room","link_access":"restricted"}"#),
+    );
+    assert_eq!(restrict_status, 200);
+    assert_eq!(restricted_json["link_access"], "restricted");
 }
 
 fn http_json(

@@ -51,9 +51,10 @@ serde_json.workspace = true
 # is meant to protect, or an invitation reported as sent after a 550, is worse than no
 # feature at all.
 tar = { version = "0.4.44", default-features = false }
-sha2 = { version = "0.11.1", default-features = false }
-hmac = { version = "0.13.0", default-features = false }
-ureq = { version = "3.5.2", default-features = false, features = ["native-tls"] }
+sha2 = { version = "0.10.9", default-features = false }
+hmac = { version = "0.12.1", default-features = false }
+ureq = { version = "2.12.1", default-features = false, features = ["native-tls"] }
+url = "2.5.8"
 lettre = { version = "0.11.19", default-features = false, features = [
     "smtp-transport",
     "native-tls",
@@ -68,3 +69,6 @@ casual-doc-model.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = "0.2.17"

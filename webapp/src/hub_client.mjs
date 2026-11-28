@@ -90,11 +90,15 @@ export function base64ToBytes(base64) {
  *   storage?: Storage|null,
  *   identityTarget?: { identify: (who: object) => boolean },
  * }} options
+ *
+ * By default this client relies on the same-origin HttpOnly Hub cookie. Pass an explicit
+ * storage object only when the host intentionally uses bearer-token authentication (for
+ * example, a cross-origin integration with its own token lifecycle).
  */
 export function createHubClient({
   origin,
   fetchImpl = globalThis.fetch,
-  storage = globalThis.localStorage ?? null,
+  storage = null,
   identityTarget = hostIdentity,
 }) {
   const baseOrigin = origin.replace(/\/+$/, "");
@@ -294,9 +298,14 @@ export function createHubClient({
         method: "POST",
         body: JSON.stringify({ email, password, display_name: displayName }),
       });
-      if (data.token) {
+      if (data.token && storage) {
         sessionToken = data.token;
-        try { storage?.setItem("opendoc.hub.token", sessionToken); } catch {}
+        try { storage.setItem("opendoc.hub.token", sessionToken); } catch {}
+      } else if (data.token) {
+        // Same-origin browser sessions are carried by the Secure, HttpOnly cookie. Do not
+        // persist or expose a second JavaScript-readable credential by default.
+        sessionToken = "";
+        delete data.token;
       }
       if (data.user) applyIdentity(data.user);
       return data;
@@ -306,9 +315,14 @@ export function createHubClient({
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      if (data.token) {
+      if (data.token && storage) {
         sessionToken = data.token;
-        try { storage?.setItem("opendoc.hub.token", sessionToken); } catch {}
+        try { storage.setItem("opendoc.hub.token", sessionToken); } catch {}
+      } else if (data.token) {
+        // Same-origin browser sessions are carried by the Secure, HttpOnly cookie. Do not
+        // persist or expose a second JavaScript-readable credential by default.
+        sessionToken = "";
+        delete data.token;
       }
       if (data.user) applyIdentity(data.user);
       return data;

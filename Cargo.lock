@@ -2531,6 +2531,7 @@ dependencies = [
  "casual-doc-model",
  "casual-doc-transaction",
  "ed25519-dalek",
+ "getrandom 0.2.17",
  "hmac",
  "lettre",
  "serde",
@@ -2538,6 +2539,7 @@ dependencies = [
  "sha2 0.11.1",
  "tar",
  "ureq",
+ "url",
 ]
 
 [[package]]
