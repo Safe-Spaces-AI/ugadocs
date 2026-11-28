@@ -71,6 +71,12 @@
       "new_sqlite_classes": ["UgadocsAuth"]
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "UGADOCS_R2",
+      "bucket_name": "ugadocs-documents"
+    }
+  ],
   "ai": {
     "binding": "AI"
   },
@@ -78,10 +84,7 @@
     "ECOSYSTEM_NAME": "Ugadocs Agentic Ecosystem",
     "ECOSYSTEM_VERSION": "2.0.0",
     "AI_DEFAULT_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
-    "FILEFRAN_BASE_URL": "https://filefran.safespaceshub.com",
-    "FILEFRAN_WASM_ID": "",
-    "FILEFRAN_PDF_WASM_ID": "",
     "ALLOWED_ORIGINS": "https://ugadocs.dev,https://www.ugadocs.dev",
-    "REQUIRE_AUTH": "false"
+    "REQUIRE_AUTH": "true"
   }
 }

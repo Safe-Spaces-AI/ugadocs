@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Uploads large OpenDoc WebAssembly binaries (>25 MiB) to Cloudflare R2 (`opendoc-storage`).
+// Uploads large UgaDocs WebAssembly binaries (>25 MiB) to its dedicated Cloudflare R2 bucket.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const cfRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(cfRoot, "..");
-const bucket = process.env.OPENDOC_R2_BUCKET || "opendoc-storage";
+const bucket = process.env.UGADOCS_R2_BUCKET || "ugadocs-documents";
 
 const artifacts = [
   { local: path.join(repoRoot, "webapp", "pkg", "casual_doc_wasm_bg.wasm"), key: "pkg/casual_doc_wasm_bg.wasm" },

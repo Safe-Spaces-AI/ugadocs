@@ -22,19 +22,15 @@ import {
   type AgentScope,
 } from "./security.ts";
 import {
-  fileFranDeleteFile,
-  fileFranDownloadFile,
-  fileFranListFiles,
-  fileFranUploadFile,
-  isFileFranConfigured,
-  serveWasmViaFileFranCached,
-} from "./storage/filefran.ts";
+  r2DeleteFile,
+  r2DownloadFile,
+  r2ListFiles,
+  r2UploadFile,
+  serveWasmFromR2,
+} from "./storage/r2.ts";
 import type { AiCompletionRequest, EmbedRole, FieldDefinition, JsonValue } from "./types.ts";
 
 export { CollaborationRoom, OpenDocAgent, UgadocsAuth };
-
-// Lazily initialized per-isolate CSPRNG fallback key (never called at global scope, never a static string).
-let ephemeralIsolateKey = "";
 
 const app = new Hono<{ Bindings: Env; Variables: { principal: AuthPrincipal } }>();
 
@@ -97,9 +93,10 @@ function getAuthStub(env: Env) {
 }
 
 function grantSecret(env: Env): string {
-  if (env.GRANT_SIGNING_SECRET) return env.GRANT_SIGNING_SECRET;
-  if (!ephemeralIsolateKey) ephemeralIsolateKey = randomId("ugdoc_ephem", 32);
-  return ephemeralIsolateKey;
+  if (!env.GRANT_SIGNING_SECRET || env.GRANT_SIGNING_SECRET.length < 32) {
+    throw new Error("GRANT_SIGNING_SECRET must be configured with at least 32 characters.");
+  }
+  return env.GRANT_SIGNING_SECRET;
 }
 
 function clientIp(request: Request): string {
@@ -107,7 +104,9 @@ function clientIp(request: Request): string {
 }
 
 function isAuthRequired(env: Env): boolean {
-  return String(env.REQUIRE_AUTH) === "true" || Boolean(env.UGADOCS_API_KEY || env.OPENDOC_API_KEY);
+  // Authentication is the secure default. Explicit false is intended only for local development.
+  return String(env.REQUIRE_AUTH).toLowerCase() !== "false" ||
+    Boolean(env.UGADOCS_API_KEY || env.OPENDOC_API_KEY);
 }
 
 async function resolvePrincipal(request: Request, env: Env): Promise<AuthPrincipal> {
@@ -127,13 +126,13 @@ async function resolvePrincipal(request: Request, env: Env): Promise<AuthPrincip
     return { kind: "anonymous", id: `anon:${clientIp(request)}`, name: "Anonymous", role: "viewer", scopes: [], workspaceId: null };
   }
 
-  // Open workspace mode (default until REQUIRE_AUTH="true" or UGADOCS_API_KEY secret is set)
+  // Anonymous identities never receive write scopes, even when local development disables login.
   return {
     kind: "anonymous",
     id: `anon:${clientIp(request)}`,
     name: "Ugadocs Guest",
-    role: "editor",
-    scopes: ["*"],
+    role: "viewer",
+    scopes: ["documents:read"],
     workspaceId: null,
   };
 }
@@ -234,8 +233,8 @@ app.get("/health", (c) => {
       rateLimitingEnabled: true,
     },
     storage: {
-      primary: "filefran",
-      fileFranConfigured: isFileFranConfigured(c.env),
+      primary: "cloudflare-r2",
+      r2Configured: Boolean(c.env.UGADOCS_R2),
       durableObjects: true,
     },
     ai: {
@@ -383,51 +382,53 @@ app.post("/api/v1/codemode/execute", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// FileFran Main File Storage Proxy (`/api/v1/files/*`)
+// Native Cloudflare R2 file storage (`/api/v1/files/*`)
+// Objects are isolated by authenticated principal; IDs are never raw R2 keys.
 // ---------------------------------------------------------------------------
 
 app.get("/api/v1/files", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "files:read", "api");
   if (!gate.ok) return gate.response;
-  const qs = new URL(c.req.url).search.replace(/^\?/, "");
-  const res = await fileFranListFiles(c.env, qs);
+  const res = await r2ListFiles(c.env, gate.principal.id);
   return c.json(res.data as Record<string, unknown>, res.status as 200);
 });
 
 app.post("/api/v1/files", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "files:write", "api");
   if (!gate.ok) return gate.response;
-
   const contentType = c.req.header("Content-Type") || "";
+  let bytes: ArrayBuffer;
+  let filename: string;
+  let mime: string;
   if (contentType.includes("multipart/form-data")) {
     const form = await c.req.formData();
     const file = form.get("file");
     if (!(file instanceof File)) {
       return c.json({ error: { code: "invalid_payload", message: "Multipart field `file` is required." } }, 400);
     }
-    const res = await fileFranUploadFile(c.env, await file.arrayBuffer(), file.name, file.type || "application/octet-stream");
-    return c.json(res.data as Record<string, unknown>, (res.ok ? 201 : res.status) as 201);
+    bytes = await file.arrayBuffer();
+    filename = file.name;
+    mime = file.type || "application/octet-stream";
+  } else {
+    bytes = await c.req.arrayBuffer();
+    filename = c.req.header("X-Filename") || `upload_${Date.now()}.bin`;
+    mime = contentType || "application/octet-stream";
   }
-
-  const filename = c.req.header("X-Filename") || `upload_${Date.now()}.bin`;
-  const bytes = await c.req.arrayBuffer();
-  if (bytes.byteLength === 0) {
-    return c.json({ error: { code: "empty_file", message: "Request body is empty." } }, 400);
-  }
-  const res = await fileFranUploadFile(c.env, bytes, filename, contentType || "application/octet-stream");
+  if (bytes.byteLength === 0) return c.json({ error: { code: "empty_file", message: "Request body is empty." } }, 400);
+  const res = await r2UploadFile(c.env, gate.principal.id, bytes, filename, mime);
   return c.json(res.data as Record<string, unknown>, (res.ok ? 201 : res.status) as 201);
 });
 
 app.get("/api/v1/files/:id/download", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "files:read", "api");
   if (!gate.ok) return gate.response;
-  return fileFranDownloadFile(c.env, c.req.param("id"));
+  return r2DownloadFile(c.env, gate.principal.id, c.req.param("id"));
 });
 
 app.delete("/api/v1/files/:id", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "files:write", "api");
   if (!gate.ok) return gate.response;
-  const res = await fileFranDeleteFile(c.env, c.req.param("id"));
+  const res = await r2DeleteFile(c.env, gate.principal.id, c.req.param("id"));
   return c.json(res.data as Record<string, unknown>, res.status as 200);
 });
 
@@ -753,6 +754,8 @@ app.post("/api/rooms/:roomId/grant", async (c) => {
 });
 
 app.get("/api/rooms/:roomId/snapshot", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
   const roomId = c.req.param("roomId");
   const minRev = Number(c.req.query("min_revision") || 0);
   const snap = await getRoomStub(c.env, roomId).getSnapshot(minRev);
@@ -778,6 +781,8 @@ app.put("/api/rooms/:roomId/snapshot", async (c) => {
 });
 
 app.get("/api/rooms/:roomId/versions", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
   const versions = await getRoomStub(c.env, c.req.param("roomId")).listVersions(Number(c.req.query("limit") || 25));
   return c.json({ versions, more: false });
 });
@@ -796,6 +801,8 @@ app.post("/api/rooms/:roomId/versions", async (c) => {
 });
 
 app.get("/api/rooms/:roomId/versions/:versionId", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
   const ver = await getRoomStub(c.env, c.req.param("roomId")).getVersion(c.req.param("versionId"));
   if (!ver) return c.json({ error: { code: "not_found", message: "Version not found." } }, 404);
   const binary = atob(ver.bytesBase64);
@@ -807,6 +814,8 @@ app.get("/api/rooms/:roomId/versions/:versionId", async (c) => {
 });
 
 app.get("/api/rooms/:roomId/chat", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
   const messages = await getRoomStub(c.env, c.req.param("roomId")).listChat();
   return c.json({ messages });
 });
@@ -843,12 +852,15 @@ app.post("/api/rooms/:roomId/chat", async (c) => {
 app.get("/ws/rooms/:roomId", async (c) => {
   const roomId = c.req.param("roomId");
   const grant = c.req.query("grant");
-  if (isAuthRequired(c.env)) {
-    if (!grant) return c.json({ error: { code: "unauthorized", message: "Room WebSocket requires `?grant=<jwt>`." } }, 401);
-    const verified = await verifyJwtGrant(grant, grantSecret(c.env), roomId);
-    if (!verified.valid) {
-      return c.json({ error: { code: "forbidden", message: `Invalid room grant: ${verified.reason}` } }, 403);
-    }
+  if (!grant) return c.json({ error: { code: "unauthorized", message: "Room WebSocket requires `?grant=<jwt>`." } }, 401);
+  let verified: Awaited<ReturnType<typeof verifyJwtGrant>>;
+  try {
+    verified = await verifyJwtGrant(grant, grantSecret(c.env), roomId);
+  } catch {
+    return c.json({ error: { code: "service_misconfigured", message: "Room grant signing is not configured." } }, 503);
+  }
+  if (!verified.valid) {
+    return c.json({ error: { code: "forbidden", message: `Invalid room grant: ${verified.reason}` } }, 403);
   }
   return getRoomStub(c.env, roomId).fetch(c.req.raw);
 });
@@ -899,45 +911,14 @@ app.post("/api/ai/completions", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// Edge-Cached Large WASM Delivery via FileFran (or R2 if configured)
+// Large WASM Delivery from the dedicated UgaDocs R2 bucket
 // ---------------------------------------------------------------------------
 
-async function serveWasmAsset(
-  request: Request,
-  env: Env,
-  ctx: { waitUntil(promise: Promise<unknown>): void },
-  key: string,
-  fileFranId: string,
-): Promise<Response> {
-  if (fileFranId && isFileFranConfigured(env)) {
-    return serveWasmViaFileFranCached(request, env, ctx, fileFranId);
-  }
-  if (env.OPENDOC_STORAGE) {
-    const obj = await env.OPENDOC_STORAGE.get(key);
-    if (obj) {
-      const headers = new Headers();
-      headers.set("Content-Type", "application/wasm");
-      headers.set("Cache-Control", "public, max-age=31536000, immutable");
-      headers.set("ETag", obj.httpEtag);
-      return new Response(obj.body, { headers });
-    }
-  }
-  return Response.json(
-    {
-      error: {
-        code: "wasm_not_uploaded",
-        message: `WASM binary "${key}" is >25 MiB and not yet uploaded to FileFran storage. Set FILEFRAN_API_KEY secret and FILEFRAN_WASM_ID / FILEFRAN_PDF_WASM_ID.`,
-      },
-    },
-    { status: 404 },
-  );
-}
-
 app.get("/pkg/:file{.+\\.wasm$}", (c) =>
-  serveWasmAsset(c.req.raw, c.env, c.executionCtx, `pkg/${c.req.param("file")}`, c.env.FILEFRAN_WASM_ID),
+  serveWasmFromR2(c.req.raw, c.env, `pkg/${c.req.param("file")}`),
 );
 app.get("/pkg-pdf/:file{.+\\.wasm$}", (c) =>
-  serveWasmAsset(c.req.raw, c.env, c.executionCtx, `pkg-pdf/${c.req.param("file")}`, c.env.FILEFRAN_PDF_WASM_ID),
+  serveWasmFromR2(c.req.raw, c.env, `pkg-pdf/${c.req.param("file")}`),
 );
 
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
