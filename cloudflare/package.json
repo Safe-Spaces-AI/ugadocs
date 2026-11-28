@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node scripts/smoke-live.mjs",
+    "migrate": "node scripts/migrate-do-to-d1.mjs",
     "deploy": "node scripts/stage-assets.mjs && wrangler deploy",
     "deploy:dry-run": "node scripts/stage-assets.mjs && wrangler deploy --dry-run"
   },
