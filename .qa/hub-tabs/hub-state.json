@@ -1,0 +1,205 @@
+{
+  "users": {
+    "usr_17672b04a6e61077": {
+      "id": "usr_17672b04a6e61077",
+      "email": "admin@ugadocs.ug",
+      "name": "Enterprise Admin",
+      "initials": "EA",
+      "color": "#2563eb",
+      "password_hash": "38f832b37c295f466144a65319947e207addbf63f171920792093b8af6aee7fa",
+      "salt": "salt_IO9eddvVhLajJEEqqKZBZYUsI1eiCzCBRt4KlceiWeo",
+      "created_at": 1795020372,
+      "quotas": {
+        "max_documents": 100,
+        "max_storage_bytes": 268435456,
+        "max_ai_requests": 1000,
+        "max_ai_tokens": 2000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": true,
+      "status": "active"
+    },
+    "usr_30436f05052bab86": {
+      "id": "usr_30436f05052bab86",
+      "email": "member_1795020398323@ugadocs.ug",
+      "name": "Member Tester",
+      "initials": "MT",
+      "color": "#059669",
+      "password_hash": "732448c642f60c89617eea6ce09a0faeb4ed6b2c56a33b24f421d90e79caf2d5",
+      "salt": "salt_58V8zJEsjfRI3DXX160aI4lx4WKmFbnbJbQbferSsCg",
+      "created_at": 1795020398,
+      "quotas": {
+        "max_documents": 100,
+        "max_storage_bytes": 268435456,
+        "max_ai_requests": 1000,
+        "max_ai_tokens": 2000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "active"
+    }
+  },
+  "sessions": {
+    "odc_sess_3Q06h-jCjVyqnJoT4IaoPHHOcl_OY556XICFERrltuU": {
+      "token": "odc_sess_3Q06h-jCjVyqnJoT4IaoPHHOcl_OY556XICFERrltuU",
+      "user_id": "usr_30436f05052bab86",
+      "expires_at": 1797612550
+    },
+    "odc_sess_QqhSYoCYHdX4gmHx92-fAvWp_PzkmLqBHBQQSQ9C5JQ": {
+      "token": "odc_sess_QqhSYoCYHdX4gmHx92-fAvWp_PzkmLqBHBQQSQ9C5JQ",
+      "user_id": "usr_17672b04a6e61077",
+      "expires_at": 1797612398
+    },
+    "odc_sess_d8XEB89jZ-wio6-uFRk1MPLecTjrZvJocy35gbXD0nE": {
+      "token": "odc_sess_d8XEB89jZ-wio6-uFRk1MPLecTjrZvJocy35gbXD0nE",
+      "user_id": "usr_17672b04a6e61077",
+      "expires_at": 1797612372
+    }
+  },
+  "workspaces": {
+    "ws_32d205e32bcff776": {
+      "id": "ws_32d205e32bcff776",
+      "name": "Member Tester's Workspace",
+      "owner_id": "usr_30436f05052bab86",
+      "members": [
+        {
+          "user_id": "usr_30436f05052bab86",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795020398
+    },
+    "ws_794a9a84e9216753": {
+      "id": "ws_794a9a84e9216753",
+      "name": "Enterprise Admin's Workspace",
+      "owner_id": "usr_17672b04a6e61077",
+      "members": [
+        {
+          "user_id": "usr_17672b04a6e61077",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795020372
+    }
+  },
+  "documents": {},
+  "room_to_doc": {},
+  "invites": {},
+  "audit_log": [
+    {
+      "id": "aud_9a2efec91d49cf4f",
+      "timestamp": 1795020398,
+      "actor_id": "usr_17672b04a6e61077",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_created",
+      "target_type": "user",
+      "target_id": "usr_30436f05052bab86",
+      "details": "Administrator provisioned member_1795020398323@ugadocs.ug (status: active, admin: false)",
+      "ip_address": null
+    }
+  ],
+  "email_config": {
+    "enabled": false,
+    "smtp_host": "smtp.ugadocs.ug",
+    "smtp_port": 587,
+    "smtp_user": "",
+    "smtp_pass": "",
+    "smtp_tls": true,
+    "from_name": "Ugadocs Notifications",
+    "from_email": "notifications@ugadocs.ug"
+  },
+  "email_log": [],
+  "security_config": {
+    "geofence_enabled": false,
+    "default_allowed_countries": [
+      "UG"
+    ],
+    "block_all_proxies": true,
+    "allowed_domains": [
+      "ugadocs.ug",
+      "go.ug"
+    ],
+    "enforce_strict_domain": false,
+    "trusted_cidrs": [
+      "127.0.0.1/32",
+      "10.0.0.0/8",
+      "192.168.0.0/16"
+    ]
+  },
+  "collab_config": {
+    "default_public_role": "restricted",
+    "allow_public_links": true,
+    "max_import_size_mb": 50,
+    "retention_days": 0,
+    "default_watermark": "Ugadocs Sovereign Document"
+  },
+  "storage_config": {
+    "driver": "local",
+    "primary_datacenter": "NITA-U National Data Centre (Kampala)",
+    "s3_endpoint": "",
+    "s3_bucket": "ugadocs-sovereign-vault",
+    "s3_region": "ug-central-1",
+    "s3_access_key": "",
+    "s3_secret_key": "",
+    "enforce_domestic_only": true,
+    "in_country_dr_enabled": false,
+    "dr_datacenter": "NITA-U Jinja Disaster Recovery Site",
+    "dr_endpoint": "",
+    "dr_bucket": "ugadocs-jinja-dr-vault",
+    "dr_access_key": "",
+    "dr_secret_key": "",
+    "backup_retention_days": 30,
+    "auto_backup_enabled": false
+  },
+  "backups": [],
+  "mentions": [],
+  "ai_config": {
+    "enabled": true,
+    "provider": "builtin",
+    "base_url": "builtin://local-assistant",
+    "model": "opendoc-local-assistant-v1",
+    "api_key": "",
+    "default_edit_mode": "suggest"
+  },
+  "ai_audit": [],
+  "ai_prompt_tokens": 0,
+  "ai_completion_tokens": 0,
+  "ai_tokens_by_provider": {},
+  "ai_tokens_by_purpose": {},
+  "email_groups": {},
+  "notifications": [],
+  "organizations": {
+    "org_ugadocs_sovereign": {
+      "id": "org_ugadocs_sovereign",
+      "name": "Government of Uganda & Enterprise Consortium",
+      "domain": "ugadocs.ug",
+      "tier": "sovereign_enterprise",
+      "support_tier": "24_7_mission_critical",
+      "contact_name": "ICT Ministry / NITA-U Sovereign Operations",
+      "contact_email": "support@ugadocs.ug",
+      "contact_phone": "+256 417 801 041",
+      "created_at": 1795020372,
+      "updated_at": 1795020372,
+      "status": "active",
+      "quotas": {
+        "max_documents": 50000,
+        "max_storage_bytes": 1099511627776,
+        "max_ai_tokens": 100000000,
+        "max_members": 1000,
+        "max_daily_exports": 5000
+      }
+    }
+  },
+  "support_tickets": [],
+  "misuse_incidents": []
+}

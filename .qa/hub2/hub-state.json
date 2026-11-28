@@ -1,0 +1,349 @@
+{
+  "users": {
+    "usr_dcd58902ef268688": {
+      "id": "usr_dcd58902ef268688",
+      "email": "admin@ugadocs.ug",
+      "name": "Enterprise Admin",
+      "initials": "EA",
+      "color": "#2563eb",
+      "password_hash": "3f82da67aa8b41277f9605ff3907f430d6a6ffe33ab33244a59b6519936dae8c",
+      "salt": "salt_mcgJwqyOoa6TvYlJsEte6oD3f6-PN7KHi3I3RpS4r0Y",
+      "created_at": 1794992074,
+      "quotas": {
+        "max_documents": 100,
+        "max_storage_bytes": 268435456,
+        "max_ai_requests": 1000,
+        "max_ai_tokens": 2000000
+      },
+      "usage": {
+        "documents_count": 1,
+        "storage_bytes": 1764,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": true,
+      "status": "active"
+    }
+  },
+  "sessions": {
+    "odc_sess_ES9pFS3mhcjSVpNFaHu5p6yNwP7NDTRd-6Ts5GlUso4": {
+      "token": "odc_sess_ES9pFS3mhcjSVpNFaHu5p6yNwP7NDTRd-6Ts5GlUso4",
+      "user_id": "usr_dcd58902ef268688",
+      "expires_at": 1797584148
+    },
+    "odc_sess_EgAszBa3K9D17KRiLkBdv1l8DHOSpvbS7Tkvj5cWhbk": {
+      "token": "odc_sess_EgAszBa3K9D17KRiLkBdv1l8DHOSpvbS7Tkvj5cWhbk",
+      "user_id": "usr_dcd58902ef268688",
+      "expires_at": 1797585524
+    },
+    "odc_sess_Q3iSmK4vTflRE0ukOn1_4kauSn2FOYVe7_rvTpFiTLU": {
+      "token": "odc_sess_Q3iSmK4vTflRE0ukOn1_4kauSn2FOYVe7_rvTpFiTLU",
+      "user_id": "usr_dcd58902ef268688",
+      "expires_at": 1797584087
+    },
+    "odc_sess_TwHWIhuDSja3McAZHxzflN_2hcfEqqX9MKgGXwipkHI": {
+      "token": "odc_sess_TwHWIhuDSja3McAZHxzflN_2hcfEqqX9MKgGXwipkHI",
+      "user_id": "usr_dcd58902ef268688",
+      "expires_at": 1797585554
+    },
+    "odc_sess_YuZSRzgY38uKAZlNgeQWdJWx-yo27VoXmEU7QRYsCK0": {
+      "token": "odc_sess_YuZSRzgY38uKAZlNgeQWdJWx-yo27VoXmEU7QRYsCK0",
+      "user_id": "usr_dcd58902ef268688",
+      "expires_at": 1797584103
+    },
+    "odc_sess_ffeIfVFaBtD-TV6RNh9HALRdu4a1Pg4R0WqtIUH3zpo": {
+      "token": "odc_sess_ffeIfVFaBtD-TV6RNh9HALRdu4a1Pg4R0WqtIUH3zpo",
+      "user_id": "usr_dcd58902ef268688",
+      "expires_at": 1797584074
+    },
+    "odc_sess_y4WhEDpv8FAC9rnoWTvqCwAtFFsVTPcdGBcT98CV6X8": {
+      "token": "odc_sess_y4WhEDpv8FAC9rnoWTvqCwAtFFsVTPcdGBcT98CV6X8",
+      "user_id": "usr_dcd58902ef268688",
+      "expires_at": 1797585629
+    }
+  },
+  "workspaces": {
+    "ws_e15be89b3fba1404": {
+      "id": "ws_e15be89b3fba1404",
+      "name": "Enterprise Admin's Workspace",
+      "owner_id": "usr_dcd58902ef268688",
+      "members": [
+        {
+          "user_id": "usr_dcd58902ef268688",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1794992074
+    }
+  },
+  "documents": {
+    "doc_c4f736f0dbb069c3": {
+      "id": "doc_c4f736f0dbb069c3",
+      "workspace_id": "ws_e15be89b3fba1404",
+      "name": "QA Runtime Backup.docx",
+      "owner_id": "usr_dcd58902ef268688",
+      "room_id": "room_ed4d6369cf3fd6ba",
+      "latest_revision": 0,
+      "public_role": "editor",
+      "acl": {
+        "usr_dcd58902ef268688": "owner"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_2a60e5d0daec81d1",
+          "revision": 0,
+          "createdAt": 1794992103000,
+          "author": {
+            "id": "usr_dcd58902ef268688",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1794992103,
+      "updated_at": 1794993660
+    }
+  },
+  "room_to_doc": {
+    "room_ed4d6369cf3fd6ba": "doc_c4f736f0dbb069c3"
+  },
+  "invites": {},
+  "audit_log": [
+    {
+      "id": "aud_a6d1e4e466fe9d61",
+      "timestamp": 1794992088,
+      "actor_id": "usr_dcd58902ef268688",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_config_updated",
+      "target_type": "email",
+      "target_id": "smtp",
+      "details": "Updated SMTP email dispatch settings",
+      "ip_address": null
+    },
+    {
+      "id": "aud_d8ac1b9575b150e7",
+      "timestamp": 1794992089,
+      "actor_id": "usr_dcd58902ef268688",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_test_dispatched",
+      "target_type": "email",
+      "target_id": "eml_c4193ba07bbe128d",
+      "details": "Sent test dispatch to recipient@example.ug",
+      "ip_address": null
+    },
+    {
+      "id": "aud_a3c5278ff6461082",
+      "timestamp": 1794992089,
+      "actor_id": "usr_dcd58902ef268688",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_config_updated",
+      "target_type": "email",
+      "target_id": "smtp",
+      "details": "Updated SMTP email dispatch settings",
+      "ip_address": null
+    },
+    {
+      "id": "aud_dad2e5888052e947",
+      "timestamp": 1794992089,
+      "actor_id": "usr_dcd58902ef268688",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_test_dispatched",
+      "target_type": "email",
+      "target_id": "eml_c16bdf5d5353b8a4",
+      "details": "Sent test dispatch to recipient@example.ug",
+      "ip_address": null
+    },
+    {
+      "id": "aud_fc522fe45461e1b7",
+      "timestamp": 1794992090,
+      "actor_id": "usr_dcd58902ef268688",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_config_updated",
+      "target_type": "email",
+      "target_id": "smtp",
+      "details": "Updated SMTP email dispatch settings",
+      "ip_address": null
+    },
+    {
+      "id": "aud_a340487eecc6d3a7",
+      "timestamp": 1794992090,
+      "actor_id": "usr_dcd58902ef268688",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_test_dispatched",
+      "target_type": "email",
+      "target_id": "eml_3eee79d9f4a7e39e",
+      "details": "Sent test dispatch to recipient@example.ug",
+      "ip_address": null
+    },
+    {
+      "id": "aud_5201ddc384e677ca",
+      "timestamp": 1794992104,
+      "actor_id": "usr_dcd58902ef268688",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "system_backup_created",
+      "target_type": "storage",
+      "target_id": "bak_180be82d87ca44d2",
+      "details": "Created backup ugadocs_vault_1794992104_bak_180be82d87ca44d2.tar (18944 bytes: 1 snapshots, 0 journals, 1 versions; destination: local disk)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_b92f69d4a161d5a2",
+      "timestamp": 1794992149,
+      "actor_id": "usr_dcd58902ef268688",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "system_backup_restored",
+      "target_type": "storage",
+      "target_id": "bak_180be82d87ca44d2",
+      "details": "Restored backup bak_180be82d87ca44d2: 1 snapshots, 0 journals, 1 versions, 1 documents",
+      "ip_address": null
+    }
+  ],
+  "email_config": {
+    "enabled": true,
+    "smtp_host": "127.0.0.1",
+    "smtp_port": 2525,
+    "smtp_user": "qa-user",
+    "smtp_pass": "qa-pass",
+    "smtp_tls": false,
+    "from_name": "QA",
+    "from_email": "qa@ugadocs.ug"
+  },
+  "email_log": [
+    {
+      "id": "eml_3eee79d9f4a7e39e",
+      "recipient": "recipient@example.ug",
+      "subject": "[Ugadocs] Test Email Dispatch Verification",
+      "body_html": "<!DOCTYPE html>\n<html>\n<body style=\"font-family:sans-serif;padding:24px;background:#f8f9fa;color:#202124;\">\n  <div style=\"max-width:500px;margin:auto;background:#fff;border:1px solid #dadce0;border-radius:8px;padding:24px;\">\n    <h2 style=\"color:#1a73e8;margin-top:0;\">Ugadocs Email Dispatch</h2>\n    <p>This is a test notification confirming email delivery service configuration for <strong>recipient@example.ug</strong>.</p>\n    <p style=\"color:#188038;font-weight:600;\">Delivery mechanism operational</p>\n    <hr style=\"border:0;border-top:1px solid #dadce0;margin:16px 0;\">\n    <small style=\"color:#5f6368;\">Ugadocs-uganda's Enterprise Docs</small>\n  </div>\n</body>\n</html>",
+      "status": "failed: SMTP delivery failed: permanent error (535): 5.7.8 authentication rejected by QA sink",
+      "error": null,
+      "dispatched_at": 1794992090
+    },
+    {
+      "id": "eml_c4193ba07bbe128d",
+      "recipient": "recipient@example.ug",
+      "subject": "[Ugadocs] Test Email Dispatch Verification",
+      "body_html": "<!DOCTYPE html>\n<html>\n<body style=\"font-family:sans-serif;padding:24px;background:#f8f9fa;color:#202124;\">\n  <div style=\"max-width:500px;margin:auto;background:#fff;border:1px solid #dadce0;border-radius:8px;padding:24px;\">\n    <h2 style=\"color:#1a73e8;margin-top:0;\">Ugadocs Email Dispatch</h2>\n    <p>This is a test notification confirming email delivery service configuration for <strong>recipient@example.ug</strong>.</p>\n    <p style=\"color:#188038;font-weight:600;\">Delivery mechanism operational</p>\n    <hr style=\"border:0;border-top:1px solid #dadce0;margin:16px 0;\">\n    <small style=\"color:#5f6368;\">Ugadocs-uganda's Enterprise Docs</small>\n  </div>\n</body>\n</html>",
+      "status": "failed: SMTP delivery failed: permanent error (550): 5.7.1 message rejected by policy",
+      "error": null,
+      "dispatched_at": 1794992089
+    },
+    {
+      "id": "eml_c16bdf5d5353b8a4",
+      "recipient": "recipient@example.ug",
+      "subject": "[Ugadocs] Test Email Dispatch Verification",
+      "body_html": "<!DOCTYPE html>\n<html>\n<body style=\"font-family:sans-serif;padding:24px;background:#f8f9fa;color:#202124;\">\n  <div style=\"max-width:500px;margin:auto;background:#fff;border:1px solid #dadce0;border-radius:8px;padding:24px;\">\n    <h2 style=\"color:#1a73e8;margin-top:0;\">Ugadocs Email Dispatch</h2>\n    <p>This is a test notification confirming email delivery service configuration for <strong>recipient@example.ug</strong>.</p>\n    <p style=\"color:#188038;font-weight:600;\">Delivery mechanism operational</p>\n    <hr style=\"border:0;border-top:1px solid #dadce0;margin:16px 0;\">\n    <small style=\"color:#5f6368;\">Ugadocs-uganda's Enterprise Docs</small>\n  </div>\n</body>\n</html>",
+      "status": "failed: SMTP delivery failed: transient error (454): 4.7.0 TLS not available in QA sink",
+      "error": null,
+      "dispatched_at": 1794992089
+    }
+  ],
+  "security_config": {
+    "geofence_enabled": false,
+    "default_allowed_countries": [
+      "UG"
+    ],
+    "block_all_proxies": true,
+    "allowed_domains": [
+      "ugadocs.ug",
+      "go.ug"
+    ],
+    "enforce_strict_domain": false,
+    "trusted_cidrs": [
+      "127.0.0.1/32",
+      "10.0.0.0/8",
+      "192.168.0.0/16"
+    ]
+  },
+  "collab_config": {
+    "default_public_role": "restricted",
+    "allow_public_links": true,
+    "max_import_size_mb": 50,
+    "retention_days": 0,
+    "default_watermark": "Ugadocs Sovereign Document"
+  },
+  "storage_config": {
+    "driver": "local",
+    "primary_datacenter": "NITA-U National Data Centre (Kampala)",
+    "s3_endpoint": "",
+    "s3_bucket": "ugadocs-sovereign-vault",
+    "s3_region": "ug-central-1",
+    "s3_access_key": "",
+    "s3_secret_key": "",
+    "enforce_domestic_only": true,
+    "in_country_dr_enabled": false,
+    "dr_datacenter": "NITA-U Jinja Disaster Recovery Site",
+    "dr_endpoint": "",
+    "dr_bucket": "ugadocs-jinja-dr-vault",
+    "dr_access_key": "",
+    "dr_secret_key": "",
+    "backup_retention_days": 30,
+    "auto_backup_enabled": false
+  },
+  "backups": [
+    {
+      "id": "bak_180be82d87ca44d2",
+      "filename": "ugadocs_vault_1794992104_bak_180be82d87ca44d2.tar",
+      "size_bytes": 18944,
+      "created_at": 1794992104,
+      "destination": "local disk",
+      "dr_replication": "not configured",
+      "schema_version": 2,
+      "content_bytes": 14179,
+      "snapshot_count": 1,
+      "journal_count": 0,
+      "version_count": 1,
+      "manifest_sha256": "ee5c2dfc57e60c1d777a85865aac321a00fa338b6122bd91f22c87aa0e17c060",
+      "primary_uri": null,
+      "dr_uri": null,
+      "created_by": "admin@ugadocs.ug"
+    }
+  ],
+  "mentions": [],
+  "ai_config": {
+    "enabled": true,
+    "provider": "builtin",
+    "base_url": "builtin://local-assistant",
+    "model": "opendoc-local-assistant-v1",
+    "api_key": "",
+    "default_edit_mode": "suggest"
+  },
+  "ai_audit": [],
+  "email_groups": {},
+  "notifications": [],
+  "organizations": {
+    "org_ugadocs_sovereign": {
+      "id": "org_ugadocs_sovereign",
+      "name": "Government of Uganda & Enterprise Consortium",
+      "domain": "ugadocs.ug",
+      "tier": "sovereign_enterprise",
+      "support_tier": "24_7_mission_critical",
+      "contact_name": "ICT Ministry / NITA-U Sovereign Operations",
+      "contact_email": "support@ugadocs.ug",
+      "contact_phone": "+256 417 801 041",
+      "created_at": 1794992074,
+      "updated_at": 1794992074,
+      "status": "active",
+      "quotas": {
+        "max_documents": 50000,
+        "max_storage_bytes": 1099511627776,
+        "max_ai_tokens": 100000000,
+        "max_members": 1000,
+        "max_daily_exports": 5000
+      }
+    }
+  },
+  "support_tickets": [],
+  "misuse_incidents": []
+}

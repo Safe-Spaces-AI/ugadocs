@@ -1,0 +1,2582 @@
+{
+  "users": {
+    "usr_0b417a514f979ed0": {
+      "id": "usr_0b417a514f979ed0",
+      "email": "ps@finance.go.ug",
+      "name": "Mr. Ramathan Ggoobi — Permanent Secretary",
+      "initials": "MR",
+      "color": "#d97706",
+      "password_hash": "533374f0cc0fd0e2a1fb3e604518a4acf3eb60ce133a44044809b542ccaf9a79",
+      "salt": "salt_oXuT7N2gfDBT6c64FQRhuKVH9d4vdYtAF-Mkz-w0YNc",
+      "created_at": 1795035013,
+      "quotas": {
+        "max_documents": 1000,
+        "max_storage_bytes": 1073741824,
+        "max_ai_requests": 5000,
+        "max_ai_tokens": 10000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "active"
+    },
+    "usr_29c9d22087d0f8fa": {
+      "id": "usr_29c9d22087d0f8fa",
+      "email": "quota_1795039391523@ugadocs.ug",
+      "name": "Quota Test Officer",
+      "initials": "QT",
+      "color": "#b91c1c",
+      "password_hash": "bb87d928e3478780b169a3b07a238c6d06849a20772fcf765399c898ba79ed09",
+      "salt": "salt_obQh_EjpSAUt3itKQFboO1vvebS21NifWBEtyYp590U",
+      "created_at": 1795039391,
+      "quotas": {
+        "max_documents": 1,
+        "max_storage_bytes": 1048576,
+        "max_ai_requests": 5,
+        "max_ai_tokens": 5000
+      },
+      "usage": {
+        "documents_count": 1,
+        "storage_bytes": 36567,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "suspended"
+    },
+    "usr_47b0af8dcdd65c40": {
+      "id": "usr_47b0af8dcdd65c40",
+      "email": "director@ura.go.ug",
+      "name": "Director Kyomugisha",
+      "initials": "DK",
+      "color": "#2563eb",
+      "password_hash": "7c423f0c4ae61965e1a31545c627b70a96672610fae145ff3435ac729110a057",
+      "salt": "salt_iElenZuwIXuIIWufC7fwcB1RGdIWQz-i6cJnF5shoko",
+      "created_at": 1795039414,
+      "quotas": {
+        "max_documents": 100,
+        "max_storage_bytes": 268435456,
+        "max_ai_requests": 1000,
+        "max_ai_tokens": 2000000
+      },
+      "usage": {
+        "documents_count": 1,
+        "storage_bytes": 36567,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "quarantined"
+    },
+    "usr_58423d38392e9afa": {
+      "id": "usr_58423d38392e9afa",
+      "email": "auditor@audit.go.ug",
+      "name": "Auditor General",
+      "initials": "AG",
+      "color": "#db2777",
+      "password_hash": "21b232072b1d968367e3e885d7cb4c7ccc075ee15d9e43644b78cfe48a5ed84a",
+      "salt": "salt_xDwly1ViG9SHjU24PZweYyJ65vhnfSSXJFJah3T2Qj0",
+      "created_at": 1795035014,
+      "quotas": {
+        "max_documents": 1000,
+        "max_storage_bytes": 1073741824,
+        "max_ai_requests": 5000,
+        "max_ai_tokens": 10000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "active"
+    },
+    "usr_77ff346b899a74a5": {
+      "id": "usr_77ff346b899a74a5",
+      "email": "admin@ugadocs.ug",
+      "name": "Enterprise Admin",
+      "initials": "EA",
+      "color": "#2563eb",
+      "password_hash": "d123c118c28d48cfb38e51bd98329d39ca1348cc673a09fa0a1abcb546878f94",
+      "salt": "salt_i8B97F6yKDeEG1uKFrhDaOXYJ07SKn4hJ6PZ0sqSa08",
+      "created_at": 1795035001,
+      "quotas": {
+        "max_documents": 100,
+        "max_storage_bytes": 268435456,
+        "max_ai_requests": 1000,
+        "max_ai_tokens": 2000000
+      },
+      "usage": {
+        "documents_count": 8,
+        "storage_bytes": 61761,
+        "ai_requests": 7,
+        "ai_tokens": 239
+      },
+      "is_admin": true,
+      "status": "active"
+    },
+    "usr_79875dd414101543": {
+      "id": "usr_79875dd414101543",
+      "email": "minister@finance.go.ug",
+      "name": "Hon. Matia Kasaija — Minister of Finance",
+      "initials": "HM",
+      "color": "#059669",
+      "password_hash": "31c3810cee6ad2bb799d25477ca8c06fe08eb63e948a603785db04562227b9e3",
+      "salt": "salt_YKxgWLzOyLG6blN8YHQTaBfoKVP84CdE--rYObuPw1M",
+      "created_at": 1795035013,
+      "quotas": {
+        "max_documents": 1000,
+        "max_storage_bytes": 1073741824,
+        "max_ai_requests": 5000,
+        "max_ai_tokens": 10000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "active"
+    },
+    "usr_8410ad356a5aa37f": {
+      "id": "usr_8410ad356a5aa37f",
+      "email": "officer_1795039388707@finance.go.ug",
+      "name": "Commissioner Sarah Namukasa",
+      "initials": "CS",
+      "color": "#4f46e5",
+      "password_hash": "b906c61504e6f13c092043b25104dc97c3139ac4216e45ddad52a24d3db81790",
+      "salt": "salt_VgdMzpchVANv3kADiNdSsY_lS_TsUi9iT79YbyPpOQw",
+      "created_at": 1795039390,
+      "quotas": {
+        "max_documents": 500,
+        "max_storage_bytes": 1073741824,
+        "max_ai_requests": 5000,
+        "max_ai_tokens": 10000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "active"
+    },
+    "usr_cac731a866e5e679": {
+      "id": "usr_cac731a866e5e679",
+      "email": "clerk@parliament.go.ug",
+      "name": "Clerk to Parliament",
+      "initials": "CT",
+      "color": "#7c3aed",
+      "password_hash": "0500e7a3c049ee83b8623f0059a3213613784e79fc28c65c089cb58ac264e5f4",
+      "salt": "salt_UF2PW4bRrkkvZA3lWyrSnWKaadQJs5owfdoDmrQhHCg",
+      "created_at": 1795035014,
+      "quotas": {
+        "max_documents": 1000,
+        "max_storage_bytes": 1073741824,
+        "max_ai_requests": 5000,
+        "max_ai_tokens": 10000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "active"
+    },
+    "usr_cedd185e077d0b3d": {
+      "id": "usr_cedd185e077d0b3d",
+      "email": "vendor@external-vendor.example",
+      "name": "External Vendor Contractor",
+      "initials": "EV",
+      "color": "#0891b2",
+      "password_hash": "401436c933a9a6208266b41c40a9745aa6498f251030927e72aac9e730f3f9ba",
+      "salt": "salt_7kCl0d7jny_3m8ZQ6YXAdnvZtL79TJRsQpwSgEjCzq4",
+      "created_at": 1795035014,
+      "quotas": {
+        "max_documents": 1000,
+        "max_storage_bytes": 1073741824,
+        "max_ai_requests": 5000,
+        "max_ai_tokens": 10000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "active"
+    },
+    "usr_e68b5d68229cc505": {
+      "id": "usr_e68b5d68229cc505",
+      "email": "officer@ura.go.ug",
+      "name": "Officer Mugerwa",
+      "initials": "OM",
+      "color": "#059669",
+      "password_hash": "dd464ad4851d948dcdc21422d5d02f32af9e149d56ba89031d8aecae29070db5",
+      "salt": "salt_t0twiNt6qr4TtfGiGpBhbY4reGM6i7C3zHAPWstqgfA",
+      "created_at": 1795039414,
+      "quotas": {
+        "max_documents": 100,
+        "max_storage_bytes": 268435456,
+        "max_ai_requests": 1000,
+        "max_ai_tokens": 2000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "active"
+    }
+  },
+  "sessions": {
+    "odc_sess_5NBiHyZ17B7kU76Gt6pzeWvoGu62DFrA3M0hk3fxB1c": {
+      "token": "odc_sess_5NBiHyZ17B7kU76Gt6pzeWvoGu62DFrA3M0hk3fxB1c",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627320
+    },
+    "odc_sess_5ZSC-Irn4FaFyCHrQwCIsrBWUB-WQKAZsAuU6qsVvWs": {
+      "token": "odc_sess_5ZSC-Irn4FaFyCHrQwCIsrBWUB-WQKAZsAuU6qsVvWs",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627167
+    },
+    "odc_sess_DMLiQgaCxy2d1x9aBzw0bHf7E13K9gCAkG4Gv29oOIA": {
+      "token": "odc_sess_DMLiQgaCxy2d1x9aBzw0bHf7E13K9gCAkG4Gv29oOIA",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627202
+    },
+    "odc_sess_FPHRFGc4bNt8eA73DO-FCiHTrtLDrWz5X77E_33jexo": {
+      "token": "odc_sess_FPHRFGc4bNt8eA73DO-FCiHTrtLDrWz5X77E_33jexo",
+      "user_id": "usr_47b0af8dcdd65c40",
+      "expires_at": 1797631414
+    },
+    "odc_sess_Jn-5-TaTK7ZRc3IZDnnbRNtZXaQgoZtQJo-3hcCqjoM": {
+      "token": "odc_sess_Jn-5-TaTK7ZRc3IZDnnbRNtZXaQgoZtQJo-3hcCqjoM",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797628941
+    },
+    "odc_sess_NEoJb1uPuJxDsvecHL3PFM01ast3uzOsKvVAuGjopII": {
+      "token": "odc_sess_NEoJb1uPuJxDsvecHL3PFM01ast3uzOsKvVAuGjopII",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627001
+    },
+    "odc_sess_NsTG1DfY3UYZBID_KuNkLN12-pB6_DiLIklODo5fQes": {
+      "token": "odc_sess_NsTG1DfY3UYZBID_KuNkLN12-pB6_DiLIklODo5fQes",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797629128
+    },
+    "odc_sess_UgxItFV1WIZYN6wNf1T_mfAdU1ZnaVE9zJF-p5wRsFw": {
+      "token": "odc_sess_UgxItFV1WIZYN6wNf1T_mfAdU1ZnaVE9zJF-p5wRsFw",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627012
+    },
+    "odc_sess_XnEf8H2eikpXFqP-QYu3l1fHjPgYMPpHvbQpGTsdQYc": {
+      "token": "odc_sess_XnEf8H2eikpXFqP-QYu3l1fHjPgYMPpHvbQpGTsdQYc",
+      "user_id": "usr_58423d38392e9afa",
+      "expires_at": 1797627024
+    },
+    "odc_sess_d2ynIuH96w3okIz1pk55d4MSG4hT6aRqZOWKSr-19Ts": {
+      "token": "odc_sess_d2ynIuH96w3okIz1pk55d4MSG4hT6aRqZOWKSr-19Ts",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627223
+    },
+    "odc_sess_eCHFOIE8wg-mBDl3n2nwjj3_P90KtKCPS8zoB_9Zd5w": {
+      "token": "odc_sess_eCHFOIE8wg-mBDl3n2nwjj3_P90KtKCPS8zoB_9Zd5w",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797628918
+    },
+    "odc_sess_ewzmIGcFWni9CAjml2nn5ChtAw2yRqNwDl0p8IDb0mQ": {
+      "token": "odc_sess_ewzmIGcFWni9CAjml2nn5ChtAw2yRqNwDl0p8IDb0mQ",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627866
+    },
+    "odc_sess_hDzJ6gS5gGdgjKYd1EtBN8WQThE_HtIBT69eJ2V2z-Y": {
+      "token": "odc_sess_hDzJ6gS5gGdgjKYd1EtBN8WQThE_HtIBT69eJ2V2z-Y",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797631083
+    },
+    "odc_sess_l8S3WaMEI-qNcXoEyWTN348F00ocXx1AuHgZkkLSuw8": {
+      "token": "odc_sess_l8S3WaMEI-qNcXoEyWTN348F00ocXx1AuHgZkkLSuw8",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627286
+    },
+    "odc_sess_lN1auhk0NZBOHpwVDkBx23rDjGmgvxaHfoeU9rzQETk": {
+      "token": "odc_sess_lN1auhk0NZBOHpwVDkBx23rDjGmgvxaHfoeU9rzQETk",
+      "user_id": "usr_8410ad356a5aa37f",
+      "expires_at": 1797631390
+    },
+    "odc_sess_mSeZmljoHaMrSdg0ntqd1nQZLXl9NOGQeia1_T6z2l0": {
+      "token": "odc_sess_mSeZmljoHaMrSdg0ntqd1nQZLXl9NOGQeia1_T6z2l0",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797631112
+    },
+    "odc_sess_nXhmR-H28bfLl7h0muJ9fSyVIy9qYyeb1n1oT-DGnaQ": {
+      "token": "odc_sess_nXhmR-H28bfLl7h0muJ9fSyVIy9qYyeb1n1oT-DGnaQ",
+      "user_id": "usr_0b417a514f979ed0",
+      "expires_at": 1797627023
+    },
+    "odc_sess_nYGfm4F1jEyYqypYnEBa5emwc0o8AAF08KjaGIuulQY": {
+      "token": "odc_sess_nYGfm4F1jEyYqypYnEBa5emwc0o8AAF08KjaGIuulQY",
+      "user_id": "usr_e68b5d68229cc505",
+      "expires_at": 1797631414
+    },
+    "odc_sess_ouU7kt4KQZ_grCtvU3BUPyXHUqIh3wcpA86gK4DMhkw": {
+      "token": "odc_sess_ouU7kt4KQZ_grCtvU3BUPyXHUqIh3wcpA86gK4DMhkw",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797627060
+    },
+    "odc_sess_sgNLc5ImMX60oL-hZfijQndCYUCJK5YvUH5x-9b7ozY": {
+      "token": "odc_sess_sgNLc5ImMX60oL-hZfijQndCYUCJK5YvUH5x-9b7ozY",
+      "user_id": "usr_79875dd414101543",
+      "expires_at": 1797627022
+    },
+    "odc_sess_tQ3TCEC0ufMCD7WjdBqnMqcJa6YlxbJQC1p1iyYOnvg": {
+      "token": "odc_sess_tQ3TCEC0ufMCD7WjdBqnMqcJa6YlxbJQC1p1iyYOnvg",
+      "user_id": "usr_cedd185e077d0b3d",
+      "expires_at": 1797627025
+    },
+    "odc_sess_vRwmeHm-ewP35rLbHHGYwmU8tdQGWZXXctg-QDmKUXE": {
+      "token": "odc_sess_vRwmeHm-ewP35rLbHHGYwmU8tdQGWZXXctg-QDmKUXE",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797631414
+    },
+    "odc_sess_x2oOTF-_JORWpJqUxl_fHZwLvhG4K8SXuyzbgOiGH2Y": {
+      "token": "odc_sess_x2oOTF-_JORWpJqUxl_fHZwLvhG4K8SXuyzbgOiGH2Y",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797631388
+    },
+    "odc_sess_x3Xet4ow66N__IFTFekmdtRQ_STJdIijB-SEZkeWi3E": {
+      "token": "odc_sess_x3Xet4ow66N__IFTFekmdtRQ_STJdIijB-SEZkeWi3E",
+      "user_id": "usr_77ff346b899a74a5",
+      "expires_at": 1797629155
+    },
+    "odc_sess_zW8vW_HzVQuulRonH-40uK6hnMtKyPmY4DyU3Yiso20": {
+      "token": "odc_sess_zW8vW_HzVQuulRonH-40uK6hnMtKyPmY4DyU3Yiso20",
+      "user_id": "usr_cac731a866e5e679",
+      "expires_at": 1797627024
+    }
+  },
+  "workspaces": {
+    "ws_2f323281ed262177": {
+      "id": "ws_2f323281ed262177",
+      "name": "Hon. Matia Kasaija — Minister of Finance's Workspace",
+      "owner_id": "usr_79875dd414101543",
+      "members": [
+        {
+          "user_id": "usr_79875dd414101543",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795035013
+    },
+    "ws_513c6d67275d7090": {
+      "id": "ws_513c6d67275d7090",
+      "name": "Commissioner Sarah Namukasa's Workspace",
+      "owner_id": "usr_8410ad356a5aa37f",
+      "members": [
+        {
+          "user_id": "usr_8410ad356a5aa37f",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795039390
+    },
+    "ws_80bf710751f4bb4f": {
+      "id": "ws_80bf710751f4bb4f",
+      "name": "Enterprise Admin's Workspace",
+      "owner_id": "usr_77ff346b899a74a5",
+      "members": [
+        {
+          "user_id": "usr_77ff346b899a74a5",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795035001
+    },
+    "ws_8c8b66f962cdb8a5": {
+      "id": "ws_8c8b66f962cdb8a5",
+      "name": "Cabinet Digital Transformation Taskforce",
+      "owner_id": "usr_77ff346b899a74a5",
+      "members": [
+        {
+          "user_id": "usr_77ff346b899a74a5",
+          "role": "owner"
+        },
+        {
+          "user_id": "usr_79875dd414101543",
+          "role": "editor"
+        },
+        {
+          "user_id": "usr_0b417a514f979ed0",
+          "role": "viewer"
+        }
+      ],
+      "created_at": 1795035031
+    },
+    "ws_90b8887eff32564a": {
+      "id": "ws_90b8887eff32564a",
+      "name": "Mr. Ramathan Ggoobi — Permanent Secretary's Workspace",
+      "owner_id": "usr_0b417a514f979ed0",
+      "members": [
+        {
+          "user_id": "usr_0b417a514f979ed0",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795035013
+    },
+    "ws_a862631e40a957f3": {
+      "id": "ws_a862631e40a957f3",
+      "name": "Director Kyomugisha's Workspace",
+      "owner_id": "usr_47b0af8dcdd65c40",
+      "members": [
+        {
+          "user_id": "usr_47b0af8dcdd65c40",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795039414
+    },
+    "ws_b1b2eebfa88ac4ca": {
+      "id": "ws_b1b2eebfa88ac4ca",
+      "name": "Quota Test Officer's Workspace",
+      "owner_id": "usr_29c9d22087d0f8fa",
+      "members": [
+        {
+          "user_id": "usr_29c9d22087d0f8fa",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795039391
+    },
+    "ws_b29ea52be8533261": {
+      "id": "ws_b29ea52be8533261",
+      "name": "Clerk to Parliament's Workspace",
+      "owner_id": "usr_cac731a866e5e679",
+      "members": [
+        {
+          "user_id": "usr_cac731a866e5e679",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795035014
+    },
+    "ws_b3d8a9bed5dd3d4f": {
+      "id": "ws_b3d8a9bed5dd3d4f",
+      "name": "Officer Mugerwa's Workspace",
+      "owner_id": "usr_e68b5d68229cc505",
+      "members": [
+        {
+          "user_id": "usr_e68b5d68229cc505",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795039414
+    },
+    "ws_e4e504782f819aa8": {
+      "id": "ws_e4e504782f819aa8",
+      "name": "External Vendor Contractor's Workspace",
+      "owner_id": "usr_cedd185e077d0b3d",
+      "members": [
+        {
+          "user_id": "usr_cedd185e077d0b3d",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795035014
+    },
+    "ws_fc70e6d918cba7d2": {
+      "id": "ws_fc70e6d918cba7d2",
+      "name": "Auditor General's Workspace",
+      "owner_id": "usr_58423d38392e9afa",
+      "members": [
+        {
+          "user_id": "usr_58423d38392e9afa",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795035014
+    }
+  },
+  "documents": {
+    "doc_00504262741f24a7": {
+      "id": "doc_00504262741f24a7",
+      "workspace_id": "ws_80bf710751f4bb4f",
+      "name": "Parliamentary Gazette — Digital Economy Bill",
+      "owner_id": "usr_77ff346b899a74a5",
+      "room_id": "room_e7cd4b0707ad8c26",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_77ff346b899a74a5": "owner",
+        "usr_cac731a866e5e679": "viewer"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_5ffb5f11653feec1",
+          "revision": 0,
+          "createdAt": 1795035021000,
+          "author": {
+            "id": "usr_77ff346b899a74a5",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795035021,
+      "updated_at": 1795035202
+    },
+    "doc_14e4b44d27a4b68c": {
+      "id": "doc_14e4b44d27a4b68c",
+      "workspace_id": "ws_80bf710751f4bb4f",
+      "name": "Budget Framework Paper — Fiscal Year 2026/27",
+      "owner_id": "usr_77ff346b899a74a5",
+      "room_id": "room_0c58abb7498ee160",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_0b417a514f979ed0": "editor",
+        "usr_58423d38392e9afa": "viewer",
+        "usr_77ff346b899a74a5": "owner"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_35ea2c1d2d7f845a",
+          "revision": 0,
+          "createdAt": 1795035018000,
+          "author": {
+            "id": "usr_77ff346b899a74a5",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795035018,
+      "updated_at": 1795035202
+    },
+    "doc_1ff994332433daab": {
+      "id": "doc_1ff994332433daab",
+      "workspace_id": "ws_80bf710751f4bb4f",
+      "name": "National Data Centre — Cabinet Note",
+      "owner_id": "usr_77ff346b899a74a5",
+      "room_id": "room_af04a0dc2ba97773",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_0b417a514f979ed0": "viewer",
+        "usr_77ff346b899a74a5": "owner",
+        "usr_79875dd414101543": "editor"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_1c291ba481068128",
+          "revision": 0,
+          "createdAt": 1795035017000,
+          "author": {
+            "id": "usr_77ff346b899a74a5",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795035017,
+      "updated_at": 1795035202
+    },
+    "doc_3f074028b8a7d02e": {
+      "id": "doc_3f074028b8a7d02e",
+      "workspace_id": "ws_b1b2eebfa88ac4ca",
+      "name": "Quota One.docx",
+      "owner_id": "usr_29c9d22087d0f8fa",
+      "room_id": "room_9ffb50d307c3eee6",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_29c9d22087d0f8fa": "owner"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_6b7fdf06cb865bef",
+          "revision": 0,
+          "createdAt": 1795039391000,
+          "author": {
+            "id": "usr_29c9d22087d0f8fa",
+            "name": "Quota Test Officer"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795039391,
+      "updated_at": 1795039391
+    },
+    "doc_46d390c3da0cde80": {
+      "id": "doc_46d390c3da0cde80",
+      "workspace_id": "ws_80bf710751f4bb4f",
+      "name": "Public Service Payroll — Consolidated Table",
+      "owner_id": "usr_77ff346b899a74a5",
+      "room_id": "room_46c17912444f307d",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_0b417a514f979ed0": "editor",
+        "usr_77ff346b899a74a5": "owner",
+        "usr_cac731a866e5e679": "viewer"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_2ad08fed59fb4e48",
+          "revision": 0,
+          "createdAt": 1795035019000,
+          "author": {
+            "id": "usr_77ff346b899a74a5",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795035019,
+      "updated_at": 1795035202
+    },
+    "doc_56e26dfb2753fdfd": {
+      "id": "doc_56e26dfb2753fdfd",
+      "workspace_id": "ws_80bf710751f4bb4f",
+      "name": "Uganda Vision 2040 Master Plan.docx",
+      "owner_id": "usr_77ff346b899a74a5",
+      "room_id": "room_52d4c5e5663e536d",
+      "latest_revision": 0,
+      "public_role": "editor",
+      "acl": {
+        "usr_77ff346b899a74a5": "owner",
+        "usr_8410ad356a5aa37f": "editor"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_108527f52894df59",
+          "revision": 0,
+          "createdAt": 1795039388000,
+          "author": {
+            "id": "usr_77ff346b899a74a5",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795039388,
+      "updated_at": 1795039390
+    },
+    "doc_80b2a86c63309929": {
+      "id": "doc_80b2a86c63309929",
+      "workspace_id": "ws_80bf710751f4bb4f",
+      "name": "National Vision 2040 — Implementation Framework",
+      "owner_id": "usr_77ff346b899a74a5",
+      "room_id": "room_5c6414cd9f45ad1e",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_77ff346b899a74a5": "owner",
+        "usr_cac731a866e5e679": "viewer"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_f3cf7aaaf5d2ceca",
+          "revision": 0,
+          "createdAt": 1795035020000,
+          "author": {
+            "id": "usr_77ff346b899a74a5",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795035020,
+      "updated_at": 1795035202
+    },
+    "doc_a891ed0cfe13e39b": {
+      "id": "doc_a891ed0cfe13e39b",
+      "workspace_id": "ws_a862631e40a957f3",
+      "name": "URA Tax Strategy Confidential.docx",
+      "owner_id": "usr_47b0af8dcdd65c40",
+      "room_id": "room_1b2d908a2a64726a",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_47b0af8dcdd65c40": "owner"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_1a68917298c77c9d",
+          "revision": 0,
+          "createdAt": 1795039415000,
+          "author": {
+            "id": "usr_47b0af8dcdd65c40",
+            "name": "Director Kyomugisha"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795039415,
+      "updated_at": 1795039415
+    },
+    "doc_bc7c9183722e35c5": {
+      "id": "doc_bc7c9183722e35c5",
+      "workspace_id": "ws_80bf710751f4bb4f",
+      "name": "Cabinet Memorandum — Digital Economy Bill",
+      "owner_id": "usr_77ff346b899a74a5",
+      "room_id": "room_2872cc7d1527d18c",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_0b417a514f979ed0": "editor",
+        "usr_77ff346b899a74a5": "owner",
+        "usr_79875dd414101543": "editor"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_c2f5c4f048528db6",
+          "revision": 0,
+          "createdAt": 1795035017000,
+          "author": {
+            "id": "usr_77ff346b899a74a5",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795035017,
+      "updated_at": 1795035202
+    },
+    "doc_f5651ee8305f26b9": {
+      "id": "doc_f5651ee8305f26b9",
+      "workspace_id": "ws_80bf710751f4bb4f",
+      "name": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "owner_id": "usr_77ff346b899a74a5",
+      "room_id": "room_41761b4f5833c4a8",
+      "latest_revision": 3,
+      "public_role": null,
+      "acl": {
+        "usr_0b417a514f979ed0": "editor",
+        "usr_58423d38392e9afa": "viewer",
+        "usr_77ff346b899a74a5": "owner",
+        "usr_79875dd414101543": "editor",
+        "usr_cac731a866e5e679": "suggester",
+        "usr_cedd185e077d0b3d": "editor"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [
+          "UG"
+        ],
+        "block_proxies": true,
+        "watermark": "OFFICIAL — GOVERNMENT OF UGANDA",
+        "restrict_resharing": true,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_bd49cadb551a8019",
+          "revision": 0,
+          "createdAt": 1795035014000,
+          "author": {
+            "id": "usr_77ff346b899a74a5",
+            "name": "Enterprise Admin"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795035014,
+      "updated_at": 1795036012
+    }
+  },
+  "room_to_doc": {
+    "room_0c58abb7498ee160": "doc_14e4b44d27a4b68c",
+    "room_1b2d908a2a64726a": "doc_a891ed0cfe13e39b",
+    "room_2872cc7d1527d18c": "doc_bc7c9183722e35c5",
+    "room_41761b4f5833c4a8": "doc_f5651ee8305f26b9",
+    "room_46c17912444f307d": "doc_46d390c3da0cde80",
+    "room_52d4c5e5663e536d": "doc_56e26dfb2753fdfd",
+    "room_5c6414cd9f45ad1e": "doc_80b2a86c63309929",
+    "room_9ffb50d307c3eee6": "doc_3f074028b8a7d02e",
+    "room_af04a0dc2ba97773": "doc_1ff994332433daab",
+    "room_e7cd4b0707ad8c26": "doc_00504262741f24a7"
+  },
+  "invites": {
+    "inv_006ebdac22c4dff5": {
+      "id": "inv_006ebdac22c4dff5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "vendor@external-vendor.example",
+      "role": "editor",
+      "token": "tok_czYr44w3Cs2YEcYoZEoXN0P0WXsE0J6VXPozAQCyOAA",
+      "status": "accepted",
+      "created_at": 1795035016,
+      "accepted_at": 1795035016,
+      "accepted_by": "usr_cedd185e077d0b3d"
+    },
+    "inv_076658de5b8ef645": {
+      "id": "inv_076658de5b8ef645",
+      "document_id": "doc_56e26dfb2753fdfd",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "officer_1795039388707@finance.go.ug",
+      "role": "editor",
+      "token": "tok_5e9ufBLFXIu3Ai1TTVRIS6r_oRz93AhdukNNBUSB2oc",
+      "status": "accepted",
+      "created_at": 1795039388,
+      "accepted_at": 1795039390,
+      "accepted_by": "usr_8410ad356a5aa37f"
+    },
+    "inv_0ad6c53d2c4d2720": {
+      "id": "inv_0ad6c53d2c4d2720",
+      "document_id": "doc_14e4b44d27a4b68c",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "ps@finance.go.ug",
+      "role": "editor",
+      "token": "tok_xlJy901uShv_nFH8FDmdgChdlHfRJhNbUpwww4U23fM",
+      "status": "accepted",
+      "created_at": 1795035018,
+      "accepted_at": 1795035018,
+      "accepted_by": "usr_0b417a514f979ed0"
+    },
+    "inv_1d4aea1cd046ae86": {
+      "id": "inv_1d4aea1cd046ae86",
+      "document_id": "doc_f5651ee8305f26b9",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "clerk@parliament.go.ug",
+      "role": "suggester",
+      "token": "tok_C9I_OgXjLWrStpyWNJQidEfAFm9Fs1HN5Bxjj1NIguk",
+      "status": "accepted",
+      "created_at": 1795035015,
+      "accepted_at": 1795035015,
+      "accepted_by": "usr_cac731a866e5e679"
+    },
+    "inv_329e4600476782b3": {
+      "id": "inv_329e4600476782b3",
+      "document_id": "doc_46d390c3da0cde80",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "clerk@parliament.go.ug",
+      "role": "viewer",
+      "token": "tok_ir0uHgqJ_JH6tgYZ7FsxDI2kerM62MWgMRsaWDA8WgA",
+      "status": "accepted",
+      "created_at": 1795035020,
+      "accepted_at": 1795035020,
+      "accepted_by": "usr_cac731a866e5e679"
+    },
+    "inv_3be07cba204b145f": {
+      "id": "inv_3be07cba204b145f",
+      "document_id": "doc_46d390c3da0cde80",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "ps@finance.go.ug",
+      "role": "editor",
+      "token": "tok_H_qjtKYOq03gTaUhu6uI0T2mazqvmPzNhJzaaieOc0k",
+      "status": "accepted",
+      "created_at": 1795035019,
+      "accepted_at": 1795035019,
+      "accepted_by": "usr_0b417a514f979ed0"
+    },
+    "inv_4c619857a2ab45fc": {
+      "id": "inv_4c619857a2ab45fc",
+      "document_id": "doc_bc7c9183722e35c5",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "ps@finance.go.ug",
+      "role": "editor",
+      "token": "tok_1cz1JjWR3pEpUtY6SH-XQhifC_el_bAm5VqIzDUeSUg",
+      "status": "accepted",
+      "created_at": 1795035017,
+      "accepted_at": 1795035017,
+      "accepted_by": "usr_0b417a514f979ed0"
+    },
+    "inv_a0c13def0fb6093f": {
+      "id": "inv_a0c13def0fb6093f",
+      "document_id": "doc_f5651ee8305f26b9",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "minister@finance.go.ug",
+      "role": "editor",
+      "token": "tok_x3uW5Eu2oCsfjwa8ZPEdTdqgfGPy1eOmhEvKEG9MYDU",
+      "status": "accepted",
+      "created_at": 1795035014,
+      "accepted_at": 1795035014,
+      "accepted_by": "usr_79875dd414101543"
+    },
+    "inv_a1ba13326cce065b": {
+      "id": "inv_a1ba13326cce065b",
+      "document_id": "doc_80b2a86c63309929",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "clerk@parliament.go.ug",
+      "role": "viewer",
+      "token": "tok_J20PGF4IYViBoZhCLEifLlegj74Ro0n8_4HgUNy_FCg",
+      "status": "accepted",
+      "created_at": 1795035021,
+      "accepted_at": 1795035021,
+      "accepted_by": "usr_cac731a866e5e679"
+    },
+    "inv_a63a10a447ab0dab": {
+      "id": "inv_a63a10a447ab0dab",
+      "document_id": "doc_bc7c9183722e35c5",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "minister@finance.go.ug",
+      "role": "editor",
+      "token": "tok_V_6pjhOEBH485XlwKFgbMk_nPoFKamErnFCZOR69r7M",
+      "status": "accepted",
+      "created_at": 1795035017,
+      "accepted_at": 1795035017,
+      "accepted_by": "usr_79875dd414101543"
+    },
+    "inv_babe69e87c752c5b": {
+      "id": "inv_babe69e87c752c5b",
+      "document_id": "doc_14e4b44d27a4b68c",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "auditor@audit.go.ug",
+      "role": "viewer",
+      "token": "tok_wKXl1X1E9W9yIdVgB5gxHhQY44gcY3xehq-lyIM6RhQ",
+      "status": "accepted",
+      "created_at": 1795035019,
+      "accepted_at": 1795035019,
+      "accepted_by": "usr_58423d38392e9afa"
+    },
+    "inv_c7d973bf168328ac": {
+      "id": "inv_c7d973bf168328ac",
+      "document_id": "doc_f5651ee8305f26b9",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "auditor@audit.go.ug",
+      "role": "viewer",
+      "token": "tok_8i3x7QvMa4oQnFColrCZX470CL769ZpsWwMdDge_Yi8",
+      "status": "accepted",
+      "created_at": 1795035016,
+      "accepted_at": 1795035016,
+      "accepted_by": "usr_58423d38392e9afa"
+    },
+    "inv_dc6b1db8a6eaff0e": {
+      "id": "inv_dc6b1db8a6eaff0e",
+      "document_id": "doc_1ff994332433daab",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "minister@finance.go.ug",
+      "role": "editor",
+      "token": "tok_exo8CRJn35CQBfWYpjbPtG_k1AzpNbTMiFsilESRhko",
+      "status": "accepted",
+      "created_at": 1795035017,
+      "accepted_at": 1795035017,
+      "accepted_by": "usr_79875dd414101543"
+    },
+    "inv_e9a6fc16ee336880": {
+      "id": "inv_e9a6fc16ee336880",
+      "document_id": "doc_1ff994332433daab",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "ps@finance.go.ug",
+      "role": "viewer",
+      "token": "tok_XU8Sq4Sg3R58SEQoN0NlIlX37EcuPSuxAa2dJsZ0GYc",
+      "status": "accepted",
+      "created_at": 1795035018,
+      "accepted_at": 1795035018,
+      "accepted_by": "usr_0b417a514f979ed0"
+    },
+    "inv_f370ef3232e2cd2a": {
+      "id": "inv_f370ef3232e2cd2a",
+      "document_id": "doc_f5651ee8305f26b9",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "ps@finance.go.ug",
+      "role": "editor",
+      "token": "tok_UPWqo5GuvXRIP65SWguOUcCyxC7TJd4uEqtmfH9vlhE",
+      "status": "accepted",
+      "created_at": 1795035015,
+      "accepted_at": 1795035015,
+      "accepted_by": "usr_0b417a514f979ed0"
+    },
+    "inv_f68145de48a6d9dd": {
+      "id": "inv_f68145de48a6d9dd",
+      "document_id": "doc_00504262741f24a7",
+      "inviter_id": "usr_77ff346b899a74a5",
+      "email": "clerk@parliament.go.ug",
+      "role": "viewer",
+      "token": "tok_uV598hLPanHr0EF4s3lglm3688OEkz7APM2YEOerTQc",
+      "status": "accepted",
+      "created_at": 1795035021,
+      "accepted_at": 1795035021,
+      "accepted_by": "usr_cac731a866e5e679"
+    }
+  },
+  "audit_log": [
+    {
+      "id": "aud_8b820bb628d67b73",
+      "timestamp": 1795035012,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_config_updated",
+      "target_type": "email",
+      "target_id": "smtp",
+      "details": "Updated SMTP email dispatch settings",
+      "ip_address": null
+    },
+    {
+      "id": "aud_9bc4cbfe35598365",
+      "timestamp": 1795035013,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_test_dispatched",
+      "target_type": "email",
+      "target_id": "eml_1ec8504605baeffd",
+      "details": "Sent test dispatch to cabinet@finance.go.ug",
+      "ip_address": null
+    },
+    {
+      "id": "aud_15423ed69a477dbb",
+      "timestamp": 1795035013,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "organization_onboard",
+      "target_type": "organization",
+      "target_id": "org_366078efa9a94c66",
+      "details": "Onboarded organization 'Ministry of Finance, Planning and Economic Development' (Tier: sovereign_enterprise, Support: sovereign_24_7)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_4e5e46d01b5c65f1",
+      "timestamp": 1795035013,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "organization_onboard",
+      "target_type": "organization",
+      "target_id": "org_921d50363f618c82",
+      "details": "Onboarded organization 'Parliament of Uganda' (Tier: sovereign_enterprise, Support: sovereign_24_7)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_79119461b27ddfb1",
+      "timestamp": 1795035013,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "organization_onboard",
+      "target_type": "organization",
+      "target_id": "org_54449d2397afb455",
+      "details": "Onboarded organization 'Office of the Auditor General' (Tier: sovereign_enterprise, Support: sovereign_24_7)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_469565e1507efd80",
+      "timestamp": 1795035013,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_created",
+      "target_type": "user",
+      "target_id": "usr_79875dd414101543",
+      "details": "Administrator provisioned minister@finance.go.ug (status: active, admin: false)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_d1953434926fe34f",
+      "timestamp": 1795035013,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_created",
+      "target_type": "user",
+      "target_id": "usr_0b417a514f979ed0",
+      "details": "Administrator provisioned ps@finance.go.ug (status: active, admin: false)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_2040af75b5cb70cd",
+      "timestamp": 1795035014,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_created",
+      "target_type": "user",
+      "target_id": "usr_cac731a866e5e679",
+      "details": "Administrator provisioned clerk@parliament.go.ug (status: active, admin: false)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_4057f61447063807",
+      "timestamp": 1795035014,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_created",
+      "target_type": "user",
+      "target_id": "usr_58423d38392e9afa",
+      "details": "Administrator provisioned auditor@audit.go.ug (status: active, admin: false)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_629bb4af6e8ffc39",
+      "timestamp": 1795035014,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_created",
+      "target_type": "user",
+      "target_id": "usr_cedd185e077d0b3d",
+      "details": "Administrator provisioned vendor@external-vendor.example (status: active, admin: false)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_7c5d4591e0570316",
+      "timestamp": 1795035015,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Invited minister@finance.go.ug as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_4ffa031dc89c9fde",
+      "timestamp": 1795035015,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Invited ps@finance.go.ug as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_030880af649c7469",
+      "timestamp": 1795035016,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Invited clerk@parliament.go.ug as suggester",
+      "ip_address": null
+    },
+    {
+      "id": "aud_637fb617de0d2b03",
+      "timestamp": 1795035016,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Invited auditor@audit.go.ug as viewer",
+      "ip_address": null
+    },
+    {
+      "id": "aud_c80ddc5834708c17",
+      "timestamp": 1795035016,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Invited vendor@external-vendor.example as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_27f2e8bbebc80d3b",
+      "timestamp": 1795035017,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_bc7c9183722e35c5",
+      "details": "Invited minister@finance.go.ug as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_63150bf0a8d465f4",
+      "timestamp": 1795035017,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_bc7c9183722e35c5",
+      "details": "Invited ps@finance.go.ug as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_d34502ee274cd267",
+      "timestamp": 1795035018,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_1ff994332433daab",
+      "details": "Invited minister@finance.go.ug as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_9f813a1ee019aee1",
+      "timestamp": 1795035018,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_1ff994332433daab",
+      "details": "Invited ps@finance.go.ug as viewer",
+      "ip_address": null
+    },
+    {
+      "id": "aud_77be392b02a25230",
+      "timestamp": 1795035019,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_14e4b44d27a4b68c",
+      "details": "Invited ps@finance.go.ug as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_7f265fe0f9370a65",
+      "timestamp": 1795035019,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_14e4b44d27a4b68c",
+      "details": "Invited auditor@audit.go.ug as viewer",
+      "ip_address": null
+    },
+    {
+      "id": "aud_7e884b1d95f28747",
+      "timestamp": 1795035020,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_46d390c3da0cde80",
+      "details": "Invited ps@finance.go.ug as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_a5b4ffff2ae5a47e",
+      "timestamp": 1795035020,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_46d390c3da0cde80",
+      "details": "Invited clerk@parliament.go.ug as viewer",
+      "ip_address": null
+    },
+    {
+      "id": "aud_8ac40b7d17551436",
+      "timestamp": 1795035021,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_80b2a86c63309929",
+      "details": "Invited clerk@parliament.go.ug as viewer",
+      "ip_address": null
+    },
+    {
+      "id": "aud_07d811a7bce6cbf0",
+      "timestamp": 1795035021,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_00504262741f24a7",
+      "details": "Invited clerk@parliament.go.ug as viewer",
+      "ip_address": null
+    },
+    {
+      "id": "aud_7b8f4fa9d807f8e7",
+      "timestamp": 1795035025,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "security_policy_updated",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Domains: [], Countries: [\"UG\"], Anti-Proxy: true",
+      "ip_address": null
+    },
+    {
+      "id": "aud_3229c2a8fa6b6f7d",
+      "timestamp": 1795035025,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "security_geofence_blocked",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Access denied: this document is geofenced to [UG] only. Your detected location is US.",
+      "ip_address": "127.0.0.1"
+    },
+    {
+      "id": "aud_12d350af8b64e8b4",
+      "timestamp": 1795035025,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "security_proxy_blocked",
+      "target_type": "platform",
+      "target_id": "/api/rooms/room_41761b4f5833c4a8/grant",
+      "details": "Platform access denied: VPN/proxy detected (Explicit VPN/proxy flag header x-is-proxy set)",
+      "ip_address": "127.0.0.1"
+    },
+    {
+      "id": "aud_75e380038cd8c93f",
+      "timestamp": 1795035026,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "owner_alert_share_attempt_blocked",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Notified owner admin@ugadocs.ug regarding document share_attempt_blocked: attempted to reshare with outsider@example.com as viewer while resharing is restricted",
+      "ip_address": null
+    },
+    {
+      "id": "aud_a46b1f4a7d5a482b",
+      "timestamp": 1795035027,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "owner_alert_downloaded",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Notified owner admin@ugadocs.ug regarding document downloaded: Exported / downloaded document in format 'html'",
+      "ip_address": null
+    },
+    {
+      "id": "aud_fa90e20d39b1d89c",
+      "timestamp": 1795035027,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Downloaded document 'Uganda Digital Sovereignty Policy Paper for Legislators' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_a63e5575da3ebead",
+      "timestamp": 1795035028,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "owner_alert_downloaded",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Notified owner admin@ugadocs.ug regarding document downloaded: Exported / downloaded document in format 'html'",
+      "ip_address": null
+    },
+    {
+      "id": "aud_cc124caf8841d284",
+      "timestamp": 1795035028,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Downloaded document 'Uganda Digital Sovereignty Policy Paper for Legislators' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_16f14870656942ef",
+      "timestamp": 1795035029,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "owner_alert_downloaded",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Notified owner admin@ugadocs.ug regarding document downloaded: Exported / downloaded document in format 'html'",
+      "ip_address": null
+    },
+    {
+      "id": "aud_8ccaf2fd1845af9a",
+      "timestamp": 1795035029,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Downloaded document 'Uganda Digital Sovereignty Policy Paper for Legislators' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_f535ee8965901f92",
+      "timestamp": 1795035030,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "owner_alert_downloaded",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Notified owner admin@ugadocs.ug regarding document downloaded: Exported / downloaded document in format 'html'",
+      "ip_address": null
+    },
+    {
+      "id": "aud_6a1cf29c3f69535b",
+      "timestamp": 1795035030,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Downloaded document 'Uganda Digital Sovereignty Policy Paper for Legislators' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_78d1802502e4d2d9",
+      "timestamp": 1795035030,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "owner_alert_downloaded",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Notified owner admin@ugadocs.ug regarding document downloaded: Exported / downloaded document in format 'html'",
+      "ip_address": null
+    },
+    {
+      "id": "aud_5235c62a3fcb8258",
+      "timestamp": 1795035030,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_f5651ee8305f26b9",
+      "details": "Downloaded document 'Uganda Digital Sovereignty Policy Paper for Legislators' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_dbbd43e48d51ae48",
+      "timestamp": 1795035031,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "support_ticket_created",
+      "target_type": "support_ticket",
+      "target_id": "tkt_508b49149b60a33e",
+      "details": "Opened ticket: 'National Data Centre migration window' (high)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_89b19b9286f71ad8",
+      "timestamp": 1795035032,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "system_backup_created",
+      "target_type": "storage",
+      "target_id": "bak_e3a4a3ea8c81a1ef",
+      "details": "Created backup ugadocs_vault_1795035031_bak_e3a4a3ea8c81a1ef.tar (281600 bytes: 7 snapshots, 0 journals, 7 versions; destination: local disk)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_977b0aaaab6dd4b2",
+      "timestamp": 1795039389,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "invite_create",
+      "target_type": "document",
+      "target_id": "doc_56e26dfb2753fdfd",
+      "details": "Invited officer_1795039388707@finance.go.ug as editor",
+      "ip_address": null
+    },
+    {
+      "id": "aud_a43dc4ec4c8b62de",
+      "timestamp": 1795039391,
+      "actor_id": "usr_8410ad356a5aa37f",
+      "actor_email": "officer_1795039388707@finance.go.ug",
+      "action": "owner_alert_login_accessed",
+      "target_type": "document",
+      "target_id": "doc_56e26dfb2753fdfd",
+      "details": "Notified owner admin@ugadocs.ug regarding document login_accessed: logged in and accessed the document room with role `editor`",
+      "ip_address": "127.0.0.1"
+    },
+    {
+      "id": "aud_cccd1ab21f852590",
+      "timestamp": 1795039391,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "email_test_dispatched",
+      "target_type": "email",
+      "target_id": "eml_eb2b678580240945",
+      "details": "Sent test dispatch to permanent_secretary@finance.go.ug",
+      "ip_address": null
+    },
+    {
+      "id": "aud_df8e7d27746fd2d0",
+      "timestamp": 1795039391,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_updated",
+      "target_type": "user",
+      "target_id": "usr_8410ad356a5aa37f",
+      "details": "Administrator updated user officer_1795039388707@finance.go.ug",
+      "ip_address": null
+    },
+    {
+      "id": "aud_a9f0a212a179f664",
+      "timestamp": 1795039391,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_created",
+      "target_type": "user",
+      "target_id": "usr_29c9d22087d0f8fa",
+      "details": "Administrator provisioned quota_1795039391523@ugadocs.ug (status: active, admin: false)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_f38320060632b619",
+      "timestamp": 1795039391,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_updated",
+      "target_type": "user",
+      "target_id": "usr_29c9d22087d0f8fa",
+      "details": "Administrator updated user quota_1795039391523@ugadocs.ug",
+      "ip_address": null
+    },
+    {
+      "id": "aud_26ab184bbdbe93aa",
+      "timestamp": 1795039414,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "action": "organization_onboard",
+      "target_type": "organization",
+      "target_id": "org_801d9dc63aa2ffbb",
+      "details": "Onboarded organization 'Uganda Revenue Authority (URA)' (Tier: government, Support: sovereign_24_7)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_36058e81af05bdbc",
+      "timestamp": 1795039415,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "organization_quotas_updated",
+      "target_type": "organization",
+      "target_id": "org_801d9dc63aa2ffbb",
+      "details": "Updated quotas for organization 'Uganda Revenue Authority (URA)'",
+      "ip_address": null
+    },
+    {
+      "id": "aud_72343aa61c2f77f2",
+      "timestamp": 1795039415,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "action": "support_ticket_created",
+      "target_type": "support_ticket",
+      "target_id": "tkt_fea2aae01b48319a",
+      "details": "Opened ticket: 'Bulk migration of tax audit archive from Google Docs' (high)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_4b879a9e55fe6661",
+      "timestamp": 1795039415,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "support_ticket_resolved",
+      "target_type": "support_ticket",
+      "target_id": "tkt_fea2aae01b48319a",
+      "details": "Support ticket status set to 'resolved'",
+      "ip_address": null
+    },
+    {
+      "id": "aud_9cbc3c8a28ca1e98",
+      "timestamp": 1795039415,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_a891ed0cfe13e39b",
+      "details": "Downloaded document 'URA Tax Strategy Confidential.docx' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_38b34c7f55284d4c",
+      "timestamp": 1795039415,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_a891ed0cfe13e39b",
+      "details": "Downloaded document 'URA Tax Strategy Confidential.docx' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_82768e366f072042",
+      "timestamp": 1795039415,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_a891ed0cfe13e39b",
+      "details": "Downloaded document 'URA Tax Strategy Confidential.docx' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_61ee28f4bc81ac99",
+      "timestamp": 1795039415,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_a891ed0cfe13e39b",
+      "details": "Downloaded document 'URA Tax Strategy Confidential.docx' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_7dedb9c8dbc15487",
+      "timestamp": 1795039415,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_a891ed0cfe13e39b",
+      "details": "Downloaded document 'URA Tax Strategy Confidential.docx' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_4b78ad61ba5aa313",
+      "timestamp": 1795039415,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "action": "document_download",
+      "target_type": "document",
+      "target_id": "doc_a891ed0cfe13e39b",
+      "details": "Downloaded document 'URA Tax Strategy Confidential.docx' as html",
+      "ip_address": null
+    },
+    {
+      "id": "aud_5fdd1e38e35a44cd",
+      "timestamp": 1795039415,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "misuse_action_taken",
+      "target_type": "misuse_incident",
+      "target_id": "mis_1abc5e1eb66d405c",
+      "details": "Action 'quarantine' applied to incident for actor director@ura.go.ug",
+      "ip_address": null
+    }
+  ],
+  "email_config": {
+    "enabled": true,
+    "smtp_host": "127.0.0.1",
+    "smtp_port": 2525,
+    "smtp_user": "",
+    "smtp_pass": "",
+    "smtp_tls": false,
+    "from_name": "Ugadocs Government Cloud",
+    "from_email": "notifications@ugadocs.ug"
+  },
+  "email_log": [
+    {
+      "id": "eml_1ec8504605baeffd",
+      "recipient": "cabinet@finance.go.ug",
+      "subject": "[Ugadocs] Test Email Dispatch Verification",
+      "body_html": "<!DOCTYPE html>\n<html>\n<body style=\"font-family:sans-serif;padding:24px;background:#f8f9fa;color:#202124;\">\n  <div style=\"max-width:500px;margin:auto;background:#fff;border:1px solid #dadce0;border-radius:8px;padding:24px;\">\n    <h2 style=\"color:#1a73e8;margin-top:0;\">Ugadocs Email Dispatch</h2>\n    <p>This is a test notification confirming email delivery service configuration for <strong>cabinet@finance.go.ug</strong>.</p>\n    <p style=\"color:#188038;font-weight:600;\">Delivery mechanism operational</p>\n    <hr style=\"border:0;border-top:1px solid #dadce0;margin:16px 0;\">\n    <small style=\"color:#5f6368;\">Ugadocs-uganda's Enterprise Docs</small>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035013
+    },
+    {
+      "id": "eml_550affa8e3b6276f",
+      "recipient": "minister@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Uganda Digital Sovereignty Policy Paper for Legislators</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_x3uW5Eu2oCsfjwa8ZPEdTdqgfGPy1eOmhEvKEG9MYDU\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_x3uW5Eu2oCsfjwa8ZPEdTdqgfGPy1eOmhEvKEG9MYDU\" style=\"color:#1a73e8;\">/invite.html?token=tok_x3uW5Eu2oCsfjwa8ZPEdTdqgfGPy1eOmhEvKEG9MYDU</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035015
+    },
+    {
+      "id": "eml_2dff0e4ab83dff63",
+      "recipient": "ps@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Uganda Digital Sovereignty Policy Paper for Legislators</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_UPWqo5GuvXRIP65SWguOUcCyxC7TJd4uEqtmfH9vlhE\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_UPWqo5GuvXRIP65SWguOUcCyxC7TJd4uEqtmfH9vlhE\" style=\"color:#1a73e8;\">/invite.html?token=tok_UPWqo5GuvXRIP65SWguOUcCyxC7TJd4uEqtmfH9vlhE</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035015
+    },
+    {
+      "id": "eml_4e4e6987b66d00e7",
+      "recipient": "clerk@parliament.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Uganda Digital Sovereignty Policy Paper for Legislators</div>\n        <span class=\"role-badge\">Suggester (Can propose tracked changes)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_C9I_OgXjLWrStpyWNJQidEfAFm9Fs1HN5Bxjj1NIguk\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_C9I_OgXjLWrStpyWNJQidEfAFm9Fs1HN5Bxjj1NIguk\" style=\"color:#1a73e8;\">/invite.html?token=tok_C9I_OgXjLWrStpyWNJQidEfAFm9Fs1HN5Bxjj1NIguk</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035016
+    },
+    {
+      "id": "eml_15f08d022e921be8",
+      "recipient": "auditor@audit.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Uganda Digital Sovereignty Policy Paper for Legislators</div>\n        <span class=\"role-badge\">Viewer (Read-only access)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_8i3x7QvMa4oQnFColrCZX470CL769ZpsWwMdDge_Yi8\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_8i3x7QvMa4oQnFColrCZX470CL769ZpsWwMdDge_Yi8\" style=\"color:#1a73e8;\">/invite.html?token=tok_8i3x7QvMa4oQnFColrCZX470CL769ZpsWwMdDge_Yi8</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035016
+    },
+    {
+      "id": "eml_2be2a24e56a6c395",
+      "recipient": "vendor@external-vendor.example",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Digital Sovereignty Policy Paper for Legislators\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Uganda Digital Sovereignty Policy Paper for Legislators</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_czYr44w3Cs2YEcYoZEoXN0P0WXsE0J6VXPozAQCyOAA\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_czYr44w3Cs2YEcYoZEoXN0P0WXsE0J6VXPozAQCyOAA\" style=\"color:#1a73e8;\">/invite.html?token=tok_czYr44w3Cs2YEcYoZEoXN0P0WXsE0J6VXPozAQCyOAA</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035016
+    },
+    {
+      "id": "eml_06ef1ffd27153d5b",
+      "recipient": "minister@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Cabinet Memorandum — Digital Economy Bill\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Cabinet Memorandum — Digital Economy Bill\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Cabinet Memorandum — Digital Economy Bill</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_V_6pjhOEBH485XlwKFgbMk_nPoFKamErnFCZOR69r7M\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_V_6pjhOEBH485XlwKFgbMk_nPoFKamErnFCZOR69r7M\" style=\"color:#1a73e8;\">/invite.html?token=tok_V_6pjhOEBH485XlwKFgbMk_nPoFKamErnFCZOR69r7M</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035017
+    },
+    {
+      "id": "eml_b3b4442f65bc66ef",
+      "recipient": "ps@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Cabinet Memorandum — Digital Economy Bill\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Cabinet Memorandum — Digital Economy Bill\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Cabinet Memorandum — Digital Economy Bill</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_1cz1JjWR3pEpUtY6SH-XQhifC_el_bAm5VqIzDUeSUg\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_1cz1JjWR3pEpUtY6SH-XQhifC_el_bAm5VqIzDUeSUg\" style=\"color:#1a73e8;\">/invite.html?token=tok_1cz1JjWR3pEpUtY6SH-XQhifC_el_bAm5VqIzDUeSUg</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035017
+    },
+    {
+      "id": "eml_8a7c523a5eac5641",
+      "recipient": "minister@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"National Data Centre — Cabinet Note\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"National Data Centre — Cabinet Note\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">National Data Centre — Cabinet Note</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_exo8CRJn35CQBfWYpjbPtG_k1AzpNbTMiFsilESRhko\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_exo8CRJn35CQBfWYpjbPtG_k1AzpNbTMiFsilESRhko\" style=\"color:#1a73e8;\">/invite.html?token=tok_exo8CRJn35CQBfWYpjbPtG_k1AzpNbTMiFsilESRhko</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035018
+    },
+    {
+      "id": "eml_f688e347340d26df",
+      "recipient": "ps@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"National Data Centre — Cabinet Note\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"National Data Centre — Cabinet Note\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">National Data Centre — Cabinet Note</div>\n        <span class=\"role-badge\">Viewer (Read-only access)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_XU8Sq4Sg3R58SEQoN0NlIlX37EcuPSuxAa2dJsZ0GYc\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_XU8Sq4Sg3R58SEQoN0NlIlX37EcuPSuxAa2dJsZ0GYc\" style=\"color:#1a73e8;\">/invite.html?token=tok_XU8Sq4Sg3R58SEQoN0NlIlX37EcuPSuxAa2dJsZ0GYc</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035018
+    },
+    {
+      "id": "eml_4843b7fc30e0c96d",
+      "recipient": "ps@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Budget Framework Paper — Fiscal Year 2026/27\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Budget Framework Paper — Fiscal Year 2026/27\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Budget Framework Paper — Fiscal Year 2026/27</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_xlJy901uShv_nFH8FDmdgChdlHfRJhNbUpwww4U23fM\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_xlJy901uShv_nFH8FDmdgChdlHfRJhNbUpwww4U23fM\" style=\"color:#1a73e8;\">/invite.html?token=tok_xlJy901uShv_nFH8FDmdgChdlHfRJhNbUpwww4U23fM</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035019
+    },
+    {
+      "id": "eml_d8b15fd68e34dc56",
+      "recipient": "auditor@audit.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Budget Framework Paper — Fiscal Year 2026/27\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Budget Framework Paper — Fiscal Year 2026/27\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Budget Framework Paper — Fiscal Year 2026/27</div>\n        <span class=\"role-badge\">Viewer (Read-only access)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_wKXl1X1E9W9yIdVgB5gxHhQY44gcY3xehq-lyIM6RhQ\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_wKXl1X1E9W9yIdVgB5gxHhQY44gcY3xehq-lyIM6RhQ\" style=\"color:#1a73e8;\">/invite.html?token=tok_wKXl1X1E9W9yIdVgB5gxHhQY44gcY3xehq-lyIM6RhQ</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035019
+    },
+    {
+      "id": "eml_ceafcb51935008be",
+      "recipient": "ps@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Public Service Payroll — Consolidated Table\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Public Service Payroll — Consolidated Table\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Public Service Payroll — Consolidated Table</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_H_qjtKYOq03gTaUhu6uI0T2mazqvmPzNhJzaaieOc0k\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_H_qjtKYOq03gTaUhu6uI0T2mazqvmPzNhJzaaieOc0k\" style=\"color:#1a73e8;\">/invite.html?token=tok_H_qjtKYOq03gTaUhu6uI0T2mazqvmPzNhJzaaieOc0k</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035020
+    },
+    {
+      "id": "eml_e8e23b68b6361085",
+      "recipient": "clerk@parliament.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Public Service Payroll — Consolidated Table\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Public Service Payroll — Consolidated Table\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Public Service Payroll — Consolidated Table</div>\n        <span class=\"role-badge\">Viewer (Read-only access)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_ir0uHgqJ_JH6tgYZ7FsxDI2kerM62MWgMRsaWDA8WgA\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_ir0uHgqJ_JH6tgYZ7FsxDI2kerM62MWgMRsaWDA8WgA\" style=\"color:#1a73e8;\">/invite.html?token=tok_ir0uHgqJ_JH6tgYZ7FsxDI2kerM62MWgMRsaWDA8WgA</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035020
+    },
+    {
+      "id": "eml_40c66ee7be53d1ee",
+      "recipient": "clerk@parliament.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"National Vision 2040 — Implementation Framework\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"National Vision 2040 — Implementation Framework\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">National Vision 2040 — Implementation Framework</div>\n        <span class=\"role-badge\">Viewer (Read-only access)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_J20PGF4IYViBoZhCLEifLlegj74Ro0n8_4HgUNy_FCg\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_J20PGF4IYViBoZhCLEifLlegj74Ro0n8_4HgUNy_FCg\" style=\"color:#1a73e8;\">/invite.html?token=tok_J20PGF4IYViBoZhCLEifLlegj74Ro0n8_4HgUNy_FCg</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035021
+    },
+    {
+      "id": "eml_6e1bbc9476352d4e",
+      "recipient": "clerk@parliament.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Parliamentary Gazette — Digital Economy Bill\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Parliamentary Gazette — Digital Economy Bill\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Parliamentary Gazette — Digital Economy Bill</div>\n        <span class=\"role-badge\">Viewer (Read-only access)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_uV598hLPanHr0EF4s3lglm3688OEkz7APM2YEOerTQc\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_uV598hLPanHr0EF4s3lglm3688OEkz7APM2YEOerTQc\" style=\"color:#1a73e8;\">/invite.html?token=tok_uV598hLPanHr0EF4s3lglm3688OEkz7APM2YEOerTQc</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035021
+    },
+    {
+      "id": "eml_4f0191ae423bb825",
+      "recipient": "admin@ugadocs.ug",
+      "subject": "[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was attempted to be shared (blocked) by External Vendor Contractor",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was attempted to be shared (blocked) by External Vendor Contractor</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .alert-badge {\n      display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 12px;\n      color: #ffffff; background: #d93025; margin-bottom: 16px;\n    }\n    .greeting {\n      font-size: 15px; margin-bottom: 16px; color: #3c4043;\n    }\n    .info-card {\n      background: #f8fafd; border: 1px solid #dadce0; border-radius: 8px; padding: 18px; margin: 16px 0;\n    }\n    .info-row {\n      display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f3f4; font-size: 13px;\n    }\n    .info-label {\n      color: #5f6368; font-weight: 600;\n    }\n    .info-val {\n      color: #202124; font-weight: 500; text-align: right;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Security Alert</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"alert-badge\">Unauthorized Share Blocked</div>\n      <div class=\"greeting\">\n        Hello <strong>Enterprise Admin</strong>, a sensitive activity occurred on your document:\n      </div>\n      <div class=\"info-card\">\n        <div class=\"info-row\">\n          <span class=\"info-label\">Document:</span>\n          <span class=\"info-val\"><strong>Uganda Digital Sovereignty Policy Paper for Legislators</strong></span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">Action:</span>\n          <span class=\"info-val\" style=\"text-transform: capitalize;\">attempted to be shared (blocked)</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">User:</span>\n          <span class=\"info-val\">External Vendor Contractor (vendor@external-vendor.example)</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">IP Address:</span>\n          <span class=\"info-val\">Unavailable / Internal</span>\n        </div>\n        <div class=\"info-row\" style=\"border-bottom:none;\">\n          <span class=\"info-label\">Details:</span>\n          <span class=\"info-val\">attempted to reshare with outsider@example.com as viewer while resharing is restricted</span>\n        </div>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;margin-top:16px;\">\n        This automated alert was dispatched according to your document security and Data Loss Prevention (DLP) configuration.\n      </p>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035026
+    },
+    {
+      "id": "eml_608b1104a438caf0",
+      "recipient": "admin@ugadocs.ug",
+      "subject": "[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .alert-badge {\n      display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 12px;\n      color: #ffffff; background: #c5221f; margin-bottom: 16px;\n    }\n    .greeting {\n      font-size: 15px; margin-bottom: 16px; color: #3c4043;\n    }\n    .info-card {\n      background: #f8fafd; border: 1px solid #dadce0; border-radius: 8px; padding: 18px; margin: 16px 0;\n    }\n    .info-row {\n      display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f3f4; font-size: 13px;\n    }\n    .info-label {\n      color: #5f6368; font-weight: 600;\n    }\n    .info-val {\n      color: #202124; font-weight: 500; text-align: right;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Security Alert</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"alert-badge\">Document Downloaded</div>\n      <div class=\"greeting\">\n        Hello <strong>Enterprise Admin</strong>, a sensitive activity occurred on your document:\n      </div>\n      <div class=\"info-card\">\n        <div class=\"info-row\">\n          <span class=\"info-label\">Document:</span>\n          <span class=\"info-val\"><strong>Uganda Digital Sovereignty Policy Paper for Legislators</strong></span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">Action:</span>\n          <span class=\"info-val\" style=\"text-transform: capitalize;\">downloaded</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">User:</span>\n          <span class=\"info-val\">External Vendor Contractor (vendor@external-vendor.example)</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">IP Address:</span>\n          <span class=\"info-val\">Unavailable / Internal</span>\n        </div>\n        <div class=\"info-row\" style=\"border-bottom:none;\">\n          <span class=\"info-label\">Details:</span>\n          <span class=\"info-val\">Exported / downloaded document in format 'html'</span>\n        </div>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;margin-top:16px;\">\n        This automated alert was dispatched according to your document security and Data Loss Prevention (DLP) configuration.\n      </p>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035027
+    },
+    {
+      "id": "eml_bd853697c4588e46",
+      "recipient": "admin@ugadocs.ug",
+      "subject": "[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .alert-badge {\n      display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 12px;\n      color: #ffffff; background: #c5221f; margin-bottom: 16px;\n    }\n    .greeting {\n      font-size: 15px; margin-bottom: 16px; color: #3c4043;\n    }\n    .info-card {\n      background: #f8fafd; border: 1px solid #dadce0; border-radius: 8px; padding: 18px; margin: 16px 0;\n    }\n    .info-row {\n      display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f3f4; font-size: 13px;\n    }\n    .info-label {\n      color: #5f6368; font-weight: 600;\n    }\n    .info-val {\n      color: #202124; font-weight: 500; text-align: right;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Security Alert</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"alert-badge\">Document Downloaded</div>\n      <div class=\"greeting\">\n        Hello <strong>Enterprise Admin</strong>, a sensitive activity occurred on your document:\n      </div>\n      <div class=\"info-card\">\n        <div class=\"info-row\">\n          <span class=\"info-label\">Document:</span>\n          <span class=\"info-val\"><strong>Uganda Digital Sovereignty Policy Paper for Legislators</strong></span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">Action:</span>\n          <span class=\"info-val\" style=\"text-transform: capitalize;\">downloaded</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">User:</span>\n          <span class=\"info-val\">External Vendor Contractor (vendor@external-vendor.example)</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">IP Address:</span>\n          <span class=\"info-val\">Unavailable / Internal</span>\n        </div>\n        <div class=\"info-row\" style=\"border-bottom:none;\">\n          <span class=\"info-label\">Details:</span>\n          <span class=\"info-val\">Exported / downloaded document in format 'html'</span>\n        </div>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;margin-top:16px;\">\n        This automated alert was dispatched according to your document security and Data Loss Prevention (DLP) configuration.\n      </p>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035028
+    },
+    {
+      "id": "eml_fbf1c340788c29df",
+      "recipient": "admin@ugadocs.ug",
+      "subject": "[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .alert-badge {\n      display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 12px;\n      color: #ffffff; background: #c5221f; margin-bottom: 16px;\n    }\n    .greeting {\n      font-size: 15px; margin-bottom: 16px; color: #3c4043;\n    }\n    .info-card {\n      background: #f8fafd; border: 1px solid #dadce0; border-radius: 8px; padding: 18px; margin: 16px 0;\n    }\n    .info-row {\n      display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f3f4; font-size: 13px;\n    }\n    .info-label {\n      color: #5f6368; font-weight: 600;\n    }\n    .info-val {\n      color: #202124; font-weight: 500; text-align: right;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Security Alert</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"alert-badge\">Document Downloaded</div>\n      <div class=\"greeting\">\n        Hello <strong>Enterprise Admin</strong>, a sensitive activity occurred on your document:\n      </div>\n      <div class=\"info-card\">\n        <div class=\"info-row\">\n          <span class=\"info-label\">Document:</span>\n          <span class=\"info-val\"><strong>Uganda Digital Sovereignty Policy Paper for Legislators</strong></span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">Action:</span>\n          <span class=\"info-val\" style=\"text-transform: capitalize;\">downloaded</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">User:</span>\n          <span class=\"info-val\">External Vendor Contractor (vendor@external-vendor.example)</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">IP Address:</span>\n          <span class=\"info-val\">Unavailable / Internal</span>\n        </div>\n        <div class=\"info-row\" style=\"border-bottom:none;\">\n          <span class=\"info-label\">Details:</span>\n          <span class=\"info-val\">Exported / downloaded document in format 'html'</span>\n        </div>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;margin-top:16px;\">\n        This automated alert was dispatched according to your document security and Data Loss Prevention (DLP) configuration.\n      </p>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035029
+    },
+    {
+      "id": "eml_3978a2a1f21bbf41",
+      "recipient": "admin@ugadocs.ug",
+      "subject": "[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .alert-badge {\n      display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 12px;\n      color: #ffffff; background: #c5221f; margin-bottom: 16px;\n    }\n    .greeting {\n      font-size: 15px; margin-bottom: 16px; color: #3c4043;\n    }\n    .info-card {\n      background: #f8fafd; border: 1px solid #dadce0; border-radius: 8px; padding: 18px; margin: 16px 0;\n    }\n    .info-row {\n      display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f3f4; font-size: 13px;\n    }\n    .info-label {\n      color: #5f6368; font-weight: 600;\n    }\n    .info-val {\n      color: #202124; font-weight: 500; text-align: right;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Security Alert</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"alert-badge\">Document Downloaded</div>\n      <div class=\"greeting\">\n        Hello <strong>Enterprise Admin</strong>, a sensitive activity occurred on your document:\n      </div>\n      <div class=\"info-card\">\n        <div class=\"info-row\">\n          <span class=\"info-label\">Document:</span>\n          <span class=\"info-val\"><strong>Uganda Digital Sovereignty Policy Paper for Legislators</strong></span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">Action:</span>\n          <span class=\"info-val\" style=\"text-transform: capitalize;\">downloaded</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">User:</span>\n          <span class=\"info-val\">External Vendor Contractor (vendor@external-vendor.example)</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">IP Address:</span>\n          <span class=\"info-val\">Unavailable / Internal</span>\n        </div>\n        <div class=\"info-row\" style=\"border-bottom:none;\">\n          <span class=\"info-label\">Details:</span>\n          <span class=\"info-val\">Exported / downloaded document in format 'html'</span>\n        </div>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;margin-top:16px;\">\n        This automated alert was dispatched according to your document security and Data Loss Prevention (DLP) configuration.\n      </p>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035030
+    },
+    {
+      "id": "eml_0d3661f1030cce8d",
+      "recipient": "admin@ugadocs.ug",
+      "subject": "[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs Alert] Document \"Uganda Digital Sovereignty Policy Paper for Legislators\" was downloaded by External Vendor Contractor</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .alert-badge {\n      display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 12px;\n      color: #ffffff; background: #c5221f; margin-bottom: 16px;\n    }\n    .greeting {\n      font-size: 15px; margin-bottom: 16px; color: #3c4043;\n    }\n    .info-card {\n      background: #f8fafd; border: 1px solid #dadce0; border-radius: 8px; padding: 18px; margin: 16px 0;\n    }\n    .info-row {\n      display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f3f4; font-size: 13px;\n    }\n    .info-label {\n      color: #5f6368; font-weight: 600;\n    }\n    .info-val {\n      color: #202124; font-weight: 500; text-align: right;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Security Alert</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"alert-badge\">Document Downloaded</div>\n      <div class=\"greeting\">\n        Hello <strong>Enterprise Admin</strong>, a sensitive activity occurred on your document:\n      </div>\n      <div class=\"info-card\">\n        <div class=\"info-row\">\n          <span class=\"info-label\">Document:</span>\n          <span class=\"info-val\"><strong>Uganda Digital Sovereignty Policy Paper for Legislators</strong></span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">Action:</span>\n          <span class=\"info-val\" style=\"text-transform: capitalize;\">downloaded</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">User:</span>\n          <span class=\"info-val\">External Vendor Contractor (vendor@external-vendor.example)</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">IP Address:</span>\n          <span class=\"info-val\">Unavailable / Internal</span>\n        </div>\n        <div class=\"info-row\" style=\"border-bottom:none;\">\n          <span class=\"info-label\">Details:</span>\n          <span class=\"info-val\">Exported / downloaded document in format 'html'</span>\n        </div>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;margin-top:16px;\">\n        This automated alert was dispatched according to your document security and Data Loss Prevention (DLP) configuration.\n      </p>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795035030
+    },
+    {
+      "id": "eml_b13354ba9200740a",
+      "recipient": "officer_1795039388707@finance.go.ug",
+      "subject": "[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Vision 2040 Master Plan.docx\"",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs] Enterprise Admin invited you to collaborate on \"Uganda Vision 2040 Master Plan.docx\"</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4; display: flex; align-items: center;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .inviter {\n      font-size: 16px; margin-bottom: 12px; color: #3c4043;\n    }\n    .doc-box {\n      background: #f8fafd; border: 1px solid #d2e3fc; border-radius: 8px; padding: 16px 18px; margin: 20px 0;\n    }\n    .doc-title {\n      font-size: 18px; font-weight: 600; color: #1a73e8; margin: 0 0 6px 0; word-break: break-word;\n    }\n    .role-badge {\n      display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px;\n      background: #e8f0fe; color: #174ea6; border: 1px solid #c2e7ff;\n    }\n    .btn-wrap {\n      text-align: center; margin: 28px 0;\n    }\n    .cta-btn {\n      display: inline-block; background-color: #1a73e8; color: #ffffff !important; text-decoration: none;\n      font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 24px; box-shadow: 0 1px 2px rgba(60,64,67,0.3);\n    }\n    .link-alt {\n      font-size: 12px; color: #5f6368; word-break: break-all; margin-top: 18px;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Uganda's Enterprise Docs</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"inviter\">\n        <strong>Enterprise Admin</strong> invited you to collaborate on a document:\n      </div>\n      <div class=\"doc-box\">\n        <div class=\"doc-title\">Uganda Vision 2040 Master Plan.docx</div>\n        <span class=\"role-badge\">Editor (Can edit & collaborate in real time)</span>\n      </div>\n      <div class=\"btn-wrap\">\n        <a href=\"/invite.html?token=tok_5e9ufBLFXIu3Ai1TTVRIS6r_oRz93AhdukNNBUSB2oc\" class=\"cta-btn\">Open in Ugadocs</a>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;\">\n        Collaborate in real time with end-to-end security, instant version history, and enterprise sovereign AI copilot.\n      </p>\n      <div class=\"link-alt\">\n        If the button does not work, paste this link into your browser:<br>\n        <a href=\"/invite.html?token=tok_5e9ufBLFXIu3Ai1TTVRIS6r_oRz93AhdukNNBUSB2oc\" style=\"color:#1a73e8;\">/invite.html?token=tok_5e9ufBLFXIu3Ai1TTVRIS6r_oRz93AhdukNNBUSB2oc</a>\n      </div>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795039389
+    },
+    {
+      "id": "eml_eaa5b868978dd7b2",
+      "recipient": "admin@ugadocs.ug",
+      "subject": "[Ugadocs Alert] Document \"Uganda Vision 2040 Master Plan.docx\" was accessed by Commissioner Sarah Namukasa",
+      "body_html": "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>[Ugadocs Alert] Document \"Uganda Vision 2040 Master Plan.docx\" was accessed by Commissioner Sarah Namukasa</title>\n  <style>\n    body {\n      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n      background-color: #f8f9fa; color: #202124; line-height: 1.5;\n    }\n    .container {\n      max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dadce0; border-radius: 8px;\n      overflow: hidden; box-shadow: 0 1px 3px rgba(60,64,67,0.1);\n    }\n    .uganda-stripe {\n      height: 4px;\n      background: linear-gradient(90deg, #000000 0%, #000000 33.3%, #fcdc04 33.3%, #fcdc04 66.6%, #d90000 66.6%, #d90000 100%);\n    }\n    .header {\n      padding: 24px 28px 16px 28px; border-bottom: 1px solid #f1f3f4;\n    }\n    .logo-text {\n      font-size: 20px; font-weight: 700; color: #1a73e8; letter-spacing: -0.5px;\n    }\n    .subtitle {\n      font-size: 11px; font-weight: 600; text-transform: uppercase; color: #5f6368; letter-spacing: 0.8px; margin-left: 8px;\n    }\n    .content {\n      padding: 28px;\n    }\n    .alert-badge {\n      display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 12px;\n      color: #ffffff; background: #188038; margin-bottom: 16px;\n    }\n    .greeting {\n      font-size: 15px; margin-bottom: 16px; color: #3c4043;\n    }\n    .info-card {\n      background: #f8fafd; border: 1px solid #dadce0; border-radius: 8px; padding: 18px; margin: 16px 0;\n    }\n    .info-row {\n      display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f3f4; font-size: 13px;\n    }\n    .info-label {\n      color: #5f6368; font-weight: 600;\n    }\n    .info-val {\n      color: #202124; font-weight: 500; text-align: right;\n    }\n    .footer {\n      background: #f8f9fa; padding: 16px 28px; border-top: 1px solid #dadce0; font-size: 12px; color: #70757a; text-align: center;\n    }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"uganda-stripe\"></div>\n    <div class=\"header\">\n      <span class=\"logo-text\">Ugadocs</span>\n      <span class=\"subtitle\">Security Alert</span>\n    </div>\n    <div class=\"content\">\n      <div class=\"alert-badge\">Document Accessed</div>\n      <div class=\"greeting\">\n        Hello <strong>Enterprise Admin</strong>, a sensitive activity occurred on your document:\n      </div>\n      <div class=\"info-card\">\n        <div class=\"info-row\">\n          <span class=\"info-label\">Document:</span>\n          <span class=\"info-val\"><strong>Uganda Vision 2040 Master Plan.docx</strong></span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">Action:</span>\n          <span class=\"info-val\" style=\"text-transform: capitalize;\">accessed</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">User:</span>\n          <span class=\"info-val\">Commissioner Sarah Namukasa (officer_1795039388707@finance.go.ug)</span>\n        </div>\n        <div class=\"info-row\">\n          <span class=\"info-label\">IP Address:</span>\n          <span class=\"info-val\">127.0.0.1</span>\n        </div>\n        <div class=\"info-row\" style=\"border-bottom:none;\">\n          <span class=\"info-label\">Details:</span>\n          <span class=\"info-val\">logged in and accessed the document room with role `editor`</span>\n        </div>\n      </div>\n      <p style=\"font-size:13px;color:#5f6368;margin-top:16px;\">\n        This automated alert was dispatched according to your document security and Data Loss Prevention (DLP) configuration.\n      </p>\n    </div>\n    <div class=\"footer\">\n      Sent by Ugadocs - Uganda's Sovereign Enterprise Document Engine.<br>\n      Independent, self-hosted, secure.\n    </div>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795039390
+    },
+    {
+      "id": "eml_eb2b678580240945",
+      "recipient": "permanent_secretary@finance.go.ug",
+      "subject": "[Ugadocs] Test Email Dispatch Verification",
+      "body_html": "<!DOCTYPE html>\n<html>\n<body style=\"font-family:sans-serif;padding:24px;background:#f8f9fa;color:#202124;\">\n  <div style=\"max-width:500px;margin:auto;background:#fff;border:1px solid #dadce0;border-radius:8px;padding:24px;\">\n    <h2 style=\"color:#1a73e8;margin-top:0;\">Ugadocs Email Dispatch</h2>\n    <p>This is a test notification confirming email delivery service configuration for <strong>permanent_secretary@finance.go.ug</strong>.</p>\n    <p style=\"color:#188038;font-weight:600;\">Delivery mechanism operational</p>\n    <hr style=\"border:0;border-top:1px solid #dadce0;margin:16px 0;\">\n    <small style=\"color:#5f6368;\">Ugadocs-uganda's Enterprise Docs</small>\n  </div>\n</body>\n</html>",
+      "status": "delivered",
+      "error": null,
+      "dispatched_at": 1795039391
+    }
+  ],
+  "security_config": {
+    "geofence_enabled": false,
+    "default_allowed_countries": [
+      "UG"
+    ],
+    "block_all_proxies": true,
+    "allowed_domains": [
+      "ugadocs.ug",
+      "go.ug",
+      "finance.go.ug",
+      "parliament.go.ug",
+      "audit.go.ug",
+      "ura-test-1795039414663.go.ug"
+    ],
+    "enforce_strict_domain": false,
+    "trusted_cidrs": [
+      "127.0.0.1/32",
+      "10.0.0.0/8",
+      "192.168.0.0/16"
+    ]
+  },
+  "collab_config": {
+    "default_public_role": "restricted",
+    "allow_public_links": true,
+    "max_import_size_mb": 50,
+    "retention_days": 0,
+    "default_watermark": "Ugadocs Sovereign Document"
+  },
+  "storage_config": {
+    "driver": "local",
+    "primary_datacenter": "NITA-U National Data Centre (Kampala)",
+    "s3_endpoint": "",
+    "s3_bucket": "ugadocs-sovereign-vault",
+    "s3_region": "ug-central-1",
+    "s3_access_key": "",
+    "s3_secret_key": "",
+    "enforce_domestic_only": true,
+    "in_country_dr_enabled": false,
+    "dr_datacenter": "NITA-U Jinja Disaster Recovery Site",
+    "dr_endpoint": "",
+    "dr_bucket": "ugadocs-jinja-dr-vault",
+    "dr_access_key": "",
+    "dr_secret_key": "",
+    "backup_retention_days": 30,
+    "auto_backup_enabled": false
+  },
+  "backups": [
+    {
+      "id": "bak_e3a4a3ea8c81a1ef",
+      "filename": "ugadocs_vault_1795035031_bak_e3a4a3ea8c81a1ef.tar",
+      "size_bytes": 281600,
+      "created_at": 1795035031,
+      "destination": "local disk",
+      "dr_replication": "not configured",
+      "schema_version": 2,
+      "content_bytes": 265997,
+      "snapshot_count": 7,
+      "journal_count": 0,
+      "version_count": 7,
+      "manifest_sha256": "6db00d284555b857e37a9ce623a162d5a34008e53ba828c3d7a66415bf3aff42",
+      "primary_uri": null,
+      "dr_uri": null,
+      "created_by": "admin@ugadocs.ug"
+    }
+  ],
+  "mentions": [],
+  "ai_config": {
+    "enabled": true,
+    "provider": "builtin",
+    "base_url": "builtin://local-assistant",
+    "model": "opendoc-local-assistant-v1",
+    "api_key": "",
+    "default_edit_mode": "suggest"
+  },
+  "ai_audit": [
+    {
+      "timestamp": 1795035030,
+      "user_id": "usr_77ff346b899a74a5",
+      "purpose": "summarise",
+      "provider": "builtin",
+      "model": "opendoc-local-assistant-v1",
+      "prompt_tokens": 13,
+      "completion_tokens": 3,
+      "status": "ok"
+    },
+    {
+      "timestamp": 1795035030,
+      "user_id": "usr_77ff346b899a74a5",
+      "purpose": "rewrite",
+      "provider": "builtin",
+      "model": "opendoc-local-assistant-v1",
+      "prompt_tokens": 12,
+      "completion_tokens": 2,
+      "status": "ok"
+    },
+    {
+      "timestamp": 1795035030,
+      "user_id": "usr_77ff346b899a74a5",
+      "purpose": "translate",
+      "provider": "builtin",
+      "model": "opendoc-local-assistant-v1",
+      "prompt_tokens": 13,
+      "completion_tokens": 10,
+      "status": "ok"
+    },
+    {
+      "timestamp": 1795035031,
+      "user_id": "usr_77ff346b899a74a5",
+      "purpose": "draft",
+      "provider": "builtin",
+      "model": "opendoc-local-assistant-v1",
+      "prompt_tokens": 12,
+      "completion_tokens": 60,
+      "status": "ok"
+    },
+    {
+      "timestamp": 1795035031,
+      "user_id": "usr_77ff346b899a74a5",
+      "purpose": "review",
+      "provider": "builtin",
+      "model": "opendoc-local-assistant-v1",
+      "prompt_tokens": 12,
+      "completion_tokens": 56,
+      "status": "ok"
+    },
+    {
+      "timestamp": 1795035031,
+      "user_id": "usr_77ff346b899a74a5",
+      "purpose": "room_chat",
+      "provider": "builtin",
+      "model": "opendoc-local-assistant-v1",
+      "prompt_tokens": 13,
+      "completion_tokens": 7,
+      "status": "ok"
+    },
+    {
+      "timestamp": 1795039391,
+      "user_id": "usr_77ff346b899a74a5",
+      "purpose": "summarise",
+      "provider": "builtin",
+      "model": "opendoc-local-assistant-v1",
+      "prompt_tokens": 14,
+      "completion_tokens": 12,
+      "status": "ok"
+    }
+  ],
+  "ai_prompt_tokens": 89,
+  "ai_completion_tokens": 150,
+  "ai_tokens_by_provider": {
+    "builtin": 239
+  },
+  "ai_tokens_by_purpose": {
+    "draft": 72,
+    "review": 68,
+    "rewrite": 14,
+    "room_chat": 20,
+    "summarise": 42,
+    "translate": 23
+  },
+  "email_groups": {
+    "egrp_608bb2b87e50b4ba": {
+      "id": "egrp_608bb2b87e50b4ba",
+      "owner_id": "usr_77ff346b899a74a5",
+      "name": "Cabinet Digital Transformation Taskforce",
+      "description": "Principals for the National Data Centre and digital sovereignty programme",
+      "emails": [
+        "minister@finance.go.ug",
+        "ps@finance.go.ug",
+        "clerk@parliament.go.ug",
+        "auditor@audit.go.ug",
+        "vendor@external-vendor.example"
+      ],
+      "created_at": 1795035031,
+      "updated_at": 1795035031
+    }
+  },
+  "notifications": [
+    {
+      "id": "ntf_045758aadf57737a",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_a891ed0cfe13e39b",
+      "document_title": "URA Tax Strategy Confidential.docx",
+      "actor_id": "system",
+      "actor_name": "Sovereign Security Guard",
+      "actor_email": "security@ugadocs.ug",
+      "event_type": "misuse_incident_flagged",
+      "title": "Security Anomaly Flagged: [high] rapid_bulk_export",
+      "message": "User director@ura.go.ug triggered misuse alert: User downloaded/exported 6 documents within 60 seconds (rapid bulk exfiltration anomaly)",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795039415
+    },
+    {
+      "id": "ntf_3803110ce19c197d",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_a891ed0cfe13e39b",
+      "document_title": "URA Tax Strategy Confidential.docx",
+      "actor_id": "system",
+      "actor_name": "Sovereign Security Guard",
+      "actor_email": "security@ugadocs.ug",
+      "event_type": "misuse_incident_flagged",
+      "title": "Security Anomaly Flagged: [high] rapid_bulk_export",
+      "message": "User director@ura.go.ug triggered misuse alert: User downloaded/exported 5 documents within 60 seconds (rapid bulk exfiltration anomaly)",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795039415
+    },
+    {
+      "id": "ntf_817a0d87eaf11d6c",
+      "recipient_user_id": "usr_47b0af8dcdd65c40",
+      "document_id": null,
+      "document_title": null,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_name": "Enterprise Support",
+      "actor_email": "support@ugadocs.ug",
+      "event_type": "support_ticket_resolved",
+      "title": "Support Ticket resolved: Bulk migration of tax audit archive from Google Docs",
+      "message": "Allocated dedicated migration worker and verified hash checksums on sovereign storage.",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795039415
+    },
+    {
+      "id": "ntf_5e82bb1c7936ae4f",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": null,
+      "document_title": null,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_name": "Director Kyomugisha",
+      "actor_email": "director@ura.go.ug",
+      "event_type": "support_ticket_created",
+      "title": "New high Support Ticket: Bulk migration of tax audit archive from Google Docs",
+      "message": "Organization 'Uganda Revenue Authority (URA)' submitted assistance request for category 'migration'.",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795039415
+    },
+    {
+      "id": "ntf_b23d686a18fb3a67",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_56e26dfb2753fdfd",
+      "document_title": "Uganda Vision 2040 Master Plan.docx",
+      "actor_id": "usr_8410ad356a5aa37f",
+      "actor_name": "Commissioner Sarah Namukasa",
+      "actor_email": "officer_1795039388707@finance.go.ug",
+      "event_type": "login_accessed",
+      "title": "Document Accessed",
+      "message": "Commissioner Sarah Namukasa (officer_1795039388707@finance.go.ug) logged in and accessed the document room with role `editor` for \"Uganda Vision 2040 Master Plan.docx\".",
+      "ip_address": "127.0.0.1",
+      "read": false,
+      "created_at": 1795039390
+    },
+    {
+      "id": "ntf_22cc510cfc6e03ba",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": null,
+      "document_title": null,
+      "actor_id": "usr_77ff346b899a74a5",
+      "actor_name": "Enterprise Admin",
+      "actor_email": "admin@ugadocs.ug",
+      "event_type": "support_ticket_created",
+      "title": "New high Support Ticket: National Data Centre migration window",
+      "message": "Organization 'Ministry of Finance, Planning and Economic Development' submitted assistance request for category 'migration'.",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035031
+    },
+    {
+      "id": "ntf_be8046f94c03722a",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "actor_id": "system",
+      "actor_name": "Sovereign Security Guard",
+      "actor_email": "security@ugadocs.ug",
+      "event_type": "misuse_incident_flagged",
+      "title": "Security Anomaly Flagged: [high] rapid_bulk_export",
+      "message": "User vendor@external-vendor.example triggered misuse alert: User downloaded/exported 5 documents within 60 seconds (rapid bulk exfiltration anomaly)",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035030
+    },
+    {
+      "id": "ntf_7ae15539a02f270e",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_name": "External Vendor Contractor",
+      "actor_email": "vendor@external-vendor.example",
+      "event_type": "downloaded",
+      "title": "Document Downloaded",
+      "message": "External Vendor Contractor (vendor@external-vendor.example) Exported / downloaded document in format 'html' for \"Uganda Digital Sovereignty Policy Paper for Legislators\".",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035030
+    },
+    {
+      "id": "ntf_4ac00bc398fa9b7c",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_name": "External Vendor Contractor",
+      "actor_email": "vendor@external-vendor.example",
+      "event_type": "downloaded",
+      "title": "Document Downloaded",
+      "message": "External Vendor Contractor (vendor@external-vendor.example) Exported / downloaded document in format 'html' for \"Uganda Digital Sovereignty Policy Paper for Legislators\".",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035029
+    },
+    {
+      "id": "ntf_defce4d99187ea2c",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_name": "External Vendor Contractor",
+      "actor_email": "vendor@external-vendor.example",
+      "event_type": "downloaded",
+      "title": "Document Downloaded",
+      "message": "External Vendor Contractor (vendor@external-vendor.example) Exported / downloaded document in format 'html' for \"Uganda Digital Sovereignty Policy Paper for Legislators\".",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035029
+    },
+    {
+      "id": "ntf_6d7b6ab0bfc87cc4",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_name": "External Vendor Contractor",
+      "actor_email": "vendor@external-vendor.example",
+      "event_type": "downloaded",
+      "title": "Document Downloaded",
+      "message": "External Vendor Contractor (vendor@external-vendor.example) Exported / downloaded document in format 'html' for \"Uganda Digital Sovereignty Policy Paper for Legislators\".",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035027
+    },
+    {
+      "id": "ntf_f93f97e1c66dfcca",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_name": "External Vendor Contractor",
+      "actor_email": "vendor@external-vendor.example",
+      "event_type": "downloaded",
+      "title": "Document Downloaded",
+      "message": "External Vendor Contractor (vendor@external-vendor.example) Exported / downloaded document in format 'html' for \"Uganda Digital Sovereignty Policy Paper for Legislators\".",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035026
+    },
+    {
+      "id": "ntf_34faf0f7c2fa2dba",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "actor_id": "system",
+      "actor_name": "Sovereign Security Guard",
+      "actor_email": "security@ugadocs.ug",
+      "event_type": "misuse_incident_flagged",
+      "title": "Security Anomaly Flagged: [critical] privilege_escalation_attempt",
+      "message": "User vendor@external-vendor.example triggered misuse alert: Unauthorized share attempt for document 'Uganda Digital Sovereignty Policy Paper for Legislators': attempted to reshare with outsider@example.com as viewer while resharing is restricted",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035025
+    },
+    {
+      "id": "ntf_a797f5c3f14915e1",
+      "recipient_user_id": "usr_77ff346b899a74a5",
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_name": "External Vendor Contractor",
+      "actor_email": "vendor@external-vendor.example",
+      "event_type": "share_attempt_blocked",
+      "title": "Unauthorized Share Attempt Blocked",
+      "message": "External Vendor Contractor (vendor@external-vendor.example) attempted to reshare with outsider@example.com as viewer while resharing is restricted for \"Uganda Digital Sovereignty Policy Paper for Legislators\".",
+      "ip_address": null,
+      "read": false,
+      "created_at": 1795035025
+    }
+  ],
+  "organizations": {
+    "org_366078efa9a94c66": {
+      "id": "org_366078efa9a94c66",
+      "name": "Ministry of Finance, Planning and Economic Development",
+      "domain": "finance.go.ug",
+      "tier": "sovereign_enterprise",
+      "support_tier": "sovereign_24_7",
+      "contact_name": "Hon. Matia Kasaija",
+      "contact_email": "minister@finance.go.ug",
+      "contact_phone": null,
+      "created_at": 1795035013,
+      "updated_at": 1795035013,
+      "status": "active",
+      "quotas": {
+        "max_documents": 10000,
+        "max_storage_bytes": 107374182400,
+        "max_ai_tokens": 20000000,
+        "max_members": 200,
+        "max_daily_exports": 500
+      }
+    },
+    "org_54449d2397afb455": {
+      "id": "org_54449d2397afb455",
+      "name": "Office of the Auditor General",
+      "domain": "audit.go.ug",
+      "tier": "sovereign_enterprise",
+      "support_tier": "sovereign_24_7",
+      "contact_name": "Auditor General",
+      "contact_email": "auditor@audit.go.ug",
+      "contact_phone": null,
+      "created_at": 1795035013,
+      "updated_at": 1795035013,
+      "status": "active",
+      "quotas": {
+        "max_documents": 10000,
+        "max_storage_bytes": 107374182400,
+        "max_ai_tokens": 20000000,
+        "max_members": 200,
+        "max_daily_exports": 500
+      }
+    },
+    "org_801d9dc63aa2ffbb": {
+      "id": "org_801d9dc63aa2ffbb",
+      "name": "Uganda Revenue Authority (URA)",
+      "domain": "ura-test-1795039414663.go.ug",
+      "tier": "government",
+      "support_tier": "sovereign_24_7",
+      "contact_name": "Director Kyomugisha",
+      "contact_email": "director@ura.go.ug",
+      "contact_phone": "+256 417 444 000",
+      "created_at": 1795039414,
+      "updated_at": 1795039415,
+      "status": "active",
+      "quotas": {
+        "max_documents": 25000,
+        "max_storage_bytes": 322122547200,
+        "max_ai_tokens": 75000000,
+        "max_members": 450,
+        "max_daily_exports": 1500
+      }
+    },
+    "org_921d50363f618c82": {
+      "id": "org_921d50363f618c82",
+      "name": "Parliament of Uganda",
+      "domain": "parliament.go.ug",
+      "tier": "sovereign_enterprise",
+      "support_tier": "sovereign_24_7",
+      "contact_name": "Clerk to Parliament",
+      "contact_email": "clerk@parliament.go.ug",
+      "contact_phone": null,
+      "created_at": 1795035013,
+      "updated_at": 1795035013,
+      "status": "active",
+      "quotas": {
+        "max_documents": 10000,
+        "max_storage_bytes": 107374182400,
+        "max_ai_tokens": 20000000,
+        "max_members": 200,
+        "max_daily_exports": 500
+      }
+    },
+    "org_ugadocs_sovereign": {
+      "id": "org_ugadocs_sovereign",
+      "name": "Government of Uganda & Enterprise Consortium",
+      "domain": "ugadocs.ug",
+      "tier": "sovereign_enterprise",
+      "support_tier": "24_7_mission_critical",
+      "contact_name": "ICT Ministry / NITA-U Sovereign Operations",
+      "contact_email": "support@ugadocs.ug",
+      "contact_phone": "+256 417 801 041",
+      "created_at": 1795035001,
+      "updated_at": 1795035001,
+      "status": "active",
+      "quotas": {
+        "max_documents": 50000,
+        "max_storage_bytes": 1099511627776,
+        "max_ai_tokens": 100000000,
+        "max_members": 1000,
+        "max_daily_exports": 5000
+      }
+    }
+  },
+  "support_tickets": [
+    {
+      "id": "tkt_508b49149b60a33e",
+      "org_id": "org_366078efa9a94c66",
+      "org_name": "Ministry of Finance, Planning and Economic Development",
+      "user_id": "usr_77ff346b899a74a5",
+      "user_email": "admin@ugadocs.ug",
+      "user_name": "Enterprise Admin",
+      "subject": "National Data Centre migration window",
+      "category": "migration",
+      "priority": "high",
+      "description": "Requesting a joint change window for the Kampala-to-Jinja DR cutover and validator briefing.",
+      "status": "open",
+      "resolution_notes": null,
+      "created_at": 1795035031,
+      "updated_at": 1795035031
+    },
+    {
+      "id": "tkt_fea2aae01b48319a",
+      "org_id": "org_801d9dc63aa2ffbb",
+      "org_name": "Uganda Revenue Authority (URA)",
+      "user_id": "usr_47b0af8dcdd65c40",
+      "user_email": "director@ura.go.ug",
+      "user_name": "Director Kyomugisha",
+      "subject": "Bulk migration of tax audit archive from Google Docs",
+      "category": "migration",
+      "priority": "high",
+      "description": "Requesting dedicated sovereign pipeline bandwidth for 500 archive documents.",
+      "status": "resolved",
+      "resolution_notes": "Allocated dedicated migration worker and verified hash checksums on sovereign storage.",
+      "created_at": 1795039415,
+      "updated_at": 1795039415
+    }
+  ],
+  "misuse_incidents": [
+    {
+      "id": "mis_79506ccb2c0eb04d",
+      "org_id": null,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "incident_type": "privilege_escalation_attempt",
+      "severity": "critical",
+      "details": "Unauthorized share attempt for document 'Uganda Digital Sovereignty Policy Paper for Legislators': attempted to reshare with outsider@example.com as viewer while resharing is restricted",
+      "ip_address": null,
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "status": "flagged",
+      "action_taken": null,
+      "created_at": 1795035025
+    },
+    {
+      "id": "mis_fffa09c4c98a7fde",
+      "org_id": null,
+      "actor_id": "usr_cedd185e077d0b3d",
+      "actor_email": "vendor@external-vendor.example",
+      "incident_type": "rapid_bulk_export",
+      "severity": "high",
+      "details": "User downloaded/exported 5 documents within 60 seconds (rapid bulk exfiltration anomaly)",
+      "ip_address": null,
+      "document_id": "doc_f5651ee8305f26b9",
+      "document_title": "Uganda Digital Sovereignty Policy Paper for Legislators",
+      "status": "flagged",
+      "action_taken": null,
+      "created_at": 1795035030
+    },
+    {
+      "id": "mis_1abc5e1eb66d405c",
+      "org_id": null,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "incident_type": "rapid_bulk_export",
+      "severity": "high",
+      "details": "User downloaded/exported 5 documents within 60 seconds (rapid bulk exfiltration anomaly)",
+      "ip_address": null,
+      "document_id": "doc_a891ed0cfe13e39b",
+      "document_title": "URA Tax Strategy Confidential.docx",
+      "status": "quarantined",
+      "action_taken": "Actor quarantined. Notes: Automated exfiltration protection triggered; quarantined pending manual security clearance.",
+      "created_at": 1795039415
+    },
+    {
+      "id": "mis_d1af5995357d6fcc",
+      "org_id": null,
+      "actor_id": "usr_47b0af8dcdd65c40",
+      "actor_email": "director@ura.go.ug",
+      "incident_type": "rapid_bulk_export",
+      "severity": "high",
+      "details": "User downloaded/exported 6 documents within 60 seconds (rapid bulk exfiltration anomaly)",
+      "ip_address": null,
+      "document_id": "doc_a891ed0cfe13e39b",
+      "document_title": "URA Tax Strategy Confidential.docx",
+      "status": "flagged",
+      "action_taken": null,
+      "created_at": 1795039415
+    }
+  ]
+}

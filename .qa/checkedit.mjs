@@ -1,0 +1,10 @@
+﻿import fs from "node:fs";
+const BASE="http://127.0.0.1:8787";
+const l=await (await fetch(BASE+"/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"admin@ugadocs.ug",password:"ugadocs-admin"})})).json();
+const doc=JSON.parse(fs.readFileSync(".qa/editor-doc.json","utf8"));
+const r=await fetch(`${BASE}/api/rooms/${doc.room_id}/snapshot?revision=1`,{headers:{Authorization:`Bearer ${l.token}`}});
+console.log("rev1 status",r.status,"len",r.headers.get("content-length"));
+const t=await r.text().catch(()=>"");
+console.log("hasMarker",t.includes("QAMARKER"));
+const docinfo=await (await fetch(`${BASE}/api/documents/${doc.id}`,{headers:{Authorization:`Bearer ${l.token}`}})).json();
+console.log("latest_revision",docinfo.document?.latest_revision, "updated", docinfo.document?.updated_at);

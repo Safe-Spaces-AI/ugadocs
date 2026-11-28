@@ -1,0 +1,27 @@
+{
+  "acl": {
+    "usr_20b56ac613bc1860": "owner"
+  },
+  "created_at": 1794986801,
+  "document_id": "doc_25fd4d4d6be529ca",
+  "id": "doc_25fd4d4d6be529ca",
+  "latest_revision": 0,
+  "link_access": "restricted",
+  "name": "QA Editor Render.docx",
+  "owner_id": "usr_20b56ac613bc1860",
+  "public_role": null,
+  "room_id": "room_c4e3b86e19cba0b5",
+  "security": {
+    "allowed_countries": [],
+    "allowed_domains": [],
+    "block_proxies": true,
+    "notify_on_copy": true,
+    "notify_on_download": true,
+    "notify_on_share": true,
+    "restrict_resharing": false,
+    "watermark": null
+  },
+  "title": "QA Editor Render.docx",
+  "updated_at": 1794986801,
+  "workspace_id": "ws_0c9c295bb8c91090"
+}

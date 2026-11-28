@@ -1,0 +1,11 @@
+﻿import io
+p='docs/109-BACKLOG.md'
+t=io.open(p,encoding='utf-8',newline='').read()
+t=t.replace('| P1 | L | In progress - KPI grid, SVG charts, provisioning/quota modals, workspace directory, AI audit |','| P1 | L | Implemented - KPI grid, SVG charts, provisioning/quota modals, workspace directory, AI audit |',1)
+io.open(p,'w',encoding='utf-8',newline='').write(t)
+
+p2='docs/184-SELF-HOSTED-COLLABORATION-ACCOUNTS-AND-AI-HUB.md'
+t2=io.open(p2,encoding='utf-8',newline='').read()
+section='''\n## Usage, Accounts & Telemetry Dashboard (2026-11-18)\n\nThe `/hub` Account Management tab is a live telemetry surface, not a static report:\n\n- `GET /api/admin/metrics` merges persisted store metrics with live WebSocket state:\n  `active_ws_rooms` and `active_collaborators` come from `RoomRegistry::live_telemetry`;\n  `users_by_status` distinguishes active, suspended, quarantined and administrators;\n  `storage_breakdown` reports actual snapshot, version, backup and allocated quota bytes;\n  `ai_breakdown` reports prompt/completion/total tokens and provider/purpose maps;\n  `security_summary` counts geofence, proxy, domain and reshare blocks plus active misuse;\n  `email_summary` counts delivered, logged and failed dispatches.\n- `GET /api/admin/usage/telemetry` now also returns `system` and `live_collaboration`.\n- `GET /api/admin/audit` parses `limit`, `action`, `country`, `actor`, `search`/`q` and applies\n  the same matching rules as `export_audit_csv`.\n- `POST /api/admin/users` provisions an account with optional `is_admin`, `status` and all four\n  `AccountQuotas`; `PUT /api/admin/users/:id` updates them and revokes every live session when\n  the status becomes non-active. `login` and `authenticate` reject non-active accounts.\n- `GET /api/admin/ai/audit` returns all users' privacy-preserving AI records, filterable by\n  `user_id`, `provider` and `status`.\n- The dashboard renders eight live KPI cards, pure-SVG storage/AI/security charts, an account\n  toolbar with search/role/status/quota filters, per-user quota bars, provision/edit modals,\n  a workspace directory with member-role management, and an AI token audit table.\n\n''' .replace('\n','\r\n')
+io.open(p2,'w',encoding='utf-8',newline='').write(t2.rstrip()+'\r\n'+section)
+print('docs updated')

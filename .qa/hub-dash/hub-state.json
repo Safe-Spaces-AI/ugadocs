@@ -1,0 +1,283 @@
+{
+  "users": {
+    "usr_21690d5cc8217eb6": {
+      "id": "usr_21690d5cc8217eb6",
+      "email": "admin@ugadocs.ug",
+      "name": "Enterprise Admin",
+      "initials": "EA",
+      "color": "#2563eb",
+      "password_hash": "c87275c59a39fe0f1e31280bb2577ced93cd6861f489a6c27ac7e1eda8125323",
+      "salt": "salt_GKfq8-xhrWymwgCx84whRS_p2iAGGSF7I3Hzj9wpJIQ",
+      "created_at": 1795009278,
+      "quotas": {
+        "max_documents": 100,
+        "max_storage_bytes": 268435456,
+        "max_ai_requests": 1000,
+        "max_ai_tokens": 2000000
+      },
+      "usage": {
+        "documents_count": 0,
+        "storage_bytes": 0,
+        "ai_requests": 1,
+        "ai_tokens": 11
+      },
+      "is_admin": true,
+      "status": "active"
+    },
+    "usr_49706c3c86abe5f7": {
+      "id": "usr_49706c3c86abe5f7",
+      "email": "dash_1795009289605@ugadocs.ug",
+      "name": "Dashboard QA",
+      "initials": "DQ",
+      "color": "#059669",
+      "password_hash": "37b3051b3123d12ee76fed02f0ef24cb0939b9e6c5e5a4efbcd971c14b4110f8",
+      "salt": "salt_EuhIBx3d5IIlcdHq2-4hT5IPgif0HkhkYprP_x_zHoY",
+      "created_at": 1795009289,
+      "quotas": {
+        "max_documents": 1,
+        "max_storage_bytes": 1048576,
+        "max_ai_requests": 10,
+        "max_ai_tokens": 10000
+      },
+      "usage": {
+        "documents_count": 1,
+        "storage_bytes": 36567,
+        "ai_requests": 0,
+        "ai_tokens": 0
+      },
+      "is_admin": false,
+      "status": "suspended"
+    }
+  },
+  "sessions": {
+    "odc_sess_JlhkC7zhHvhlkJOOnvul9HR-EUTZ8LIilhTEUuwtbPQ": {
+      "token": "odc_sess_JlhkC7zhHvhlkJOOnvul9HR-EUTZ8LIilhTEUuwtbPQ",
+      "user_id": "usr_21690d5cc8217eb6",
+      "expires_at": 1797601326
+    },
+    "odc_sess_Xd4idXQlpTdJcHpgAzSA6VLb0pfzvT9mZZJW0caRakQ": {
+      "token": "odc_sess_Xd4idXQlpTdJcHpgAzSA6VLb0pfzvT9mZZJW0caRakQ",
+      "user_id": "usr_21690d5cc8217eb6",
+      "expires_at": 1797601289
+    },
+    "odc_sess_vpfAQTm5ccQqpgARpIWfpeXVsIBgXeuefQ6rY9Aaxlc": {
+      "token": "odc_sess_vpfAQTm5ccQqpgARpIWfpeXVsIBgXeuefQ6rY9Aaxlc",
+      "user_id": "usr_21690d5cc8217eb6",
+      "expires_at": 1797601278
+    }
+  },
+  "workspaces": {
+    "ws_6018126d7dcd9e44": {
+      "id": "ws_6018126d7dcd9e44",
+      "name": "Dashboard QA's Workspace",
+      "owner_id": "usr_49706c3c86abe5f7",
+      "members": [
+        {
+          "user_id": "usr_49706c3c86abe5f7",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795009289
+    },
+    "ws_b2c183786e6f5aa2": {
+      "id": "ws_b2c183786e6f5aa2",
+      "name": "Enterprise Admin's Workspace",
+      "owner_id": "usr_21690d5cc8217eb6",
+      "members": [
+        {
+          "user_id": "usr_21690d5cc8217eb6",
+          "role": "owner"
+        }
+      ],
+      "created_at": 1795009278
+    }
+  },
+  "documents": {
+    "doc_ed475e8a478e7643": {
+      "id": "doc_ed475e8a478e7643",
+      "workspace_id": "ws_6018126d7dcd9e44",
+      "name": "one.docx",
+      "owner_id": "usr_49706c3c86abe5f7",
+      "room_id": "room_6cd8b1e1abd6cf82",
+      "latest_revision": 0,
+      "public_role": null,
+      "acl": {
+        "usr_49706c3c86abe5f7": "owner"
+      },
+      "security": {
+        "allowed_domains": [],
+        "allowed_countries": [],
+        "block_proxies": true,
+        "watermark": null,
+        "restrict_resharing": false,
+        "notify_on_download": true,
+        "notify_on_copy": true,
+        "notify_on_share": true
+      },
+      "versions": [
+        {
+          "id": "ver_fcc72c05ff874d74",
+          "revision": 0,
+          "createdAt": 1795009289000,
+          "author": {
+            "id": "usr_49706c3c86abe5f7",
+            "name": "Dashboard QA"
+          },
+          "name": "Initial shared seed",
+          "kind": "auto"
+        }
+      ],
+      "chat": [],
+      "created_at": 1795009289,
+      "updated_at": 1795009289
+    }
+  },
+  "room_to_doc": {
+    "room_6cd8b1e1abd6cf82": "doc_ed475e8a478e7643"
+  },
+  "invites": {},
+  "audit_log": [
+    {
+      "id": "aud_27d479eb9fe0c238",
+      "timestamp": 1795009289,
+      "actor_id": "usr_21690d5cc8217eb6",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_created",
+      "target_type": "user",
+      "target_id": "usr_49706c3c86abe5f7",
+      "details": "Administrator provisioned dash_1795009289605@ugadocs.ug (status: active, admin: false)",
+      "ip_address": null
+    },
+    {
+      "id": "aud_f21043fb948a4686",
+      "timestamp": 1795009290,
+      "actor_id": "usr_21690d5cc8217eb6",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "user_updated",
+      "target_type": "user",
+      "target_id": "usr_49706c3c86abe5f7",
+      "details": "Administrator updated user dash_1795009289605@ugadocs.ug",
+      "ip_address": null
+    },
+    {
+      "id": "aud_1d95fd49ebe4c8f3",
+      "timestamp": 1795009290,
+      "actor_id": "usr_21690d5cc8217eb6",
+      "actor_email": "admin@ugadocs.ug",
+      "action": "security_proxy_blocked",
+      "target_type": "platform",
+      "target_id": "/api/documents",
+      "details": "Platform access denied: VPN/proxy detected (Explicit VPN/proxy flag header x-is-proxy set)",
+      "ip_address": "127.0.0.1"
+    }
+  ],
+  "email_config": {
+    "enabled": false,
+    "smtp_host": "smtp.ugadocs.ug",
+    "smtp_port": 587,
+    "smtp_user": "",
+    "smtp_pass": "",
+    "smtp_tls": true,
+    "from_name": "Ugadocs Notifications",
+    "from_email": "notifications@ugadocs.ug"
+  },
+  "email_log": [],
+  "security_config": {
+    "geofence_enabled": false,
+    "default_allowed_countries": [
+      "UG"
+    ],
+    "block_all_proxies": true,
+    "allowed_domains": [
+      "ugadocs.ug",
+      "go.ug"
+    ],
+    "enforce_strict_domain": false,
+    "trusted_cidrs": [
+      "127.0.0.1/32",
+      "10.0.0.0/8",
+      "192.168.0.0/16"
+    ]
+  },
+  "collab_config": {
+    "default_public_role": "restricted",
+    "allow_public_links": true,
+    "max_import_size_mb": 50,
+    "retention_days": 0,
+    "default_watermark": "Ugadocs Sovereign Document"
+  },
+  "storage_config": {
+    "driver": "local",
+    "primary_datacenter": "NITA-U National Data Centre (Kampala)",
+    "s3_endpoint": "",
+    "s3_bucket": "ugadocs-sovereign-vault",
+    "s3_region": "ug-central-1",
+    "s3_access_key": "",
+    "s3_secret_key": "",
+    "enforce_domestic_only": true,
+    "in_country_dr_enabled": false,
+    "dr_datacenter": "NITA-U Jinja Disaster Recovery Site",
+    "dr_endpoint": "",
+    "dr_bucket": "ugadocs-jinja-dr-vault",
+    "dr_access_key": "",
+    "dr_secret_key": "",
+    "backup_retention_days": 30,
+    "auto_backup_enabled": false
+  },
+  "backups": [],
+  "mentions": [],
+  "ai_config": {
+    "enabled": true,
+    "provider": "builtin",
+    "base_url": "builtin://local-assistant",
+    "model": "opendoc-local-assistant-v1",
+    "api_key": "",
+    "default_edit_mode": "suggest"
+  },
+  "ai_audit": [
+    {
+      "timestamp": 1795009290,
+      "user_id": "usr_21690d5cc8217eb6",
+      "purpose": "rewrite",
+      "provider": "builtin",
+      "model": "opendoc-local-assistant-v1",
+      "prompt_tokens": 8,
+      "completion_tokens": 3,
+      "status": "ok"
+    }
+  ],
+  "ai_prompt_tokens": 8,
+  "ai_completion_tokens": 3,
+  "ai_tokens_by_provider": {
+    "builtin": 11
+  },
+  "ai_tokens_by_purpose": {
+    "rewrite": 11
+  },
+  "email_groups": {},
+  "notifications": [],
+  "organizations": {
+    "org_ugadocs_sovereign": {
+      "id": "org_ugadocs_sovereign",
+      "name": "Government of Uganda & Enterprise Consortium",
+      "domain": "ugadocs.ug",
+      "tier": "sovereign_enterprise",
+      "support_tier": "24_7_mission_critical",
+      "contact_name": "ICT Ministry / NITA-U Sovereign Operations",
+      "contact_email": "support@ugadocs.ug",
+      "contact_phone": "+256 417 801 041",
+      "created_at": 1795009278,
+      "updated_at": 1795009278,
+      "status": "active",
+      "quotas": {
+        "max_documents": 50000,
+        "max_storage_bytes": 1099511627776,
+        "max_ai_tokens": 100000000,
+        "max_members": 1000,
+        "max_daily_exports": 5000
+      }
+    }
+  },
+  "support_tickets": [],
+  "misuse_incidents": []
+}

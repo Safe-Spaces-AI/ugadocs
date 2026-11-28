@@ -1,0 +1,352 @@
+{
+  "results": [
+    {
+      "label": "SMTP configuration",
+      "status": 200,
+      "detail": ""
+    },
+    {
+      "label": "SMTP test delivery",
+      "status": 200,
+      "detail": "delivered"
+    },
+    {
+      "label": "Organization: Ministry of Finance, Planning and Economic Development",
+      "status": 201,
+      "detail": "org_366078efa9a94c66"
+    },
+    {
+      "label": "Organization: Parliament of Uganda",
+      "status": 201,
+      "detail": "org_921d50363f618c82"
+    },
+    {
+      "label": "Organization: Office of the Auditor General",
+      "status": 201,
+      "detail": "org_54449d2397afb455"
+    },
+    {
+      "label": "Account: Hon. Matia Kasaija — Minister of Finance",
+      "status": 201,
+      "detail": "minister@finance.go.ug"
+    },
+    {
+      "label": "Account: Mr. Ramathan Ggoobi — Permanent Secretary",
+      "status": 201,
+      "detail": "ps@finance.go.ug"
+    },
+    {
+      "label": "Account: Clerk to Parliament",
+      "status": 201,
+      "detail": "clerk@parliament.go.ug"
+    },
+    {
+      "label": "Account: Auditor General",
+      "status": 201,
+      "detail": "auditor@audit.go.ug"
+    },
+    {
+      "label": "Account: External Vendor Contractor",
+      "status": 201,
+      "detail": "vendor@external-vendor.example"
+    },
+    {
+      "label": "Document: Uganda Digital Sovereignty Policy Paper for Legislators",
+      "status": 201,
+      "detail": "room_41761b4f5833c4a8"
+    },
+    {
+      "label": "Invite minister@finance.go.ug → editor",
+      "status": 201,
+      "detail": "editor"
+    },
+    {
+      "label": "Invite ps@finance.go.ug → editor",
+      "status": 201,
+      "detail": "editor"
+    },
+    {
+      "label": "Invite clerk@parliament.go.ug → suggester",
+      "status": 201,
+      "detail": "suggester"
+    },
+    {
+      "label": "Invite auditor@audit.go.ug → viewer",
+      "status": 201,
+      "detail": "viewer"
+    },
+    {
+      "label": "Invite vendor@external-vendor.example → editor",
+      "status": 201,
+      "detail": "editor"
+    },
+    {
+      "label": "Document: Cabinet Memorandum — Digital Economy Bill",
+      "status": 201,
+      "detail": "room_2872cc7d1527d18c"
+    },
+    {
+      "label": "Invite minister@finance.go.ug → editor",
+      "status": 201,
+      "detail": "editor"
+    },
+    {
+      "label": "Invite ps@finance.go.ug → editor",
+      "status": 201,
+      "detail": "editor"
+    },
+    {
+      "label": "Document: National Data Centre — Cabinet Note",
+      "status": 201,
+      "detail": "room_af04a0dc2ba97773"
+    },
+    {
+      "label": "Invite minister@finance.go.ug → editor",
+      "status": 201,
+      "detail": "editor"
+    },
+    {
+      "label": "Invite ps@finance.go.ug → viewer",
+      "status": 201,
+      "detail": "viewer"
+    },
+    {
+      "label": "Document: Budget Framework Paper — Fiscal Year 2026/27",
+      "status": 201,
+      "detail": "room_0c58abb7498ee160"
+    },
+    {
+      "label": "Invite ps@finance.go.ug → editor",
+      "status": 201,
+      "detail": "editor"
+    },
+    {
+      "label": "Invite auditor@audit.go.ug → viewer",
+      "status": 201,
+      "detail": "viewer"
+    },
+    {
+      "label": "Document: Public Service Payroll — Consolidated Table",
+      "status": 201,
+      "detail": "room_46c17912444f307d"
+    },
+    {
+      "label": "Invite ps@finance.go.ug → editor",
+      "status": 201,
+      "detail": "editor"
+    },
+    {
+      "label": "Invite clerk@parliament.go.ug → viewer",
+      "status": 201,
+      "detail": "viewer"
+    },
+    {
+      "label": "Document: National Vision 2040 — Implementation Framework",
+      "status": 201,
+      "detail": "room_5c6414cd9f45ad1e"
+    },
+    {
+      "label": "Invite clerk@parliament.go.ug → viewer",
+      "status": 201,
+      "detail": "viewer"
+    },
+    {
+      "label": "Document: Parliamentary Gazette — Digital Economy Bill",
+      "status": 201,
+      "detail": "room_e7cd4b0707ad8c26"
+    },
+    {
+      "label": "Invite clerk@parliament.go.ug → viewer",
+      "status": 201,
+      "detail": "viewer"
+    },
+    {
+      "label": "Member login: minister@finance.go.ug",
+      "status": 200,
+      "detail": "Hon. Matia Kasaija — Minister of Finance"
+    },
+    {
+      "label": "Member login: ps@finance.go.ug",
+      "status": 200,
+      "detail": "Mr. Ramathan Ggoobi — Permanent Secretary"
+    },
+    {
+      "label": "Member login: clerk@parliament.go.ug",
+      "status": 200,
+      "detail": "Clerk to Parliament"
+    },
+    {
+      "label": "Member login: auditor@audit.go.ug",
+      "status": 200,
+      "detail": "Auditor General"
+    },
+    {
+      "label": "Member login: vendor@external-vendor.example",
+      "status": 200,
+      "detail": "External Vendor Contractor"
+    },
+    {
+      "label": "Policy document security",
+      "status": 200,
+      "detail": "OFFICIAL — GOVERNMENT OF UGANDA"
+    },
+    {
+      "label": "Geofence block (US)",
+      "status": 403,
+      "detail": "geofence_forbidden"
+    },
+    {
+      "label": "Proxy block",
+      "status": 403,
+      "detail": "proxy_forbidden"
+    },
+    {
+      "label": "Restricted reshare block",
+      "status": 403,
+      "detail": "forbidden"
+    },
+    {
+      "label": "Bulk export signal",
+      "status": 200,
+      "detail": "5 downloads in one minute"
+    },
+    {
+      "label": "AI action: summarise",
+      "status": 200,
+      "detail": "16 tokens"
+    },
+    {
+      "label": "AI action: rewrite",
+      "status": 200,
+      "detail": "14 tokens"
+    },
+    {
+      "label": "AI action: translate",
+      "status": 200,
+      "detail": "23 tokens"
+    },
+    {
+      "label": "AI action: draft",
+      "status": 200,
+      "detail": "72 tokens"
+    },
+    {
+      "label": "AI action: review",
+      "status": 200,
+      "detail": "68 tokens"
+    },
+    {
+      "label": "AI action: room_chat",
+      "status": 200,
+      "detail": "20 tokens"
+    },
+    {
+      "label": "Workspace: Cabinet Taskforce",
+      "status": 201,
+      "detail": "ws_8c8b66f962cdb8a5"
+    },
+    {
+      "label": "Workspace member minister@finance.go.ug",
+      "status": 200,
+      "detail": "added"
+    },
+    {
+      "label": "Workspace member ps@finance.go.ug",
+      "status": 200,
+      "detail": "added"
+    },
+    {
+      "label": "Email group",
+      "status": 201,
+      "detail": "Cabinet Digital Transformation Taskforce"
+    },
+    {
+      "label": "Support ticket",
+      "status": 201,
+      "detail": "tkt_508b49149b60a33e"
+    },
+    {
+      "label": "Sovereign vault backup",
+      "status": 201,
+      "detail": "ugadocs_vault_1795035031_bak_e3a4a3ea8c81a1ef.tar"
+    }
+  ],
+  "metrics": {
+    "active_collaborators": 0,
+    "active_misuse_incidents": 2,
+    "active_rooms": 0,
+    "active_ws_rooms": 0,
+    "ai_breakdown": {
+      "by_provider": {
+        "builtin": 213
+      },
+      "by_purpose": {
+        "draft": 72,
+        "review": 68,
+        "rewrite": 14,
+        "room_chat": 20,
+        "summarise": 16,
+        "translate": 23
+      },
+      "split_available": true,
+      "total_completion_tokens": 138,
+      "total_prompt_tokens": 75,
+      "total_requests": 6,
+      "total_tokens": 213
+    },
+    "brand": "Ugadocs",
+    "email_summary": {
+      "delivered": 22,
+      "failed": 0,
+      "logged": 0,
+      "total": 22
+    },
+    "open_support_tickets": 1,
+    "organizations": 4,
+    "security_summary": {
+      "active_misuse_incidents": 2,
+      "blocked_domain_count": 0,
+      "blocked_geofence_count": 1,
+      "blocked_proxy_count": 1,
+      "blocked_reshare_count": 1,
+      "by_action": {
+        "document_download": 5,
+        "email_config_updated": 1,
+        "email_test_dispatched": 1,
+        "invite_create": 15,
+        "organization_onboard": 3,
+        "owner_alert_downloaded": 5,
+        "owner_alert_share_attempt_blocked": 1,
+        "security_geofence_blocked": 1,
+        "security_policy_updated": 1,
+        "security_proxy_blocked": 1,
+        "support_ticket_created": 1,
+        "system_backup_created": 1,
+        "user_created": 5
+      },
+      "total_audit_events": 41
+    },
+    "storage_breakdown": {
+      "backups_bytes": 281600,
+      "snapshots_bytes": 59997,
+      "total_quota_allocated_bytes": 5637144576,
+      "versions_bytes": 59997
+    },
+    "tagline": "Uganda's Enterprise Docs",
+    "total_ai_requests": 6,
+    "total_ai_tokens": 213,
+    "total_documents": 7,
+    "total_emails_dispatched": 22,
+    "total_invitations": 15,
+    "total_storage_bytes": 59997,
+    "total_users": 6,
+    "total_versions": 7,
+    "users_by_status": {
+      "active": 6,
+      "admins": 1,
+      "quarantined": 0,
+      "suspended": 0,
+      "total": 6
+    }
+  }
+}

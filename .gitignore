@@ -72,3 +72,7 @@ hub-data/
 /benchmarks/render-wasm/Cargo.lock
 /screenshots/
 
+
+# Local QA toolchain binaries
+.qa/llvm-mingw.zip
+.qa/toolchain/llvm-mingw-20261104-ucrt-x86_64/bin/libLLVM-23.dll

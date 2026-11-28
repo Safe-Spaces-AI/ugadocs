@@ -1,0 +1,77 @@
+    <!-- Tab 5: Sovereign AI Copilot -->
+    <section id="tab-ai" class="tab-pane hidden">
+      <div class="card">
+        <h2>Sovereign AI Provider &amp; Co-Editor</h2>
+        <p style="color:var(--text-secondary);font-size:0.86rem;margin-top:0;">
+          Configure local or cloud AI models for document synthesis, translations, and co-authoring.
+        </p>
+        <form id="ai-config-form">
+          <div class="row">
+            <div style="flex:1;min-width:200px;">
+              <label for="ai-provider">Engine / Provider</label>
+              <select id="ai-provider">
+                <option value="builtin">Built-in Deterministic Assistant (Zero-Key / Offline Sovereign)</option>
+                <option value="ollama">Ollama Local Server (http://127.0.0.1:11434/v1)</option>
+                <option value="openai">OpenAI / Enterprise vLLM (/v1/chat/completions)</option>
+                <option value="gemini">Google Gemini OpenAI-Compatible</option>
+                <option value="anthropic">Anthropic Claude (/v1/messages)</option>
+              </select>
+            </div>
+            <div style="flex:1;min-width:200px;">
+              <label for="ai-model">Model Name</label>
+              <input id="ai-model" type="text" placeholder="ugadocs-sovereign-v1" />
+            </div>
+            <div style="width:160px;">
+              <label for="ai-edit-mode">Edit Mode</label>
+              <select id="ai-edit-mode">
+                <option value="suggest">Tracked Suggestions</option>
+                <option value="direct">Direct Edit</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div style="flex:1;min-width:240px;">
+              <label for="ai-base-url">Upstream Endpoint URL</label>
+              <input id="ai-base-url" type="text" placeholder="http://127.0.0.1:11434/v1 or https://api.openai.com/v1" />
+            </div>
+            <div style="flex:1;min-width:240px;">
+              <label for="ai-api-key">API Key (stored securely on server)</label>
+              <input id="ai-api-key" type="password" placeholder="Leave blank to preserve existing key" />
+            </div>
+          </div>
+          <div class="row">
+            <button type="submit">Save AI Settings</button>
+            <button type="button" class="secondary" id="ai-test-btn">Verify AI Execution</button>
+            <span id="ai-test-output" style="font-size:0.84rem;color:var(--text-secondary);"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="space-between" style="margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">AI Usage &amp; Token Audit</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">Privacy-preserving records from every AI request; prompts and document text are never stored.</p>
+          </div>
+          <button class="secondary" id="refresh-ai-audit-btn" type="button">Refresh Audit</button>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>User</th>
+                <th>Purpose / Action</th>
+                <th>Provider &amp; Model</th>
+                <th>Prompt</th>
+                <th>Completion</th>
+                <th>Total Tokens</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="ai-audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+

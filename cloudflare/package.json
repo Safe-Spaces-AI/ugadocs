@@ -1,0 +1,30 @@
+{
+  "name": "ugadocs-cloudflare",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Cloudflare Workers Agentic Development Ecosystem for OpenDoc / Ugadocs: REST API, Remote MCP Server, Durable Object Collaboration & Agents, Structured Fields Engine, and Direct Web App Integration.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "stage": "node scripts/stage-assets.mjs",
+    "upload-wasm": "node scripts/upload-wasm-r2.mjs",
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke-live.mjs",
+    "deploy": "node scripts/stage-assets.mjs && wrangler deploy",
+    "deploy:dry-run": "node scripts/stage-assets.mjs && wrangler deploy --dry-run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.26.0",
+    "agents": "^0.5.0",
+    "hono": "^4.7.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0",
+    "wrangler": "^4.169.0"
+  }
+}

@@ -1,0 +1,20 @@
+feat(hub): add live telemetry, accounts and workspace dashboard
+
+- Metrics merge persisted store state with RoomRegistry live telemetry:
+  active WS rooms/collaborators, users by status, snapshot/version/backup
+  and allocated-quota bytes, AI prompt/completion totals with provider and
+  purpose maps, security block counts and email outcomes.
+- Audit filtering parses action, country, actor and search with the same
+  matching rules as the CSV export.
+- Admin user provisioning (POST /api/admin/users) and updates for name,
+  status, admin role and all four quotas; non-active status revokes live
+  sessions, and login/authenticate reject suspended or quarantined accounts.
+- Admin-wide AI audit endpoint with user, provider and status filters.
+- Dashboard: eight KPI cards, pure-SVG storage/AI/security charts, 15-second
+  auto-refresh, account search/filter/quota bars, provision and edit modals,
+  workspace directory with member roles, and an AI token audit table.
+- Fixes: duplicate storage form IDs, restore reload handlers, AI config/test
+  response parsing, and modal display toggling.
+- Tests: 429 on max_documents, 401 after suspension, telemetry/AI audit/audit
+  filter checks, HTML duplicate-id and missing-reference checks.
+- Docs: RM-70 queue row, CI gate and Hub API documentation.

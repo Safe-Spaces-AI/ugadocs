@@ -1,0 +1,25 @@
+﻿fix(hub): make backup, DR, SMTP and geofencing real
+
+The zero-mock audit found four Hub features that reported success without a
+real side effect. This change replaces those facades and adds regression gates.
+
+- Backup: schema-2 tar archive with hub-state, snapshots, journals and
+  versions; SHA-256 manifest; verified staging restore; legacy metadata-only
+  archives refused unless explicitly opted in.
+- Storage: SigV4 S3 client for PUT/GET/DELETE; snapshots mirrored and
+  recovered; backups upload to primary and DR before the record is written;
+  storage probe endpoint; env-driven configuration.
+- Perimeter: country/forwarding headers trusted only from trusted_cidrs;
+  unknown IPs resolve to ZZ and fail closed.
+- SMTP: lettre client with STARTTLS/implicit TLS, AUTH and real 5xx handling.
+- Restore: preserve live sessions/audit, merge email log, restore
+  organizations/support/misuse; close journal handles before the swap.
+- Security: release builds require UGADOCS_ADMIN_PASSWORD; demo seeding off
+  by default; AI provider fallback is an explicit error; missing/empty
+  snapshots return 404/409.
+- Editor: pass the document name into the editor instead of hardcoding
+  shared-document.json.
+- Tests: archive round-trip, geofence spoofing, AI misconfiguration, real S3
+  sinks, restore drill; docs/15 and backlog rows updated.
+- Reports: audit, remediation and project-management analysis under
+  audit-notes/.

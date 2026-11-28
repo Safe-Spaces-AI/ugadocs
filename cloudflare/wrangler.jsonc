@@ -1,0 +1,87 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ugadocs",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Custom domains (ugadocs.dev, www.ugadocs.dev) are attached to this Worker in the
+  // Cloudflare Dashboard (Workers & Pages > ugadocs > Settings > Domains & Routes).
+  // To manage them from this file instead, add:
+  //   "routes": [{ "pattern": "ugadocs.dev", "custom_domain": true },
+  //              { "pattern": "www.ugadocs.dev", "custom_domain": true }]
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "assets": {
+    "directory": "./dist/public",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": [
+      "/",
+      "/api/*",
+      "/mcp",
+      "/mcp/*",
+      "/ws/*",
+      "/agents/*",
+      "/hub",
+      "/hub/*",
+      "/ecosystem",
+      "/ecosystem/*",
+      "/docs",
+      "/docs/*",
+      "/sdk/ugadocs.mjs",
+      "/sdk/opendoc-ecosystem.mjs",
+      "/pkg/*.wasm",
+      "/pkg-pdf/*.wasm",
+      "/health",
+      "/.well-known/*"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "OPENDOC_AGENT",
+        "class_name": "OpenDocAgent"
+      },
+      {
+        "name": "COLLAB_ROOM",
+        "class_name": "CollaborationRoom"
+      },
+      {
+        "name": "UGADOCS_AUTH",
+        "class_name": "UgadocsAuth"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["OpenDocAgent", "CollaborationRoom"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["UgadocsAuth"]
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "ECOSYSTEM_NAME": "Ugadocs Agentic Ecosystem",
+    "ECOSYSTEM_VERSION": "2.0.0",
+    "AI_DEFAULT_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
+    "FILEFRAN_BASE_URL": "https://filefran.safespaceshub.com",
+    "FILEFRAN_WASM_ID": "",
+    "FILEFRAN_PDF_WASM_ID": "",
+    "ALLOWED_ORIGINS": "https://ugadocs.dev,https://www.ugadocs.dev",
+    "REQUIRE_AUTH": "false"
+  }
+}

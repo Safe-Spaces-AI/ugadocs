@@ -1,0 +1,167 @@
+    <!-- Tab 2: Usage, Telemetry & Account Management -->
+    <section id="tab-accounts" class="tab-pane hidden">
+      <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h2 style="margin:0 0 4px 0;">Usage &amp; Telemetry Overview</h2>
+          <p style="color:var(--text-secondary);font-size:0.86rem;margin:0;">Live telemetry from persisted Hub state and the WebSocket room registry.</p>
+        </div>
+        <div class="row" style="gap:10px;align-items:center;">
+          <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:0.8rem;font-weight:600;cursor:pointer;">
+            <input id="telemetry-auto-refresh" type="checkbox" style="margin:0;width:auto;" /> Live Auto-Refresh (15s)
+          </label>
+          <span id="telemetry-last-updated" class="badge" style="background:#e8eaed;color:#3c4043;">Last updated: -</span>
+          <button class="secondary" id="telemetry-refresh-btn" type="button">Refresh</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">Accounts</div><div class="kpi-value" id="kpi-users">-</div><div class="kpi-sub" id="kpi-users-sub">Loading...</div></div>
+        <div class="kpi-card"><div class="kpi-label">Live Collaboration</div><div class="kpi-value" id="kpi-live">-</div><div class="kpi-sub" id="kpi-live-sub">Rooms / collaborators</div></div>
+        <div class="kpi-card"><div class="kpi-label">Documents</div><div class="kpi-value" id="kpi-docs">-</div><div class="kpi-sub" id="kpi-docs-sub">Versions saved</div></div>
+        <div class="kpi-card"><div class="kpi-label">Storage Utilization</div><div class="kpi-value" id="kpi-storage">-</div><div class="quota-bar"><div class="quota-fill" id="kpi-storage-bar" style="width:0%;"></div></div><div class="kpi-sub" id="kpi-storage-sub">Used / allocated</div></div>
+        <div class="kpi-card"><div class="kpi-label">AI Copilot Consumption</div><div class="kpi-value" id="kpi-ai">-</div><div class="kpi-sub" id="kpi-ai-sub">Tokens / requests</div></div>
+        <div class="kpi-card"><div class="kpi-label">Security Perimeter Blocks</div><div class="kpi-value" id="kpi-security">-</div><div class="kpi-sub" id="kpi-security-sub">Geofence / proxy / domain / reshare</div></div>
+        <div class="kpi-card"><div class="kpi-label">Email &amp; Alerts Outbox</div><div class="kpi-value" id="kpi-email">-</div><div class="kpi-sub" id="kpi-email-sub">Delivered / logged / failed</div></div>
+        <div class="kpi-card"><div class="kpi-label">Organizations &amp; Support</div><div class="kpi-value" id="kpi-orgs">-</div><div class="kpi-sub" id="kpi-orgs-sub">Misuse / open tickets</div></div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-card">
+          <h4 class="chart-title">Storage &amp; quota top consumers</h4>
+          <p class="chart-sub">Top 5 accounts by bytes stored.</p>
+          <div id="chart-storage"></div>
+        </div>
+        <div class="chart-card">
+          <h4 class="chart-title">AI token consumption</h4>
+          <p class="chart-sub">Total tokens by provider.</p>
+          <div id="chart-ai"></div>
+          <div id="ai-provider-legend" class="chart-legend"></div>
+        </div>
+        <div class="chart-card">
+          <h4 class="chart-title">Security &amp; activity events</h4>
+          <p class="chart-sub">Recorded audit actions.</p>
+          <div id="chart-security"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">Account Management Suite</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">Search, filter, provision, suspend and adjust quotas with live usage bars.</p>
+          </div>
+          <button id="provision-user-btn" type="button">+ Provision User Account</button>
+        </div>
+        <div class="toolbar">
+          <div class="filter-group grow">
+            <label for="user-search">Search name, email, or user ID</label>
+            <input id="user-search" type="search" placeholder="Search accounts..." />
+          </div>
+          <div class="filter-group">
+            <label for="user-filter-role">Role</label>
+            <select id="user-filter-role"><option value="all">All</option><option value="admin">Admin</option><option value="member">Member</option></select>
+          </div>
+          <div class="filter-group">
+            <label for="user-filter-status">Status</label>
+            <select id="user-filter-status"><option value="all">All</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="quarantined">Quarantined</option></select>
+          </div>
+          <div class="filter-group">
+            <label for="user-filter-quota">Quota health</label>
+            <select id="user-filter-quota"><option value="all">All</option><option value="near">Near Limit &gt;80%</option><option value="exceeded">Exceeded 100%</option></select>
+          </div>
+          <span class="badge" id="user-count">0 accounts</span>
+        </div>
+        <div class="table-responsive">
+          <table id="users-table">
+            <thead>
+              <tr>
+                <th>User / Email</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Quota Health</th>
+                <th>Usage</th>
+                <th>Joined</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="space-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="margin:0;">Workspaces &amp; Team Directory</h3>
+            <p style="color:var(--text-secondary);font-size:0.84rem;margin:4px 0 0 0;">List workspaces and add or update member roles.</p>
+          </div>
+        </div>
+        <form id="workspace-create-form" class="row" style="margin-bottom:12px;">
+          <input id="workspace-name" type="text" placeholder="New workspace name" style="flex:1;min-width:220px;margin:0;" />
+          <button type="submit">Create Workspace</button>
+        </form>
+        <div class="table-responsive">
+          <table>
+            <thead><tr><th>Workspace</th><th>Owner</th><th>Members</th><th>Documents</th><th>Created</th><th>Actions</th></tr></thead>
+            <tbody id="workspaces-tbody"></tbody>
+          </table>
+        </div>
+        <form id="workspace-member-form" class="row" style="margin-top:12px;">
+          <select id="workspace-member-workspace" style="flex:1;min-width:200px;margin:0;"></select>
+          <input id="workspace-member-email" type="email" placeholder="member@domain.ug" style="flex:1;min-width:200px;margin:0;" />
+          <select id="workspace-member-role" style="width:150px;margin:0;"><option value="editor">Editor</option><option value="suggester">Suggester</option><option value="commenter">Commenter</option><option value="viewer">Viewer</option><option value="owner">Owner</option></select>
+          <button type="submit">Add / Update Member</button>
+        </form>
+        <div id="workspace-status-msg" class="kpi-sub" style="margin-top:8px;"></div>
+      </div>
+
+      <div id="user-edit-modal" class="modal-backdrop hidden">
+        <div class="modal">
+          <div class="space-between" style="margin-bottom:14px;"><h3 style="margin:0;">Manage Account &amp; Quotas</h3><button class="secondary" id="user-edit-cancel" type="button">Close</button></div>
+          <form id="user-edit-form">
+            <input id="user-edit-id" type="hidden" />
+            <label for="user-edit-email">Email</label>
+            <input id="user-edit-email" type="email" disabled />
+            <label for="user-edit-name">Display Name</label>
+            <input id="user-edit-name" type="text" required />
+            <div class="row" style="margin-top:8px;">
+              <div style="flex:1;min-width:180px;"><label for="user-edit-status">Status</label><select id="user-edit-status"><option value="active">Active</option><option value="suspended">Suspended</option><option value="quarantined">Quarantined</option></select></div>
+              <label style="display:flex;align-items:center;gap:6px;padding-top:18px;margin:0;font-weight:600;font-size:0.86rem;"><input id="user-edit-is-admin" type="checkbox" style="margin:0;width:auto;" /> Administrator</label>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <div style="flex:1;min-width:150px;"><label for="user-edit-max-docs">Max Documents</label><input id="user-edit-max-docs" type="number" min="0" /></div>
+              <div style="flex:1;min-width:150px;"><label for="user-edit-max-storage">Max Storage (MB)</label><input id="user-edit-max-storage" type="number" min="0" /></div>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <div style="flex:1;min-width:150px;"><label for="user-edit-max-ai-requests">Max AI Requests</label><input id="user-edit-max-ai-requests" type="number" min="0" /></div>
+              <div style="flex:1;min-width:150px;"><label for="user-edit-max-ai-tokens">Max AI Tokens</label><input id="user-edit-max-ai-tokens" type="number" min="0" /></div>
+            </div>
+            <div class="row" style="margin-top:16px;"><button type="submit">Save Account &amp; Quotas</button><span id="user-edit-status-msg" class="kpi-sub"></span></div>
+          </form>
+        </div>
+      </div>
+
+      <div id="user-provision-modal" class="modal-backdrop hidden">
+        <div class="modal">
+          <div class="space-between" style="margin-bottom:14px;"><h3 style="margin:0;">Provision User Account</h3><button class="secondary" id="provision-cancel" type="button">Close</button></div>
+          <form id="provision-user-form">
+            <label for="provision-email">Email</label><input id="provision-email" type="email" required />
+            <label for="provision-name">Display Name</label><input id="provision-name" type="text" required />
+            <label for="provision-password">Initial Password (minimum 6 characters)</label><input id="provision-password" type="password" required minlength="6" />
+            <div class="row" style="margin-top:8px;">
+              <div style="flex:1;min-width:180px;"><label for="provision-status">Status</label><select id="provision-status"><option value="active">Active</option><option value="suspended">Suspended</option><option value="quarantined">Quarantined</option></select></div>
+              <label style="display:flex;align-items:center;gap:6px;padding-top:18px;margin:0;font-weight:600;font-size:0.86rem;"><input id="provision-is-admin" type="checkbox" style="margin:0;width:auto;" /> Administrator</label>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <div style="flex:1;min-width:150px;"><label for="provision-max-docs">Max Documents</label><input id="provision-max-docs" type="number" min="0" value="100" /></div>
+              <div style="flex:1;min-width:150px;"><label for="provision-max-storage">Max Storage (MB)</label><input id="provision-max-storage" type="number" min="0" value="256" /></div>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <div style="flex:1;min-width:150px;"><label for="provision-max-ai-requests">Max AI Requests</label><input id="provision-max-ai-requests" type="number" min="0" value="1000" /></div>
+              <div style="flex:1;min-width:150px;"><label for="provision-max-ai-tokens">Max AI Tokens</label><input id="provision-max-ai-tokens" type="number" min="0" value="2000000" /></div>
+            </div>
+            <div class="row" style="margin-top:16px;"><button type="submit">Provision Account</button><span id="provision-status-msg" class="kpi-sub"></span></div>
+          </form>
+        </div>
+      </div>
+    </section>

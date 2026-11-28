@@ -1,0 +1,128 @@
+{
+  "tests": [
+    {
+      "name": "admin login",
+      "pass": true,
+      "detail": "admin@ugadocs.ug"
+    },
+    {
+      "name": "storage config accepted",
+      "pass": true,
+      "detail": "status=200 driver=uganda_domestic"
+    },
+    {
+      "name": "real DOCX imported",
+      "pass": true,
+      "detail": "1764 bytes room=room_187a5429bb479213"
+    },
+    {
+      "name": "snapshot published",
+      "pass": true,
+      "detail": "{\"revision\":1,\"room_id\":\"room_187a5429bb479213\",\"size_bytes\":1764}"
+    },
+    {
+      "name": "snapshot round-trip",
+      "pass": true,
+      "detail": "status=200 bytes=1764 hash=e6a4291445cc"
+    },
+    {
+      "name": "backup created",
+      "pass": true,
+      "detail": "ugadocs_vault_1794986689_bak_a32fab64649a3161.json 14660B dr=\"replicated (QA DR Site)\""
+    },
+    {
+      "name": "backup archive payload completeness",
+      "pass": false,
+      "detail": "keys=[error] room_count=undefined snapshot_count=undefined"
+    },
+    {
+      "name": "smtp config accepted",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "smtp reports delivered after 550",
+      "pass": false,
+      "detail": "reported=\"delivered\" (a correct client would report failure)"
+    },
+    {
+      "name": "geofence policy set",
+      "pass": true,
+      "detail": "{\"allowed_countries\":[\"UG\"],\"allowed_domains\":[],\"block_proxies\":true,\"notify_on_copy\":true,\"notify_on_download\":true,\"notify_on_share\":true,\"restrict_resharing\":false,\"watermark\":null}"
+    },
+    {
+      "name": "geofence case: declared foreign country US",
+      "pass": true,
+      "detail": "status=403 code=geofence_forbidden"
+    },
+    {
+      "name": "geofence case: declared UG from same foreign-capable client",
+      "pass": true,
+      "detail": "status=200 code=-"
+    },
+    {
+      "name": "geofence case: IP path 8.8.8.8 (table says US)",
+      "pass": true,
+      "detail": "status=403 code=geofence_forbidden"
+    },
+    {
+      "name": "geofence case: unknown IP 1.2.3.4 (defaults to UG)",
+      "pass": true,
+      "detail": "status=200 code=-"
+    },
+    {
+      "name": "geofence case: proxy Via header",
+      "pass": true,
+      "detail": "status=403 code=proxy_forbidden"
+    },
+    {
+      "name": "geofence case: single-hop proxy XFF not flagged",
+      "pass": true,
+      "detail": "status=200 code=-"
+    },
+    {
+      "name": "owner invited editor",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "restrict_resharing blocks non-owner invite",
+      "pass": true,
+      "detail": "status=403 code=forbidden"
+    },
+    {
+      "name": "audit records security blocks",
+      "pass": true,
+      "detail": "15 events"
+    },
+    {
+      "name": "audit CSV export",
+      "pass": true,
+      "detail": "status=200 bytes=3603"
+    }
+  ],
+  "state": {
+    "docId": "doc_df354df9bfc683f1",
+    "roomId": "room_187a5429bb479213",
+    "docxHash": "e6a4291445cc792601a9b54591286ce0fb67da1bb8a40c8114fbb46d2e300b11",
+    "docxBytes": 1764,
+    "backupId": "bak_a32fab64649a3161",
+    "backupKeys": [
+      "error"
+    ],
+    "smtpStatus": "delivered",
+    "geoRoomId": "room_c936388fab58b9a5",
+    "geoDocId": "doc_1ac738dec7a4bcb3",
+    "auditActions": [
+      "owner_alert_share_attempt_blocked",
+      "security_policy_updated",
+      "invite_create",
+      "security_proxy_blocked",
+      "security_geofence_blocked",
+      "email_test_dispatched",
+      "email_config_updated",
+      "system_backup_created",
+      "storage_config_updated"
+    ]
+  }
+}

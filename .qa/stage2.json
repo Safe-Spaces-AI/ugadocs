@@ -1,0 +1,29 @@
+{
+  "originalHash": "e6a4291445cc792601a9b54591286ce0fb67da1bb8a40c8114fbb46d2e300b11",
+  "before": {
+    "label": "after-wipe-before-restore",
+    "status": 204,
+    "bytes": 0,
+    "hash": "e3b0c44298fc1c14",
+    "json": null,
+    "matchesOriginal": false
+  },
+  "restore": {
+    "backup_id": "bak_a32fab64649a3161",
+    "documents_count": 3,
+    "message": "Successfully restored system state from backup archive bak_a32fab64649a3161",
+    "ok": true,
+    "restored_at": 1794986778,
+    "restored_by": "admin@ugadocs.ug",
+    "users_count": 3,
+    "workspaces_count": 3
+  },
+  "after": {
+    "label": "after-restore",
+    "status": 204,
+    "bytes": 0,
+    "hash": "e3b0c44298fc1c14",
+    "json": null,
+    "matchesOriginal": false
+  }
+}

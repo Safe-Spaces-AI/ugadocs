@@ -1,0 +1,485 @@
+{
+  "generated_at": "2026-11-18",
+  "tracked_files": 2348,
+  "tracked_mb": 95.5,
+  "text_lines": 1556489,
+  "languages": {
+    "Rust": {
+      "files": 621,
+      "bytes": 22917498,
+      "lines": 552242,
+      "code": 427342,
+      "blank": 26545
+    },
+    "Other": {
+      "files": 82,
+      "bytes": 13626455,
+      "lines": 319090,
+      "code": 304526,
+      "blank": 14564
+    },
+    "Text": {
+      "files": 31,
+      "bytes": 2329315,
+      "lines": 186237,
+      "code": 184847,
+      "blank": 1390
+    },
+    "JavaScript": {
+      "files": 977,
+      "bytes": 11853357,
+      "lines": 251002,
+      "code": 163623,
+      "blank": 16719
+    },
+    "JSON": {
+      "files": 82,
+      "bytes": 6197092,
+      "lines": 107759,
+      "code": 107759,
+      "blank": 0
+    },
+    "Markdown": {
+      "files": 198,
+      "bytes": 6757468,
+      "lines": 81682,
+      "code": 66989,
+      "blank": 14693
+    },
+    "HTML": {
+      "files": 40,
+      "bytes": 1974696,
+      "lines": 27710,
+      "code": 27076,
+      "blank": 634
+    },
+    "CSS": {
+      "files": 8,
+      "bytes": 692603,
+      "lines": 22288,
+      "code": 18406,
+      "blank": 2411
+    },
+    "Python": {
+      "files": 18,
+      "bytes": 169203,
+      "lines": 3859,
+      "code": 3142,
+      "blank": 614
+    },
+    "TOML": {
+      "files": 46,
+      "bytes": 78148,
+      "lines": 1938,
+      "code": 1770,
+      "blank": 168
+    },
+    "YAML": {
+      "files": 15,
+      "bytes": 77142,
+      "lines": 1785,
+      "code": 1697,
+      "blank": 88
+    },
+    "Shell": {
+      "files": 9,
+      "bytes": 43832,
+      "lines": 897,
+      "code": 820,
+      "blank": 77
+    }
+  },
+  "top_dirs": {
+    "webapp": {
+      "files": 1123,
+      "bytes": 34831143
+    },
+    "crates": {
+      "files": 629,
+      "bytes": 33251993
+    },
+    "docs": {
+      "files": 177,
+      "bytes": 19924489
+    },
+    "screenshots": {
+      "files": 58,
+      "bytes": 4561920
+    },
+    "fixtures": {
+      "files": 119,
+      "bytes": 2668278
+    },
+    "(root)": {
+      "files": 27,
+      "bytes": 1681511
+    },
+    "tools": {
+      "files": 39,
+      "bytes": 1137260
+    },
+    "server": {
+      "files": 31,
+      "bytes": 926758
+    },
+    "packages": {
+      "files": 57,
+      "bytes": 498176
+    },
+    "bindings": {
+      "files": 31,
+      "bytes": 210649
+    },
+    "audit-notes": {
+      "files": 3,
+      "bytes": 168074
+    },
+    "fuzz": {
+      "files": 13,
+      "bytes": 81325
+    },
+    "benchmarks": {
+      "files": 19,
+      "bytes": 72073
+    },
+    ".github": {
+      "files": 11,
+      "bytes": 63178
+    },
+    "scripts": {
+      "files": 2,
+      "bytes": 44313
+    }
+  },
+  "rust": {
+    "files": 621,
+    "test_attrs": 4272,
+    "cfg_test_modules": 306,
+    "pub_fns": 2820
+  },
+  "js": {
+    "test_files": 561,
+    "test_calls": 3763,
+    "describe": 73,
+    "playwright_specs": 311
+  },
+  "workspace": {
+    "members": 39,
+    "packages": [
+      {
+        "member": "crates/casual-doc-ai",
+        "package": "casual-doc-ai"
+      },
+      {
+        "member": "crates/casual-doc-command",
+        "package": "casual-doc-command"
+      },
+      {
+        "member": "crates/casual-doc-diff",
+        "package": "casual-doc-diff"
+      },
+      {
+        "member": "crates/casual-doc-edit",
+        "package": "casual-doc-edit"
+      },
+      {
+        "member": "crates/casual-doc-export",
+        "package": "casual-doc-export"
+      },
+      {
+        "member": "crates/casual-doc-import",
+        "package": "casual-doc-import"
+      },
+      {
+        "member": "crates/casual-doc-io",
+        "package": "casual-doc-io"
+      },
+      {
+        "member": "crates/casual-doc-layout",
+        "package": "casual-doc-layout"
+      },
+      {
+        "member": "crates/casual-doc-model",
+        "package": "casual-doc-model"
+      },
+      {
+        "member": "crates/casual-doc-ocr",
+        "package": "casual-doc-ocr"
+      },
+      {
+        "member": "crates/casual-doc-odf",
+        "package": "casual-doc-odf"
+      },
+      {
+        "member": "crates/casual-doc-package",
+        "package": "casual-doc-package"
+      },
+      {
+        "member": "crates/casual-doc-pdf",
+        "package": "casual-doc-pdf"
+      },
+      {
+        "member": "crates/casual-doc-pdf-import",
+        "package": "casual-doc-pdf-import"
+      },
+      {
+        "member": "crates/casual-doc-pdf-read",
+        "package": "casual-doc-pdf-read"
+      },
+      {
+        "member": "crates/casual-doc-pdf-save",
+        "package": "casual-doc-pdf-save"
+      },
+      {
+        "member": "crates/casual-doc-pdf-wire",
+        "package": "casual-doc-pdf-wire"
+      },
+      {
+        "member": "crates/casual-doc-ooxml",
+        "package": "casual-doc-ooxml"
+      },
+      {
+        "member": "crates/casual-doc-render",
+        "package": "casual-doc-render"
+      },
+      {
+        "member": "crates/casual-doc-render-gpu",
+        "package": "casual-doc-render-gpu"
+      },
+      {
+        "member": "crates/casual-doc-review",
+        "package": "casual-doc-review"
+      },
+      {
+        "member": "crates/casual-doc-rtf",
+        "package": "casual-doc-rtf"
+      },
+      {
+        "member": "crates/casual-doc-sdk",
+        "package": "casual-doc-sdk"
+      },
+      {
+        "member": "crates/casual-doc-selection",
+        "package": "casual-doc-selection"
+      },
+      {
+        "member": "crates/casual-doc-transaction",
+        "package": "casual-doc-transaction"
+      },
+      {
+        "member": "crates/opendoc-viewer",
+        "package": "opendoc-viewer"
+      },
+      {
+        "member": "crates/opendoc",
+        "package": "opendoc"
+      },
+      {
+        "member": "crates/opendoc-ffi",
+        "package": "opendoc-ffi"
+      },
+      {
+        "member": "crates/casual-doc-wasm",
+        "package": "casual-doc-wasm"
+      },
+      {
+        "member": "crates/casual-doc-wasm-pdf",
+        "package": "casual-doc-wasm-pdf"
+      },
+      {
+        "member": "server",
+        "package": "opendoc-relay"
+      },
+      {
+        "member": "tools/opendoc-benchmark",
+        "package": "opendoc-benchmark"
+      },
+      {
+        "member": "tools/opendoc-cli",
+        "package": "opendoc-cli"
+      },
+      {
+        "member": "tools/opendoc-fidelity",
+        "package": "opendoc-fidelity"
+      },
+      {
+        "member": "tools/opendoc-mcp",
+        "package": "opendoc-mcp"
+      },
+      {
+        "member": "tools/opendoc-parity",
+        "package": "opendoc-parity"
+      },
+      {
+        "member": "tools/opendoc-pdf-measure",
+        "package": "opendoc-pdf-measure"
+      },
+      {
+        "member": "tools/opendoc-reflow-score",
+        "package": "opendoc-reflow-score"
+      },
+      {
+        "member": "tools/opendoc-render",
+        "package": "opendoc-render"
+      }
+    ]
+  },
+  "docs": {
+    "numbered": 153,
+    "decisions": 1,
+    "tracker": 6,
+    "audit_notes": 3
+  },
+  "backlog": {
+    "rows": 260,
+    "status": {
+      "In progress/Partial": 82,
+      "Open": 170,
+      "Closed/Fixed": 7,
+      "Other": 1
+    },
+    "priority": {
+      "P1": 47,
+      "P2": 118,
+      "P3": 77,
+      "P0": 5,
+      "\u2014": 13
+    },
+    "lane": {
+      "Hotfix": 91,
+      "Audit": 97,
+      "Roadmap": 72
+    }
+  },
+  "git": {
+    "commits": 2587,
+    "first_commit": "2026-07-24T02:51:10+05:30",
+    "last_commit": "2026-11-16T19:37:20+03:00",
+    "commits_90d": 1236,
+    "commits_30d": 145,
+    "tags": 0,
+    "branches": 459,
+    "authors": [
+      {
+        "commits": 1606,
+        "name": "sachin sarwa <schnsrw@gmail.com>"
+      },
+      {
+        "commits": 871,
+        "name": "Sachin Sarwa <140796390+schnsrw@users.noreply.github.com>"
+      },
+      {
+        "commits": 74,
+        "name": "Sachin sarwa <sachin_melp@sysmind.com>"
+      },
+      {
+        "commits": 14,
+        "name": "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>"
+      },
+      {
+        "commits": 13,
+        "name": "joro-nimo <amanyajoronimo@gmail.com>"
+      },
+      {
+        "commits": 7,
+        "name": "sachin sarwa <schnsrw1@gmail.com>"
+      },
+      {
+        "commits": 1,
+        "name": "Jahyun Koo <77972903+jahyun-koo@users.noreply.github.com>"
+      },
+      {
+        "commits": 1,
+        "name": "schnsrw <140796390+schnsrw@users.noreply.github.com>"
+      }
+    ]
+  },
+  "ci": [
+    {
+      "name": "ci.yml",
+      "lines": 566,
+      "jobs": [
+        "format",
+        "lint",
+        "test",
+        "benchmark-smoke",
+        "fuzz-build",
+        "docs",
+        "wasm",
+        "viewer-package",
+        "sdk-package",
+        "sdk-bindings",
+        "browser-smoke",
+        "platform",
+        "dependency-policy",
+        "repository-policy"
+      ]
+    },
+    {
+      "name": "npm-publish.yml",
+      "lines": 295,
+      "jobs": [
+        "publish"
+      ]
+    },
+    {
+      "name": "oracle-geometry.yml",
+      "lines": 190,
+      "jobs": [
+        "rebless"
+      ]
+    },
+    {
+      "name": "pages.yml",
+      "lines": 115,
+      "jobs": [
+        "build",
+        "deploy"
+      ]
+    },
+    {
+      "name": "security.yml",
+      "lines": 72,
+      "jobs": [
+        "rustsec",
+        "dependency-policy",
+        "docx-package-fuzz"
+      ]
+    }
+  ],
+  "deps": {
+    "cargo_packages": 438,
+    "npm_dev": {
+      "@playwright/test": "1.62.0"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "webapp/pkg/casual_doc_wasm_bg.wasm",
+      "mb": 31.4
+    },
+    {
+      "path": "webapp/pkg/casual_doc_wasm.js",
+      "mb": 0.8
+    },
+    {
+      "path": "webapp/pkg-pdf/casual_doc_wasm_pdf_bg.wasm",
+      "mb": 61.7
+    }
+  ],
+  "fixtures": {
+    "by_ext": {
+      ".md": 4,
+      ".odt": 9,
+      ".docx": 48,
+      ".otf": 1,
+      ".txt": 2,
+      ".json": 17,
+      "(none)": 1,
+      ".html": 1,
+      ".pdf": 31,
+      ".py": 5
+    },
+    "mb": 2.5
+  }
+}

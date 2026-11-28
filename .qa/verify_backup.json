@@ -1,0 +1,25 @@
+{
+  "docId": "doc_c4f736f0dbb069c3",
+  "roomId": "room_ed4d6369cf3fd6ba",
+  "backupId": "bak_180be82d87ca44d2",
+  "hash": "e6a4291445cc792601a9b54591286ce0fb67da1bb8a40c8114fbb46d2e300b11",
+  "snapStatus": 200,
+  "snapBytes": 1764,
+  "backup": {
+    "content_bytes": 14179,
+    "created_at": 1794992104,
+    "created_by": "admin@ugadocs.ug",
+    "destination": "local disk",
+    "dr_replication": "not configured",
+    "dr_uri": null,
+    "filename": "ugadocs_vault_1794992104_bak_180be82d87ca44d2.tar",
+    "id": "bak_180be82d87ca44d2",
+    "journal_count": 0,
+    "manifest_sha256": "ee5c2dfc57e60c1d777a85865aac321a00fa338b6122bd91f22c87aa0e17c060",
+    "primary_uri": null,
+    "schema_version": 2,
+    "size_bytes": 18944,
+    "snapshot_count": 1,
+    "version_count": 1
+  }
+}

@@ -1,0 +1,13 @@
+﻿import fs from "node:fs";
+const BASE="http://127.0.0.1:8787";
+const j=async(m,p,b,t)=>{const r=await fetch(BASE+p,{method:m,headers:{...(b?{"Content-Type":"application/json"}:{}),...(t?{Authorization:`Bearer ${t}`}:{})},body:b?JSON.stringify(b):undefined});const ct=r.headers.get("content-type")||"";return{status:r.status,body:ct.includes("json")?await r.json():await r.text()}};
+const login=await j("POST","/api/auth/login",{email:"admin@ugadocs.ug",password:"ugadocs-admin"});const t=login.body.token;
+console.log("login",login.status);
+const docx=fs.readFileSync("webapp/sample.docx");
+const d=await j("POST","/api/documents",{title:"QA Editor Render.docx",snapshot_base64:docx.toString("base64")},t);
+console.log("doc",d.status,JSON.stringify(d.body).slice(0,300));
+const emails=await j("GET","/api/admin/emails",null,t);
+console.log("emails",emails.status,JSON.stringify((emails.body.emails||[]).map(e=>({to:e.to,status:e.status,subject:e.subject.slice(0,40)}))));
+const docs=await j("GET","/api/documents",null,t);
+console.log("docs",docs.status,(docs.body.documents||[]).length);
+fs.writeFileSync(".qa/editor-doc.json",JSON.stringify(d.body.document,null,2));
