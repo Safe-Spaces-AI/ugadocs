@@ -1579,14 +1579,13 @@ impl HubStore {
             .filter(|user| user.status == "active")
     }
 
-    /// Updates a user's display profile (name, initials, colour) and optionally their quotas.
+    /// Updates a user's self-service display profile. Resource quotas are administrator-only.
     pub fn update_profile(
         &mut self,
         user_id: &str,
         name: Option<&str>,
         initials: Option<&str>,
         color: Option<&str>,
-        quotas: Option<AccountQuotas>,
     ) -> Result<UserAccount, StoreError> {
         let user = self
             .users
@@ -1614,9 +1613,6 @@ impl HubStore {
             && col[1..].chars().all(|c| c.is_ascii_hexdigit())
         {
             user.color = col.to_ascii_lowercase();
-        }
-        if let Some(q) = quotas {
-            user.quotas = q;
         }
         let updated = user.clone();
         self.save_state()?;
