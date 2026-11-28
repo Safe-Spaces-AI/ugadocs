@@ -2369,6 +2369,9 @@ impl HubServer {
     }
 
     fn handle_directory_search(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
         let query = parse_query_param(&req.query, "q").unwrap_or_default();
         let limit: usize = parse_query_param(&req.query, "limit")
             .and_then(|s| s.parse().ok())
@@ -2376,7 +2379,7 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        let (matches, more) = store.search_directory(&query, limit);
+        let (matches, more) = store.search_directory(&user.id, &query, limit);
         HttpResponse::json(
             200,
             &serde_json::json!({
@@ -4673,6 +4676,89 @@ mod ai_security_tests {
 
         let response = server.handle_ai_completions(&req);
         assert_eq!(response.status, 401);
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod directory_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn directory_search_requires_login_and_hides_unrelated_accounts() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-directory-security-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (owner, owner_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("owner@example.org", "Workspace Owner", "correct-horse-battery-staple")
+            .expect("register owner");
+        let (collaborator, _collaborator_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("collaborator@example.org", "Workspace Collaborator", "correct-horse-battery-staple")
+            .expect("register collaborator");
+        let (outsider, _outsider_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("outsider@example.org", "Unrelated Person", "correct-horse-battery-staple")
+            .expect("register outsider");
+        {
+            let mut store = server.store.lock().expect("store lock");
+            let workspace = store
+                .create_workspace(&owner.id, "Shared workspace")
+                .expect("create shared workspace");
+            store
+                .add_workspace_member(&owner.id, &workspace.id, &collaborator.email, "editor")
+                .expect("add collaborator");
+        }
+
+        let anonymous = HttpRequest {
+            method: "GET".to_string(),
+            path: "/api/directory/search".to_string(),
+            query: "q=example.org".to_string(),
+            headers: BTreeMap::new(),
+            body: Vec::new(),
+            peer_addr: None,
+        };
+        assert_eq!(server.handle_directory_search(&anonymous).status, 401);
+
+        let mut headers = BTreeMap::new();
+        headers.insert(
+            "authorization".to_string(),
+            format!("Bearer {}", owner_session.token),
+        );
+        let authenticated = HttpRequest {
+            method: "GET".to_string(),
+            path: "/api/directory/search".to_string(),
+            query: "q=example.org".to_string(),
+            headers,
+            body: Vec::new(),
+            peer_addr: None,
+        };
+        let response = server.handle_directory_search(&authenticated);
+        assert_eq!(response.status, 200);
+        let payload: serde_json::Value =
+            serde_json::from_slice(&response.body).expect("parse directory response");
+        let people = payload["people"].as_array().expect("people array");
+        assert!(people.iter().any(|person| person["id"] == owner.id));
+        assert!(people.iter().any(|person| person["id"] == collaborator.id));
+        assert!(!people.iter().any(|person| person["id"] == outsider.id));
 
         drop(server);
         let _ = std::fs::remove_dir_all(data_dir);
