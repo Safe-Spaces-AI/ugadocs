@@ -2398,7 +2398,9 @@ impl HubServer {
     }
 
     fn handle_directory_notify(&self, req: &HttpRequest) -> HttpResponse {
-        let sender_id = self.authenticate(req).map(|(_, u)| u.id);
+        let Some((_token, sender)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
         let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected JSON object");
         };
@@ -2410,7 +2412,26 @@ impl HubServer {
         let room_id = body
             .get("room_id")
             .or_else(|| body.get("document_id"))
-            .and_then(serde_json::Value::as_str);
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| !value.trim().is_empty());
+        let Some(room_id) = room_id else {
+            return HttpResponse::error(
+                400,
+                "missing_room",
+                "A document room is required for collaborator notifications.",
+            );
+        };
+        let (_doc, role, _authenticated_sender) = match self.resolve_room_access(req, room_id) {
+            Ok(tuple) => tuple,
+            Err(resp) => return resp,
+        };
+        if role_rank(&role) < role_rank("commenter") {
+            return HttpResponse::error(
+                403,
+                "forbidden",
+                "Commenter access or higher is required to notify collaborators.",
+            );
+        }
         let excerpt = body
             .get("excerpt")
             .or_else(|| body.get("text"))
@@ -2419,7 +2440,7 @@ impl HubServer {
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        match store.record_mention(sender_id.as_deref(), recipient_id, room_id, excerpt) {
+        match store.record_mention(Some(&sender.id), recipient_id, Some(room_id), excerpt) {
             Ok(status) => HttpResponse::json(200, &serde_json::json!({ "status": status })),
             Err(err) => HttpResponse::store_err(&err),
         }
@@ -4827,6 +4848,85 @@ mod chat_permission_tests {
             "viewer message must not be persisted"
         );
         drop(store);
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod mention_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn mentions_require_authentication_and_room_access() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-mention-security-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (owner, _owner_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("mention-owner@example.org", "Mention Owner", "correct-horse-battery-staple")
+            .expect("register owner");
+        let (outsider, outsider_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("mention-outsider@example.org", "Mention Outsider", "correct-horse-battery-staple")
+            .expect("register outsider");
+        let doc = server
+            .store
+            .lock()
+            .expect("store lock")
+            .create_document_in_room(
+                &owner.id,
+                "Private mention document",
+                None,
+                None,
+                None,
+                b"test snapshot",
+            )
+            .expect("create private document");
+        let body = serde_json::json!({
+            "recipient_id": owner.id,
+            "room_id": doc.room_id,
+            "excerpt": "please review this"
+        });
+        let anonymous = HttpRequest {
+            method: "POST".to_string(),
+            path: "/api/directory/notify".to_string(),
+            query: String::new(),
+            headers: BTreeMap::new(),
+            body: serde_json::to_vec(&body).expect("serialize request"),
+            peer_addr: Some("8.8.8.8:12345".to_string()),
+        };
+        assert_eq!(server.handle_directory_notify(&anonymous).status, 401);
+
+        let mut headers = BTreeMap::new();
+        headers.insert(
+            "authorization".to_string(),
+            format!("Bearer {}", outsider_session.token),
+        );
+        let unauthorized_member = HttpRequest {
+            method: "POST".to_string(),
+            path: "/api/directory/notify".to_string(),
+            query: String::new(),
+            headers,
+            body: serde_json::to_vec(&body).expect("serialize request"),
+            peer_addr: Some("8.8.8.8:12345".to_string()),
+        };
+        assert_eq!(server.handle_directory_notify(&unauthorized_member).status, 403);
+        let _ = outsider;
+
         drop(server);
         let _ = std::fs::remove_dir_all(data_dir);
     }
