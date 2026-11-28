@@ -3,481 +3,500 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ugadocs — Sovereign Enterprise Docs &amp; Agentic Ecosystem</title>
-    <meta name="description" content="Ugadocs on ugadocs.dev — Collaborative enterprise documents, structured fields, BYOK AI models, Remote MCP with Code Mode, RBAC, and FileFran storage." />
+    <title>Ugadocs — Sign in</title>
+    <meta name="description" content="Ugadocs — collaborative enterprise documents, structured fields, BYOK AI and MCP." />
     <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
     <style>
+      *, *::before, *::after { box-sizing: border-box; }
+
       :root {
-        --bg: #f8f9fa;
-        --surface: #ffffff;
-        --surface-2: #f1f3f4;
-        --ink: #202124;
-        --muted: #5f6368;
-        --line: #dadce0;
-        --blue: #1a73e8;
-        --blue-hover: #1557b0;
-        --blue-tint: #e8f0fe;
-        --green: #188038;
-        --green-tint: #e6f4ea;
-        --radius: 12px;
-        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --bg:        #f8f9fa;
+        --surface:   #ffffff;
+        --line:      #dadce0;
+        --ink:       #202124;
+        --muted:     #5f6368;
+        --blue:      #1a73e8;
+        --blue-h:    #1557b0;
+        --blue-t:    #e8f0fe;
+        --green:     #188038;
+        --green-t:   #e6f4ea;
+        --red:       #d93025;
+        --radius:    12px;
         --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
-      * { box-sizing: border-box; }
-      body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--ink); line-height: 1.5; }
-      .ug-ribbon { height: 4px; background: linear-gradient(90deg, #000000 0 33.3%, #fcdc04 33.3% 66.6%, #d90000 66.6% 100%); }
-      header {
-        background: var(--surface); border-bottom: 1px solid var(--line);
-        padding: 14px 24px; display: flex; align-items: center; justify-content: space-between;
-        gap: 16px; flex-wrap: wrap; position: sticky; top: 0; z-index: 20;
+
+      body {
+        margin: 0;
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--ink);
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
       }
-      .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.08rem; }
-      .badge { font-size: 0.72rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--blue-tint); color: var(--blue); }
-      .badge.live { background: var(--green-tint); color: var(--green); }
-      .nav-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-      .btn {
-        border: 1px solid var(--line); background: var(--surface); color: var(--ink);
-        padding: 8px 16px; border-radius: 24px; font-size: 0.85rem; font-weight: 500;
-        cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+
+      /* ── Uganda flag ribbon ── */
+      .ribbon {
+        height: 4px;
+        background: linear-gradient(90deg, #000 0 33.33%, #fcdc04 33.33% 66.66%, #d90000 66.66% 100%);
+        flex-shrink: 0;
       }
-      .btn:hover { background: var(--surface-2); }
-      .btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
-      .btn.primary:hover { background: var(--blue-hover); }
-      main { max-width: 1280px; margin: 0 auto; padding: 24px; }
-      .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 20px; flex-wrap: wrap; }
-      .tab {
-        padding: 10px 16px; border: none; background: transparent; font-size: 0.9rem; font-weight: 500;
-        color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+
+      /* ── Top bar ── */
+      .topbar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+        padding: 14px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
       }
-      .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
-      .panel { display: none; }
-      .panel.active { display: block; }
-      .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
-      .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-      .card h2 { margin: 0 0 8px; font-size: 1.05rem; }
-      .muted { color: var(--muted); font-size: 0.88rem; }
-      label { display: block; font-size: 0.8rem; font-weight: 600; margin: 12px 0 4px; color: var(--muted); }
-      input, textarea, select {
-        width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px;
-        font-family: inherit; font-size: 0.9rem; background: var(--surface);
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 1.08rem;
+        text-decoration: none;
+        color: var(--ink);
       }
-      textarea { font-family: var(--mono); font-size: 0.82rem; min-height: 140px; }
-      pre {
-        background: #1e1f22; color: #e8eaed; padding: 14px; border-radius: 8px;
-        overflow-x: auto; font-family: var(--mono); font-size: 0.8rem; margin: 10px 0;
+
+      .pill {
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--green-t);
+        color: var(--green);
       }
-      .doc-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-      .doc-item {
-        border: 1px solid var(--line); border-radius: 8px; padding: 12px; cursor: pointer;
-        display: flex; justify-content: space-between; align-items: center;
+
+      .topbar-links {
+        display: flex;
+        gap: 20px;
+        font-size: 0.875rem;
       }
-      .doc-item:hover, .doc-item.selected { border-color: var(--blue); background: var(--blue-tint); }
-      .field-row { display: grid; grid-template-columns: 1fr 120px; gap: 10px; align-items: end; margin-bottom: 10px; }
-      .endpoint-pill { font-family: var(--mono); font-size: 0.8rem; background: var(--surface-2); padding: 6px 10px; border-radius: 6px; display: block; margin: 6px 0; word-break: break-all; }
+
+      .topbar-links a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+
+      .topbar-links a:hover { color: var(--ink); }
+
+      /* ── Page body ── */
+      .page {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 48px 24px 72px;
+        gap: 48px;
+      }
+
+      /* ── Auth card ── */
+      .auth-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 36px 40px 32px;
+        width: 100%;
+        max-width: 400px;
+        box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
+      }
+
+      .auth-logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 28px;
+      }
+
+      .auth-logo span {
+        font-weight: 700;
+        font-size: 1.15rem;
+      }
+
+      .auth-tabs {
+        display: flex;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 24px;
+      }
+
+      .auth-tab {
+        flex: 1;
+        padding: 10px 0;
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: var(--muted);
+        background: none;
+        border: none;
+        border-bottom: 2px solid transparent;
+        cursor: pointer;
+        transition: color .15s, border-color .15s;
+      }
+
+      .auth-tab.active {
+        color: var(--blue);
+        border-bottom-color: var(--blue);
+      }
+
+      .field {
+        margin-bottom: 16px;
+      }
+
+      .field label {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--muted);
+        margin-bottom: 5px;
+      }
+
+      .field input {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font-family: inherit;
+        font-size: 0.9rem;
+        background: var(--surface);
+        color: var(--ink);
+        transition: border-color .15s;
+        outline: none;
+      }
+
+      .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-t); }
+
+      .btn-primary {
+        width: 100%;
+        padding: 11px;
+        background: var(--blue);
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-family: inherit;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+        margin-top: 8px;
+        transition: background .15s;
+      }
+
+      .btn-primary:hover { background: var(--blue-h); }
+      .btn-primary:disabled { opacity: .6; cursor: not-allowed; }
+
+      .auth-status {
+        margin-top: 14px;
+        font-size: 0.82rem;
+        min-height: 18px;
+        text-align: center;
+        color: var(--muted);
+      }
+
+      .auth-status.error { color: var(--red); }
+      .auth-status.ok    { color: var(--green); }
+
+      /* ── Description strip ── */
+      .about {
+        max-width: 760px;
+        text-align: center;
+      }
+
+      .about h1 {
+        font-size: 1.55rem;
+        font-weight: 700;
+        margin: 0 0 12px;
+        letter-spacing: -.02em;
+      }
+
+      .about p {
+        font-size: 1rem;
+        color: var(--muted);
+        margin: 0 0 28px;
+        line-height: 1.65;
+      }
+
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+      }
+
+      .link-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 9px 18px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--ink);
+        text-decoration: none;
+        background: var(--surface);
+        transition: border-color .15s, background .15s;
+      }
+
+      .link-pill:hover { border-color: var(--blue); background: var(--blue-t); color: var(--blue); }
+
+      .link-pill svg { flex-shrink: 0; }
+
+      /* ── Footer ── */
+      footer {
+        text-align: center;
+        font-size: 0.8rem;
+        color: var(--muted);
+        padding: 20px 24px;
+        border-top: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      footer a { color: var(--muted); text-decoration: none; }
+      footer a:hover { color: var(--ink); }
+
+      @media (max-width: 480px) {
+        .auth-card { padding: 28px 20px 24px; }
+        .about h1 { font-size: 1.25rem; }
+        .topbar-links { gap: 12px; }
+      }
     </style>
   </head>
   <body>
-    <div class="ug-ribbon"></div>
-    <header>
-      <div class="brand">
-        <img src="/opendoc-mark.svg" alt="Ugadocs" width="26" height="26" />
-        <span>Ugadocs</span>
-        <span class="badge live" id="health-badge">ugadocs.dev</span>
-      </div>
-      <div class="nav-actions">
-        <a class="btn" href="/editor.html">Open Editor</a>
-        <a class="btn" href="/embed.html">Embed Modes</a>
-        <a class="btn" href="/api/v1/openapi.json" target="_blank">OpenAPI 3.1</a>
-        <a class="btn primary" href="/.well-known/mcp.json" target="_blank">MCP &amp; Code Mode</a>
-      </div>
-    </header>
+    <div class="ribbon"></div>
 
-    <div class="card" style="max-width: 1232px; margin: 16px auto 0; padding: 14px 20px;" id="access-bar">
-      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
-        <div style="flex:2; min-width:260px;">
-          <label for="access-key" style="margin-top:0;">Access key (API key or agent token)</label>
-          <input id="access-key" type="password" autocomplete="off" placeholder="ugdoc_master_... or ugdoc_agt_... (kept in this tab only)" />
-        </div>
-        <button class="btn primary" id="btn-save-key">Use key</button>
-        <button class="btn" id="btn-clear-key">Clear</button>
-        <div style="flex:1; min-width:180px;">
-          <label for="login-email" style="margin-top:0;">Or sign in</label>
-          <input id="login-email" type="email" autocomplete="username" placeholder="email" />
-        </div>
-        <div style="flex:1; min-width:140px;">
-          <input id="login-password" type="password" autocomplete="current-password" placeholder="password (8+ chars)" />
-        </div>
-        <button class="btn" id="btn-login">Sign in</button>
-        <button class="btn" id="btn-register">Register</button>
-      </div>
-      <div class="muted" id="access-status" style="margin-top:8px;">Not signed in.</div>
+    <div class="topbar">
+      <a class="brand" href="/">
+        <img src="/opendoc-mark.svg" width="24" height="24" alt="" />
+        <span>Ugadocs</span>
+        <span class="pill" id="status-pill">ugadocs.dev</span>
+      </a>
+      <nav class="topbar-links" aria-label="Site links">
+        <a href="/editor.html">Editor</a>
+        <a href="/studio.html">Studio</a>
+        <a href="/docs.html">Docs</a>
+        <a href="/api/v1/openapi.json" target="_blank" rel="noopener">API</a>
+      </nav>
     </div>
 
-    <main>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="docs">Documents &amp; Fields</button>
-        <button class="tab" data-tab="ai">BYOK AI Models</button>
-        <button class="tab" data-tab="mcp">MCP &amp; Code Mode</button>
-        <button class="tab" data-tab="auth">Auth, Agents &amp; RBAC</button>
-        <button class="tab" data-tab="embed">Web App SDK &amp; Storage</button>
+    <main class="page">
+
+      <!-- Auth card -->
+      <div class="auth-card" id="auth-card">
+        <div class="auth-logo">
+          <img src="/opendoc-mark.svg" width="28" height="28" alt="" />
+          <span>Ugadocs</span>
+        </div>
+
+        <div class="auth-tabs" role="tablist">
+          <button class="auth-tab active" id="tab-signin" role="tab" aria-selected="true"  aria-controls="panel-signin">Sign in</button>
+          <button class="auth-tab"        id="tab-signup" role="tab" aria-selected="false" aria-controls="panel-signup">Create account</button>
+        </div>
+
+        <!-- Sign in -->
+        <div id="panel-signin" role="tabpanel">
+          <div class="field">
+            <label for="si-email">Email</label>
+            <input id="si-email" type="email" autocomplete="username" placeholder="you@example.com" />
+          </div>
+          <div class="field">
+            <label for="si-password">Password</label>
+            <input id="si-password" type="password" autocomplete="current-password" placeholder="Your password" />
+          </div>
+          <button class="btn-primary" id="btn-signin">Sign in</button>
+        </div>
+
+        <!-- Create account -->
+        <div id="panel-signup" role="tabpanel" hidden>
+          <div class="field">
+            <label for="su-name">Full name</label>
+            <input id="su-name" type="text" autocomplete="name" placeholder="Ada Nakato" />
+          </div>
+          <div class="field">
+            <label for="su-email">Email</label>
+            <input id="su-email" type="email" autocomplete="username" placeholder="you@example.com" />
+          </div>
+          <div class="field">
+            <label for="su-password">Password <span style="font-weight:400">(8+ characters)</span></label>
+            <input id="su-password" type="password" autocomplete="new-password" placeholder="Choose a strong password" />
+          </div>
+          <button class="btn-primary" id="btn-signup">Create account</button>
+        </div>
+
+        <div class="auth-status" id="auth-status" aria-live="polite"></div>
       </div>
 
-      <!-- TAB 1: Documents & Fields -->
-      <section class="panel active" id="panel-docs">
-        <div class="grid">
-          <div class="card">
-            <h2>Create Ugadocs Template with Structured Fields</h2>
-            <p class="muted">Use <code>{{field_key}}</code>, <code>{{effective_date:date}}</code>, or <code>{{amount:number|1000}}</code>.</p>
-            <label for="doc-title">Title</label>
-            <input id="doc-title" value="Ugadocs Enterprise Service Agreement" />
-            <label for="doc-content">Template Content</label>
-            <textarea id="doc-content"># Ugadocs Service Agreement
-
-Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}** and **{{client_name}}** ({{client_email:email}}).
-
-- Contract Value (USD): {{contract_amount:number|5000}}
-- Auto-Renew: {{auto_renew:checkbox}}
-- Authorized Signatory: {{signatory_name:signature}}</textarea>
-            <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="btn primary" id="btn-create-doc">Create Document</button>
-              <button class="btn" id="btn-refresh-docs">Refresh List</button>
-            </div>
-            <div class="doc-list" id="doc-list"></div>
-          </div>
-
-          <div class="card">
-            <h2>Live Fields Validation &amp; Merge</h2>
-            <p class="muted" id="selected-doc-meta">Select or create a document to inspect and fill its fields.</p>
-            <div id="fields-form"></div>
-            <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="btn primary" id="btn-fill-fields" disabled>Validate &amp; Fill Fields</button>
-              <button class="btn" id="btn-open-editor" disabled>Open in Editor</button>
-            </div>
-            <label>Rendered Output</label>
-            <pre id="rendered-output">Create or select a document, fill fields, and click "Validate &amp; Fill Fields".</pre>
-          </div>
-        </div>
+      <!-- Description + links -->
+      <section class="about">
+        <h1>Documents built for teams and agents.</h1>
+        <p>
+          Collaborative editing, structured fields, BYOK AI models and a remote MCP server —
+          running entirely on Cloudflare with no external dependencies.
+        </p>
+        <nav class="links" aria-label="Explore">
+          <a class="link-pill" href="/editor.html">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 14l1-4L14 2l3 3-9 9-4 1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 3l3 3" stroke="currentColor" stroke-width="1.6"/></svg>
+            Open editor
+          </a>
+          <a class="link-pill" href="/studio.html">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="11" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.6"/></svg>
+            Developer studio
+          </a>
+          <a class="link-pill" href="/docs.html">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 3h8l4 4v10H5V3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 3v4h4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 10h6M8 13h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            Documentation
+          </a>
+          <a class="link-pill" href="/.well-known/mcp.json" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.6"/><path d="M10 6v4l3 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            MCP endpoint
+          </a>
+          <a class="link-pill" href="/api/v1/openapi.json" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7 5l-4 5 4 5M13 5l4 5-4 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            OpenAPI 3.1
+          </a>
+        </nav>
       </section>
 
-      <!-- TAB 2: BYOK AI Models -->
-      <section class="panel" id="panel-ai">
-        <div class="grid">
-          <div class="card">
-            <h2>Bring Your Own AI Model (BYOK)</h2>
-            <p class="muted">Use Cloudflare Workers AI, Google Gemini, OpenAI ChatGPT, Anthropic Claude, GitHub Copilot/Models, or your own Self-Hosted Ollama/vLLM server. Keys are sent per-request via <code>X-Provider-Api-Key</code> and never persisted.</p>
-            <label for="ai-provider">Provider</label>
-            <select id="ai-provider">
-              <option value="workers-ai">Cloudflare Workers AI (Built-in)</option>
-              <option value="gemini">Google Gemini (BYOK)</option>
-              <option value="openai">OpenAI / ChatGPT (BYOK)</option>
-              <option value="anthropic">Anthropic Claude (BYOK)</option>
-              <option value="copilot">GitHub Copilot / Models (BYOK)</option>
-              <option value="self-hosted">Self-Hosted (Ollama / vLLM HTTPS)</option>
-              <option value="sovereign-builtin">Ugadocs Sovereign Offline Assistant</option>
-            </select>
-            <label for="ai-model">Model (optional override)</label>
-            <input id="ai-model" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, claude-sonnet-4-20250514" />
-            <label for="ai-key">BYOK API Key / Token (optional for Workers AI &amp; Sovereign)</label>
-            <input id="ai-key" type="password" placeholder="Sent in X-Provider-Api-Key header only" />
-            <label for="ai-baseurl">Self-Hosted HTTPS Base URL (only for Self-Hosted)</label>
-            <input id="ai-baseurl" placeholder="https://ai.yourdomain.ug/v1" />
-            <label for="ai-prompt">Instruction</label>
-            <textarea id="ai-prompt">Draft a concise 2-clause NDA with {{disclosing_party}} and {{receiving_party}} placeholders.</textarea>
-            <button class="btn primary" id="btn-run-ai" style="margin-top: 10px;">Run AI Assistant</button>
-          </div>
-          <div class="card">
-            <h2>AI Response</h2>
-            <pre id="ai-output">Ready.</pre>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 3: MCP & Code Mode -->
-      <section class="panel" id="panel-mcp">
-        <div class="grid">
-          <div class="card">
-            <h2>Remote MCP Server &amp; Cloudflare Code Mode</h2>
-            <p class="muted">Connect Claude, Cursor, Windsurf, or Antigravity via Streamable HTTP. Includes <code>codemode_search</code> + <code>codemode_execute</code> for minimal-token multi-step orchestration.</p>
-            <label>MCP Endpoint</label>
-            <code class="endpoint-pill" id="mcp-url"></code>
-            <label>CLI Add Command</label>
-            <pre id="mcp-cli-snippet"></pre>
-            <label>Code Mode TypeScript SDK (<code>GET /api/v1/codemode/types</code>)</label>
-            <pre id="codemode-types">Loading...</pre>
-          </div>
-          <div class="card">
-            <h2>Test Live Code Mode Pipeline</h2>
-            <p class="muted">Executes 2 chained tools in one isolated round-trip (<code>createDocument</code> → <code>fillFields</code> via <code>$step1.document.id</code>).</p>
-            <button class="btn primary" id="btn-run-codemode">Run 2-Step Code Mode Demo</button>
-            <pre id="codemode-output">Ready.</pre>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 4: Auth, Agent Tokens & RBAC -->
-      <section class="panel" id="panel-auth">
-        <div class="grid">
-          <div class="card">
-            <h2>Mint Scoped AI Agent Token (RBAC)</h2>
-            <p class="muted">Issue least-privilege <code>ugdoc_agt_...</code> tokens with role hierarchy (<code>viewer &lt; commenter &lt; suggester &lt; editor &lt; owner</code>), workspace isolation, and per-minute rate limits.</p>
-            <label for="agt-name">Agent Name</label>
-            <input id="agt-name" value="Contract Review Bot" />
-            <label for="agt-role">RBAC Role</label>
-            <select id="agt-role">
-              <option value="viewer">viewer (read-only)</option>
-              <option value="commenter">commenter</option>
-              <option value="suggester" selected>suggester</option>
-              <option value="editor">editor</option>
-              <option value="owner">owner</option>
-            </select>
-            <label for="agt-rate">Rate Limit (requests / min)</label>
-            <input id="agt-rate" type="number" value="60" />
-            <button class="btn primary" id="btn-mint-token" style="margin-top: 10px;">Mint Agent Token</button>
-            <pre id="agt-output">Click "Mint Agent Token" to issue a scoped token (shown once).</pre>
-          </div>
-          <div class="card">
-            <h2>Current Principal &amp; Active Tokens</h2>
-            <button class="btn" id="btn-check-me">Refresh Security Status</button>
-            <pre id="auth-status">Loading...</pre>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 5: Web App SDK & FileFran Storage -->
-      <section class="panel" id="panel-embed">
-        <div class="grid">
-          <div class="card">
-            <h2>Direct Web App SDK (<code>/sdk/ugadocs.mjs</code>)</h2>
-            <pre id="sdk-snippet"></pre>
-          </div>
-          <div class="card">
-            <h2>FileFran Main Storage Proxy (<code>/api/v1/files</code>)</h2>
-            <p class="muted">All binary files stream through <code>ugadocs.dev/api/v1/files</code> to FileFran server-side with zero external domain calls from the browser.</p>
-            <button class="btn primary" id="btn-list-files">Check FileFran Storage Status</button>
-            <pre id="files-output">Ready.</pre>
-          </div>
-        </div>
-      </section>
     </main>
 
+    <footer>
+      <span>Ugadocs &copy; 2026</span>
+      &nbsp;·&nbsp;
+      <a href="/docs.html">Docs</a>
+      &nbsp;·&nbsp;
+      <a href="/api/v1/openapi.json" target="_blank" rel="noopener">API</a>
+      &nbsp;·&nbsp;
+      <a href="https://github.com/Safe-Spaces-AI/ugadocs" target="_blank" rel="noopener">GitHub</a>
+    </footer>
+
     <script type="module">
-      import { UgadocsEcosystem } from "/sdk/ugadocs.mjs";
+      const BASE = window.location.origin;
+      const TOKEN_KEY = "opendoc.hub.token";
 
-      const origin = window.location.origin;
-      const KEY_STORE = "ugadocs.studio.key";
-      const sdk = new UgadocsEcosystem({
-        baseUrl: origin,
-        workspaceId: "default",
-        apiKey: sessionStorage.getItem(KEY_STORE) || localStorage.getItem("opendoc.hub.token") || "",
-      });
-
-      function setAccessStatus(text, bad = false) {
-        const el = document.getElementById("access-status");
-        el.textContent = text;
-        el.style.color = bad ? "#d93025" : "";
+      // If already signed in, skip to workspace
+      const stored = localStorage.getItem(TOKEN_KEY);
+      if (stored) {
+        fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${stored}` } })
+          .then(r => r.json())
+          .then(data => {
+            if (data?.principal?.kind === "user") redirect(data.principal.name);
+          })
+          .catch(() => {});
       }
 
-      async function refreshIdentity() {
+      function redirect(name) {
+        const sp = new URLSearchParams(location.search);
+        const next = sp.get("next") || "/workspace.html";
+        location.href = next;
+      }
+
+      // Health badge
+      fetch(`${BASE}/health`)
+        .then(r => r.json())
+        .then(h => {
+          const pill = document.getElementById("status-pill");
+          pill.textContent = `Online · v${h.version}`;
+        })
+        .catch(() => {});
+
+      // Tabs
+      const tabSignin = document.getElementById("tab-signin");
+      const tabSignup = document.getElementById("tab-signup");
+      const panelSignin = document.getElementById("panel-signin");
+      const panelSignup = document.getElementById("panel-signup");
+
+      tabSignin.addEventListener("click", () => {
+        tabSignin.classList.add("active"); tabSignin.ariaSelected = "true";
+        tabSignup.classList.remove("active"); tabSignup.ariaSelected = "false";
+        panelSignin.hidden = false;
+        panelSignup.hidden = true;
+        clearStatus();
+        document.getElementById("si-email").focus();
+      });
+
+      tabSignup.addEventListener("click", () => {
+        tabSignup.classList.add("active"); tabSignup.ariaSelected = "true";
+        tabSignin.classList.remove("active"); tabSignin.ariaSelected = "false";
+        panelSignup.hidden = false;
+        panelSignin.hidden = true;
+        clearStatus();
+        document.getElementById("su-name").focus();
+      });
+
+      function setStatus(msg, type = "") {
+        const el = document.getElementById("auth-status");
+        el.textContent = msg;
+        el.className = "auth-status" + (type ? ` ${type}` : "");
+      }
+      function clearStatus() { setStatus(""); }
+
+      // Sign in
+      document.getElementById("btn-signin").addEventListener("click", async () => {
+        const btn = document.getElementById("btn-signin");
+        const email = document.getElementById("si-email").value.trim();
+        const password = document.getElementById("si-password").value;
+        if (!email || !password) { setStatus("Enter your email and password.", "error"); return; }
+        btn.disabled = true;
+        setStatus("Signing in…");
         try {
-          const me = await sdk.auth.me();
-          const p = me.principal;
-          if (p.kind === "anonymous" && p.scopes.length === 0) {
-            setAccessStatus("Authentication required. Enter an access key or sign in.", true);
-          } else {
-            setAccessStatus(`Signed in as ${p.name} (${p.kind}, role ${p.role}).`);
-          }
+          const res = await fetch(`${BASE}/api/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error?.message || "Sign in failed.");
+          localStorage.setItem(TOKEN_KEY, data.token);
+          setStatus("Signed in. Redirecting…", "ok");
+          setTimeout(() => redirect(data.user?.name), 600);
         } catch (err) {
-          setAccessStatus(`Could not read identity: ${err.message}`, true);
-        }
-      }
-
-      document.getElementById("btn-save-key").addEventListener("click", async () => {
-        const v = document.getElementById("access-key").value.trim();
-        if (!v) return;
-        sessionStorage.setItem(KEY_STORE, v);
-        sdk.apiKey = v;
-        document.getElementById("access-key").value = "";
-        await refreshIdentity();
-        refreshDocs();
-      });
-
-      document.getElementById("btn-clear-key").addEventListener("click", async () => {
-        sessionStorage.removeItem(KEY_STORE);
-        localStorage.removeItem("opendoc.hub.token");
-        sdk.apiKey = "";
-        await sdk.auth.logout().catch(() => {});
-        await refreshIdentity();
-      });
-
-      async function authenticate(mode) {
-        const email = document.getElementById("login-email").value.trim();
-        const password = document.getElementById("login-password").value;
-        try {
-          const res = await sdk.auth[mode]({ email, password });
-          sdk.apiKey = res.token;
-          // Same key the embedded editor's hub client reads, so /editor.html is signed in too.
-          localStorage.setItem("opendoc.hub.token", res.token);
-          document.getElementById("login-password").value = "";
-          await refreshIdentity();
-          refreshDocs();
-        } catch (err) {
-          setAccessStatus(err.message, true);
-        }
-      }
-      document.getElementById("btn-login").addEventListener("click", () => authenticate("login"));
-      document.getElementById("btn-register").addEventListener("click", () => authenticate("register"));
-
-      window.addEventListener("unhandledrejection", (ev) => {
-        const status = ev.reason && ev.reason.status;
-        if (status === 401 || status === 403) {
-          setAccessStatus(`${ev.reason.message} Enter an access key or sign in above.`, true);
-          ev.preventDefault();
+          setStatus(err.message, "error");
+          btn.disabled = false;
         }
       });
-      let currentDoc = null;
 
-      document.getElementById("mcp-url").textContent = `${origin}/mcp`;
-      document.getElementById("mcp-cli-snippet").textContent = `claude mcp add --transport http ugadocs ${origin}/mcp`;
-      document.getElementById("sdk-snippet").textContent = `import { UgadocsEcosystem } from "${origin}/sdk/ugadocs.mjs";
-
-const ugadocs = new UgadocsEcosystem({ baseUrl: "${origin}", workspaceId: "my-app" });
-const { document: doc } = await ugadocs.documents.create({
-  title: "Onboarding Form",
-  content: "Welcome {{full_name}} ({{email:email}})!",
-});
-const merged = await ugadocs.fields.fill(doc.id, { full_name: "Ada", email: "ada@ugadocs.dev" }, { format: "html" });
-await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.id, role: "editor" });`;
-
-      document.querySelectorAll(".tab").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-          document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-          btn.classList.add("active");
-          document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+      // Allow Enter key to submit sign-in
+      ["si-email","si-password"].forEach(id => {
+        document.getElementById(id).addEventListener("keydown", e => {
+          if (e.key === "Enter") document.getElementById("btn-signin").click();
         });
       });
 
-      fetch("/health").then((r) => r.json()).then((h) => {
-        document.getElementById("health-badge").textContent = `Online · v${h.version}`;
-      }).catch(() => {});
-
-      sdk.codemode.types().then((t) => {
-        document.getElementById("codemode-types").textContent = t;
-      }).catch(() => {});
-
-      async function refreshDocs() {
-        const res = await sdk.documents.list();
-        const list = document.getElementById("doc-list");
-        list.innerHTML = "";
-        for (const doc of res.documents || []) {
-          const item = document.createElement("div");
-          item.className = "doc-item" + (currentDoc?.id === doc.id ? " selected" : "");
-          item.innerHTML = `<div><strong>${esc(doc.title)}</strong><div class="muted">${doc.id} · rev ${doc.revision} · ${doc.fields.length} fields</div></div>`;
-          item.addEventListener("click", () => selectDoc(doc));
-          list.appendChild(item);
-        }
-      }
-
-      function selectDoc(doc) {
-        currentDoc = doc;
-        document.getElementById("selected-doc-meta").textContent = `${doc.title} (${doc.id}) · rev ${doc.revision}`;
-        document.getElementById("btn-fill-fields").disabled = false;
-        document.getElementById("btn-open-editor").disabled = false;
-        const form = document.getElementById("fields-form");
-        form.innerHTML = "";
-        for (const f of doc.fields || []) {
-          const wrap = document.createElement("div");
-          wrap.className = "field-row";
-          const val = f.value ?? f.defaultValue ?? "";
-          const type = f.kind === "date" ? "date" : f.kind === "number" ? "number" : f.kind === "email" ? "email" : "text";
-          wrap.innerHTML = `<div><label>${esc(f.label)} (${esc(f.key)})</label><input type="${type}" data-field-key="${esc(f.key)}" value="${esc(String(val))}" /></div><span class="badge">${esc(f.kind)}</span>`;
-          form.appendChild(wrap);
-        }
-        refreshDocs();
-      }
-
-      document.getElementById("btn-create-doc").addEventListener("click", async () => {
-        const res = await sdk.documents.create({
-          title: document.getElementById("doc-title").value,
-          content: document.getElementById("doc-content").value,
-        });
-        selectDoc(res.document);
-      });
-      document.getElementById("btn-refresh-docs").addEventListener("click", refreshDocs);
-      document.getElementById("btn-fill-fields").addEventListener("click", async () => {
-        if (!currentDoc) return;
-        const values = {};
-        document.querySelectorAll("[data-field-key]").forEach((el) => { values[el.dataset.fieldKey] = el.value; });
-        const res = await sdk.fields.fill(currentDoc.id, values, { format: "markdown" });
-        document.getElementById("rendered-output").textContent = res.valid ? res.rendered : JSON.stringify(res.errors, null, 2);
-      });
-      document.getElementById("btn-open-editor").addEventListener("click", () => {
-        if (currentDoc) window.open(`/editor.html?room=${encodeURIComponent(currentDoc.roomId)}&document=${encodeURIComponent(currentDoc.id)}`, "_blank");
-      });
-
-      document.getElementById("btn-run-ai").addEventListener("click", async () => {
-        const out = document.getElementById("ai-output");
-        out.textContent = "Running...";
+      // Create account
+      document.getElementById("btn-signup").addEventListener("click", async () => {
+        const btn = document.getElementById("btn-signup");
+        const name = document.getElementById("su-name").value.trim();
+        const email = document.getElementById("su-email").value.trim();
+        const password = document.getElementById("su-password").value;
+        if (!email || !password) { setStatus("Email and password are required.", "error"); return; }
+        if (password.length < 8) { setStatus("Password must be at least 8 characters.", "error"); return; }
+        btn.disabled = true;
+        setStatus("Creating account…");
         try {
-          const res = await sdk.ai.complete(
-            {
-              provider: document.getElementById("ai-provider").value,
-              model: document.getElementById("ai-model").value || undefined,
-              baseUrl: document.getElementById("ai-baseurl").value || undefined,
-              purpose: "draft",
-              messages: [{ role: "user", content: document.getElementById("ai-prompt").value }],
-            },
-            { providerApiKey: document.getElementById("ai-key").value || undefined },
-          );
-          out.textContent = `[${res.provider} · ${res.model}]\n\n${res.choices?.[0]?.message?.content || ""}`;
+          const res = await fetch(`${BASE}/api/auth/register`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password, name }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error?.message || "Registration failed.");
+          localStorage.setItem(TOKEN_KEY, data.token);
+          setStatus("Account created. Redirecting…", "ok");
+          setTimeout(() => redirect(data.user?.name), 600);
         } catch (err) {
-          out.textContent = `Error: ${err.message}`;
+          setStatus(err.message, "error");
+          btn.disabled = false;
         }
       });
 
-      document.getElementById("btn-run-codemode").addEventListener("click", async () => {
-        const out = document.getElementById("codemode-output");
-        out.textContent = "Executing Code Mode pipeline...";
-        const res = await sdk.codemode.execute([
-          { id: "docStep", tool: "createDocument", args: { title: "Code Mode Contract", content: "Client: {{client_name}}, Total: {{amount:number|100}}" } },
-          { id: "fillStep", tool: "fillFields", args: { documentId: "$docStep.document.id", values: { client_name: "Ugadocs Enterprise", amount: 9500 } } },
-        ]);
-        out.textContent = JSON.stringify(res, null, 2);
-        refreshDocs();
-      });
-
-      document.getElementById("btn-mint-token").addEventListener("click", async () => {
-        const res = await sdk.auth.createAgentToken({
-          name: document.getElementById("agt-name").value,
-          role: document.getElementById("agt-role").value,
-          rateLimitPerMin: Number(document.getElementById("agt-rate").value || 60),
+      ["su-name","su-email","su-password"].forEach(id => {
+        document.getElementById(id).addEventListener("keydown", e => {
+          if (e.key === "Enter") document.getElementById("btn-signup").click();
         });
-        document.getElementById("agt-output").textContent = JSON.stringify(res, null, 2);
       });
-
-      async function checkAuth() {
-        const me = await sdk.auth.me();
-        document.getElementById("auth-status").textContent = JSON.stringify(me, null, 2);
-      }
-      document.getElementById("btn-check-me").addEventListener("click", checkAuth);
-
-      document.getElementById("btn-list-files").addEventListener("click", async () => {
-        const out = document.getElementById("files-output");
-        try {
-          const res = await sdk.files.list();
-          out.textContent = JSON.stringify(res, null, 2);
-        } catch (err) {
-          out.textContent = JSON.stringify(err.payload || { error: err.message }, null, 2);
-        }
-      });
-
-      function esc(s) {
-        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-      }
-
-      refreshIdentity();
-      refreshDocs();
-      checkAuth();
     </script>
   </body>
 </html>
