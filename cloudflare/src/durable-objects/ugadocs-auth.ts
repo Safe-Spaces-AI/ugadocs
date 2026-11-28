@@ -57,6 +57,7 @@ interface SessionRow {
   token_hash: string;
   user_id: string;
   expires_at: string;
+  created_at: string;
 }
 
 interface AgentTokenRow {
@@ -293,6 +294,61 @@ export class UgadocsAuth extends DurableObject<Env> {
   async revokeAgentToken(tokenId: string): Promise<{ revoked: boolean }> {
     this.ctx.storage.sql.exec("UPDATE agent_tokens SET revoked = 1 WHERE id = ?", tokenId);
     return { revoked: true };
+  }
+
+  // -------------------------------------------------------------------------
+  // Migration support (Durable Object -> D1). Read-only; nothing is deleted.
+  // -------------------------------------------------------------------------
+
+  /** Full user rows, including password material, for a one-time server-side export. */
+  async listUsers(limit = 1000): Promise<UserRow[]> {
+    return this.ctx.storage.sql
+      .exec<UserRow>("SELECT * FROM users ORDER BY created_at ASC LIMIT ?", Math.max(1, Math.min(5000, limit)))
+      .toArray();
+  }
+
+  async findUserByEmail(email: string): Promise<UserRow | null> {
+    const rows = this.ctx.storage.sql
+      .exec<UserRow>("SELECT * FROM users WHERE email = ? COLLATE NOCASE LIMIT 1", email.trim().toLowerCase())
+      .toArray();
+    return rows[0] ?? null;
+  }
+
+  async listSessions(limit = 5000): Promise<SessionRow[]> {
+    return this.ctx.storage.sql
+      .exec<SessionRow>("SELECT * FROM sessions ORDER BY created_at DESC LIMIT ?", Math.max(1, Math.min(20000, limit)))
+      .toArray();
+  }
+
+  async listAgentTokensRaw(limit = 5000): Promise<AgentTokenRow[]> {
+    return this.ctx.storage.sql
+      .exec<AgentTokenRow>("SELECT * FROM agent_tokens ORDER BY created_at DESC LIMIT ?", Math.max(1, Math.min(20000, limit)))
+      .toArray();
+  }
+
+  async purgeExpired(nowIso = new Date().toISOString()): Promise<number> {
+    const before = this.ctx.storage.sql.exec<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM sessions").one().cnt;
+    this.ctx.storage.sql.exec("DELETE FROM sessions WHERE expires_at < ?", nowIso);
+    const after = this.ctx.storage.sql.exec<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM sessions").one().cnt;
+    return Math.max(0, Number(before) - Number(after));
+  }
+
+  /** One-call export for the migration script: users, sessions and agent tokens. */
+  async exportAll(): Promise<{
+    users: UserRow[];
+    sessions: SessionRow[];
+    agentTokens: AgentTokenRow[];
+    counts: Record<string, number>;
+  }> {
+    const users = await this.listUsers(5000);
+    const sessions = await this.listSessions(20000);
+    const agentTokens = await this.listAgentTokensRaw(20000);
+    return {
+      users,
+      sessions,
+      agentTokens,
+      counts: { users: users.length, sessions: sessions.length, agentTokens: agentTokens.length },
+    };
   }
 
   async resolveToken(rawToken: string): Promise<AuthPrincipal | null> {

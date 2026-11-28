@@ -2,12 +2,18 @@
 // Cloudflare Code Mode implementation for Ugadocs MCP:
 // 1. Compact TypeScript SDK surface (`codemode_search` / GET /api/v1/codemode/types)
 // 2. Isolated, RBAC-enforced multi-step tool orchestration (`codemode_execute` / POST /api/v1/codemode/execute)
+//
+// Every step resolves its own authority from D1: the workspace gate for workspace
+// tools and the document's row for document tools. A token scoped to one workspace
+// cannot address another, and a viewer cannot update.
 
-import { getAgentByName } from "agents";
 import { runAiCompletion, type AiProviderId } from "./ai.ts";
+import { roleRank, type Principal } from "./auth/service.ts";
+import { effectiveDocumentRole, resolveWorkspaceByName } from "./authorization.ts";
+import { D1Store } from "./db/d1.ts";
+import { DocumentsService } from "./documents/service.ts";
 import { hasScope, type AgentScope } from "./security.ts";
 import { r2ListFiles } from "./storage/r2.ts";
-import type { AuthPrincipal } from "./durable-objects/ugadocs-auth.ts";
 import type { EmbedRole, FieldDefinition, JsonValue } from "./types.ts";
 
 import { CODEMODE_TYPE_DEFS } from "./codemode-types.ts";
@@ -50,6 +56,16 @@ const TOOL_SCOPE: Record<CodeModeStep["tool"], AgentScope> = {
   aiAssist: "ai:invoke",
 };
 
+/** Document role a tool needs on the document it names. */
+const DOCUMENT_ROLE: Partial<Record<CodeModeStep["tool"], EmbedRole>> = {
+  getDocument: "viewer",
+  updateDocument: "editor",
+  listFields: "viewer",
+  upsertFields: "editor",
+  fillFields: "editor",
+  addComment: "commenter",
+};
+
 const MAX_STEPS = 20;
 
 function resolveRef(value: unknown, outputs: Record<string, unknown>): unknown {
@@ -78,6 +94,14 @@ function resolveRef(value: unknown, outputs: Record<string, unknown>): unknown {
   return value;
 }
 
+function store(env: Env): D1Store {
+  return new D1Store(env.UGADOCS_DB);
+}
+
+function documents(env: Env): DocumentsService {
+  return new DocumentsService(store(env), env.UGADOCS_R2 ?? null, () => null);
+}
+
 /**
  * Execute a multi-step Code Mode workflow safely inside the Worker isolate
  * with zero eval/dynamic network egress, per-step RBAC scope verification,
@@ -85,7 +109,7 @@ function resolveRef(value: unknown, outputs: Record<string, unknown>): unknown {
  */
 export async function executeCodeModePlan(
   env: Env,
-  principal: AuthPrincipal,
+  principal: Principal,
   steps: CodeModeStep[],
   defaultWorkspaceId = "default",
 ): Promise<CodeModeExecutionResult> {
@@ -113,73 +137,97 @@ export async function executeCodeModePlan(
     }
 
     const args = (resolveRef(step.args ?? {}, outputs) as Record<string, unknown>) || {};
-    const ws = String(args.workspaceId || principal.workspaceId || defaultWorkspaceId);
-    if (principal.workspaceId && ws !== principal.workspaceId) {
-      const errMsg = `Workspace isolation denied: token is scoped to "${principal.workspaceId}".`;
-      trace.push({ id: step.id, tool: step.tool, durationMs: Date.now() - started, ok: false, error: errMsg });
-      return { ok: false, stepsExecuted: trace.length, outputs, finalOutput: null, trace };
-    }
+    const requestedWs = String(args.workspaceId || principal.workspaceId || defaultWorkspaceId);
 
     try {
-      const agent = await getAgentByName(env.OPENDOC_AGENT, ws);
+      const db = store(env);
+      const service = documents(env);
       let result: unknown;
 
+      const documentId = String(args.documentId || "");
+      const requiredDocRole = DOCUMENT_ROLE[step.tool];
+      if (requiredDocRole && documentId) {
+        const docView = await service.getDocument(documentId);
+        const row = docView ? await db.getDocumentById(documentId) : null;
+        if (!docView || !row) throw new Error(`Document "${documentId}" not found.`);
+        const role = await effectiveDocumentRole(db, principal, row);
+        if (!role) throw new Error(`Document "${documentId}" not found.`);
+        if (roleRank(role) < roleRank(requiredDocRole)) {
+          throw new Error(`Requires "${requiredDocRole}" on this document; the caller holds "${role}".`);
+        }
+      }
+
       switch (step.tool) {
-        case "listDocuments":
-          result = { documents: await agent.listDocuments(typeof args.tag === "string" ? args.tag : undefined) };
+        case "listDocuments": {
+          const gate = await resolveWorkspaceByName(db, principal, requestedWs, "viewer");
+          if (!gate.ok) throw new Error(gate.message);
+          const docs = await service.listDocuments(gate.context.workspaceId, typeof args.tag === "string" ? args.tag : undefined, 0);
+          result = { workspaceId: gate.context.workspaceId, documents: docs };
           break;
-        case "createDocument":
+        }
+        case "createDocument": {
+          const gate = await resolveWorkspaceByName(db, principal, requestedWs, "editor");
+          if (!gate.ok) throw new Error(gate.message);
           result = {
-            document: await agent.createDocument({
+            document: await service.createDocument({
+              workspaceId: gate.context.workspaceId,
               title: String(args.title || "Untitled Document"),
               content: typeof args.content === "string" ? args.content : "",
-              publicRole: (args.publicRole as EmbedRole | undefined) ?? "editor",
+              publicRole: (args.publicRole as EmbedRole | undefined) ?? null,
               tags: Array.isArray(args.tags) ? (args.tags as string[]) : [],
+              createdBy: principal.id,
               actor: `codemode:${principal.name}`,
             }),
           };
           break;
+        }
         case "getDocument":
-          result = { document: await agent.getDocument(String(args.documentId || "")) };
+          result = { document: await service.getDocument(documentId) };
           break;
         case "updateDocument":
           result = {
-            document: await agent.updateDocument(String(args.documentId || ""), {
-              title: typeof args.title === "string" ? args.title : undefined,
-              content: typeof args.content === "string" ? args.content : undefined,
-              appendContent: typeof args.appendContent === "string" ? args.appendContent : undefined,
-              baseRevision: typeof args.baseRevision === "number" ? args.baseRevision : undefined,
-              actor: `codemode:${principal.name}`,
-            }),
+            document: await service.updateDocument(
+              documentId,
+              {
+                title: typeof args.title === "string" ? args.title : undefined,
+                content: typeof args.content === "string" ? args.content : undefined,
+                appendContent: typeof args.appendContent === "string" ? args.appendContent : undefined,
+                baseRevision: typeof args.baseRevision === "number" ? args.baseRevision : undefined,
+                actor: `codemode:${principal.name}`,
+              },
+              { actorUserId: principal.id },
+            ),
           };
           break;
-        case "listFields":
-          result = { fields: await agent.listFields(String(args.documentId || "")) };
+        case "listFields": {
+          const doc = await service.getDocument(documentId);
+          if (!doc) throw new Error(`Document "${documentId}" not found.`);
+          result = { fields: doc.fields };
           break;
+        }
         case "upsertFields":
-          result = await agent.upsertFields(
-            String(args.documentId || ""),
+          result = await service.upsertFields(
+            documentId,
             (args.fields as FieldDefinition[]) || [],
             `codemode:${principal.name}`,
+            principal.id,
           );
           break;
         case "fillFields":
-          result = await agent.fillFields(
-            String(args.documentId || ""),
-            (args.values as Record<string, JsonValue>) || {},
-            {
-              format: (args.format as "markdown" | "html" | "text" | "opendoc-json" | undefined) ?? "markdown",
-              actor: `codemode:${principal.name}`,
-            },
-          );
+          result = await service.fillFields(documentId, (args.values as Record<string, JsonValue>) || {}, {
+            format: (args.format as "markdown" | "html" | "text" | "opendoc-json" | undefined) ?? "markdown",
+            actor: `codemode:${principal.name}`,
+            actorUserId: principal.id,
+          });
           break;
         case "addComment":
           result = {
-            comment: await agent.addComment({
-              documentId: String(args.documentId || ""),
+            comment: await service.addComment({
+              documentId,
               author: principal.name,
               body: String(args.body || ""),
               anchor: args.fieldKey || args.exact ? { fieldKey: args.fieldKey as string, exact: args.exact as string } : undefined,
+              authorUserId: principal.id,
             }),
           };
           break;
@@ -187,6 +235,7 @@ export async function executeCodeModePlan(
           result = await r2ListFiles(env, principal.id);
           break;
         case "aiAssist": {
+          if (!env.AI) throw new Error("Workers AI is not configured for this deployment.");
           const completion = await runAiCompletion(env.AI, env.AI_DEFAULT_MODEL, {
             purpose: String(args.purpose || "chat"),
             provider: args.provider as AiProviderId | undefined,

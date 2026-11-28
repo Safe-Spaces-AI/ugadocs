@@ -565,6 +565,41 @@ export class OpenDocAgent extends Agent<Env, DocAgentState> {
       createdAt: r.created_at,
     }));
   }
+
+  // -------------------------------------------------------------------------
+  // Migration support (Durable Object -> D1 + R2). Read-only; nothing deleted.
+  // -------------------------------------------------------------------------
+
+  /** Every row this workspace DO holds, for the one-time D1 migration/backfill. */
+  async exportAll(): Promise<{
+    documents: DocumentRow[];
+    comments: CommentRow[];
+    auditEvents: AuditRow[];
+    webhooks: WebhookRow[];
+    counts: Record<string, number>;
+  }> {
+    const documents = this.sql<DocumentRow>`SELECT * FROM documents ORDER BY created_at ASC`;
+    const comments = this.sql<CommentRow>`SELECT * FROM comments ORDER BY created_at ASC`;
+    const auditEvents = this.sql<AuditRow>`SELECT * FROM audit_events ORDER BY timestamp ASC LIMIT 5000`;
+    const webhooks = this.sql<WebhookRow>`SELECT * FROM webhooks ORDER BY created_at ASC`;
+    return {
+      documents,
+      comments,
+      auditEvents,
+      webhooks,
+      counts: {
+        documents: documents.length,
+        comments: comments.length,
+        auditEvents: auditEvents.length,
+        webhooks: webhooks.length,
+      },
+    };
+  }
+
+  /** Fan a document event out to connected agent clients. Best effort. */
+  async broadcastEvent(payload: string): Promise<void> {
+    this.broadcast(payload);
+  }
 }
 
 function safeJsonParse<T>(raw: string, fallback: T): T {
