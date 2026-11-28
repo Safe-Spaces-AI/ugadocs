@@ -29,11 +29,10 @@ test("the front door is not a marketing screenshot or a fabricated dashboard", (
   assert.doesNotMatch(page, /sample documents|active users|online collaborators/i);
 });
 
-import { readFileSync as readRootFile } from "node:fs";
 
-const dockerfile = readRootFile(new URL("../../Dockerfile.hub", import.meta.url), "utf8");
-const compose = readRootFile(new URL("../../docker-compose.hub.yml", import.meta.url), "utf8");
-const hubRoutes = readRootFile(new URL("../../server/src/hub/http.rs", import.meta.url), "utf8");
+const dockerfile = readFileSync(new URL("../../Dockerfile.hub", import.meta.url), "utf8");
+const compose = readFileSync(new URL("../../docker-compose.hub.yml", import.meta.url), "utf8");
+const hubRoutes = readFileSync(new URL("../../server/src/hub/http.rs", import.meta.url), "utf8");
 
 test("the Hub image builds and packages the actual WebAssembly editor", () => {
   assert.match(dockerfile, /rustup target add wasm32-unknown-unknown/);
