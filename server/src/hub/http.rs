@@ -800,14 +800,12 @@ impl HubServer {
             .and_then(serde_json::Value::as_str);
         let initials = body.get("initials").and_then(serde_json::Value::as_str);
         let color = body.get("color").and_then(serde_json::Value::as_str);
-        let quotas = body
-            .get("quotas")
-            .and_then(|q| serde_json::from_value(q.clone()).ok());
-
+        // Resource limits are administrator-controlled. Ignore any client-supplied
+        // `quotas` field here; only /api/admin/users/:id may change account quotas.
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        match store.update_profile(&user.id, name, initials, color, quotas) {
+        match store.update_profile(&user.id, name, initials, color) {
             Ok(updated) => {
                 HttpResponse::json(200, &serde_json::json!({ "user": user_payload(&updated) }))
             }
@@ -4458,7 +4456,6 @@ mod migration_security_tests {
     }
 
     #[test]
-    #[test]
     fn arbitrary_remote_urls_are_rejected_before_network_access() {
         for address in [
             "http://127.0.0.1:8080/admin",
@@ -4474,6 +4471,7 @@ mod migration_security_tests {
         }
     }
 
+    #[test]
     fn private_and_special_ip_ranges_are_not_public() {
         for address in [
             "127.0.0.1",
@@ -4496,5 +4494,85 @@ mod migration_security_tests {
         assert!(public_ip(
             "2606:4700:4700::1111".parse().expect("public IPv6")
         ));
+    }
+}
+
+
+#[cfg(test)]
+mod profile_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn self_service_profile_cannot_increase_account_quotas() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-profile-quota-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (account, session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user(
+                "quota-test@example.org",
+                "Quota Test",
+                "correct-horse-battery-staple",
+            )
+            .expect("register test account");
+
+        let body = serde_json::json!({
+            "display_name": "Updated Profile",
+            "quotas": {
+                "max_documents": 999999,
+                "max_storage_bytes": 999999999999,
+                "max_ai_requests": 999999,
+                "max_ai_tokens": 999999999
+            }
+        });
+        let mut headers = BTreeMap::new();
+        headers.insert(
+            "authorization".to_string(),
+            format!("Bearer {}", session.token),
+        );
+        let request = HttpRequest {
+            method: "PUT".to_string(),
+            path: "/api/account/profile".to_string(),
+            query: String::new(),
+            headers,
+            body: serde_json::to_vec(&body).expect("serialize request"),
+            peer_addr: None,
+        };
+
+        let response = server.handle_update_profile(&request);
+        assert_eq!(response.status, 200);
+        let payload: serde_json::Value =
+            serde_json::from_slice(&response.body).expect("parse response");
+        assert_eq!(payload["user"]["name"], "Updated Profile");
+        assert_eq!(payload["user"]["quotas"]["max_documents"], 100);
+        assert_eq!(
+            payload["user"]["quotas"]["max_storage_bytes"],
+            256 * 1024 * 1024u64
+        );
+        assert_eq!(payload["user"]["quotas"]["max_ai_requests"], 1_000);
+        assert_eq!(payload["user"]["quotas"]["max_ai_tokens"], 2_000_000);
+
+        let stored = server
+            .store
+            .lock()
+            .expect("store lock")
+            .user(&account.id)
+            .expect("account remains present")
+            .clone();
+        assert_eq!(stored.quotas.max_documents, 100);
+        assert_eq!(stored.quotas.max_storage_bytes, 256 * 1024 * 1024);
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
     }
 }
