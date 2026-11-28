@@ -800,14 +800,12 @@ impl HubServer {
             .and_then(serde_json::Value::as_str);
         let initials = body.get("initials").and_then(serde_json::Value::as_str);
         let color = body.get("color").and_then(serde_json::Value::as_str);
-        let quotas = body
-            .get("quotas")
-            .and_then(|q| serde_json::from_value(q.clone()).ok());
-
+        // Resource limits are administrator-controlled. Ignore any client-supplied
+        // `quotas` field here; only /api/admin/users/:id may change account quotas.
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        match store.update_profile(&user.id, name, initials, color, quotas) {
+        match store.update_profile(&user.id, name, initials, color) {
             Ok(updated) => {
                 HttpResponse::json(200, &serde_json::json!({ "user": user_payload(&updated) }))
             }
@@ -2176,10 +2174,17 @@ impl HubServer {
     }
 
     fn handle_post_chat(&self, req: &HttpRequest, room_id: &str) -> HttpResponse {
-        let (doc, _role, authed) = match self.resolve_room_access(req, room_id) {
+        let (doc, role, authed) = match self.resolve_room_access(req, room_id) {
             Ok(tuple) => tuple,
             Err(resp) => return resp,
         };
+        if role_rank(&role) < role_rank("commenter") {
+            return HttpResponse::error(
+                403,
+                "forbidden",
+                "Commenter access or higher is required to post in this document room.",
+            );
+        }
         let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected JSON object");
         };
@@ -2197,6 +2202,13 @@ impl HubServer {
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false)
             || text.to_ascii_lowercase().contains("@ai");
+        if invoke_ai && authed.is_none() {
+            return HttpResponse::error(
+                401,
+                "unauthorized",
+                "Sign in to use the document AI copilot.",
+            );
+        }
         let doc_context = body
             .get("document_excerpt")
             .and_then(serde_json::Value::as_str)
@@ -2283,6 +2295,9 @@ impl HubServer {
         prompt: &str,
         doc_context: &str,
     ) -> String {
+        if user_id == "guest" {
+            return "AI copilot requires a signed-in account.".to_string();
+        }
         let clean_prompt = prompt
             .replace("@AI", "")
             .replace("@ai", "")
@@ -2326,9 +2341,7 @@ impl HubServer {
             let Ok(store) = self.store.lock() else {
                 return "AI error: store lock poisoned".to_owned();
             };
-            if user_id != "guest"
-                && let Err(quota_err) = store.check_ai_quota(user_id, est)
-            {
+            if let Err(quota_err) = store.check_ai_quota(user_id, est) {
                 return format!("AI quota limit reached: {quota_err}");
             }
             store.ai_config().clone()
@@ -2336,9 +2349,7 @@ impl HubServer {
 
         match ai::complete(&cfg, &ai_req, None) {
             Ok(resp) => {
-                if user_id != "guest"
-                    && let Ok(mut store) = self.store.lock()
-                {
+                if let Ok(mut store) = self.store.lock() {
                     let _ = store.record_ai_usage(
                         user_id,
                         "room_chat",
@@ -2352,9 +2363,7 @@ impl HubServer {
                 resp.content
             }
             Err((code, msg)) => {
-                if user_id != "guest"
-                    && let Ok(mut store) = self.store.lock()
-                {
+                if let Ok(mut store) = self.store.lock() {
                     let _ = store.record_ai_usage(
                         user_id,
                         "room_chat",
@@ -2371,6 +2380,9 @@ impl HubServer {
     }
 
     fn handle_directory_search(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
         let query = parse_query_param(&req.query, "q").unwrap_or_default();
         let limit: usize = parse_query_param(&req.query, "limit")
             .and_then(|s| s.parse().ok())
@@ -2378,7 +2390,7 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        let (matches, more) = store.search_directory(&query, limit);
+        let (matches, more) = store.search_directory(&user.id, &query, limit);
         HttpResponse::json(
             200,
             &serde_json::json!({
@@ -2390,7 +2402,9 @@ impl HubServer {
     }
 
     fn handle_directory_notify(&self, req: &HttpRequest) -> HttpResponse {
-        let sender_id = self.authenticate(req).map(|(_, u)| u.id);
+        let Some((_token, sender)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
         let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected JSON object");
         };
@@ -2402,7 +2416,26 @@ impl HubServer {
         let room_id = body
             .get("room_id")
             .or_else(|| body.get("document_id"))
-            .and_then(serde_json::Value::as_str);
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| !value.trim().is_empty());
+        let Some(room_id) = room_id else {
+            return HttpResponse::error(
+                400,
+                "missing_room",
+                "A document room is required for collaborator notifications.",
+            );
+        };
+        let (_doc, role, _authenticated_sender) = match self.resolve_room_access(req, room_id) {
+            Ok(tuple) => tuple,
+            Err(resp) => return resp,
+        };
+        if role_rank(&role) < role_rank("commenter") {
+            return HttpResponse::error(
+                403,
+                "forbidden",
+                "Commenter access or higher is required to notify collaborators.",
+            );
+        }
         let excerpt = body
             .get("excerpt")
             .or_else(|| body.get("text"))
@@ -2411,7 +2444,7 @@ impl HubServer {
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        match store.record_mention(sender_id.as_deref(), recipient_id, room_id, excerpt) {
+        match store.record_mention(Some(&sender.id), recipient_id, Some(room_id), excerpt) {
             Ok(status) => HttpResponse::json(200, &serde_json::json!({ "status": status })),
             Err(err) => HttpResponse::store_err(&err),
         }
@@ -2438,9 +2471,12 @@ impl HubServer {
     }
 
     fn handle_put_ai_config(&self, req: &HttpRequest) -> HttpResponse {
-        let Some((_token, _user)) = self.authenticate(req) else {
+        let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
         };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required");
+        }
         let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected JSON object");
         };
@@ -2474,11 +2510,19 @@ impl HubServer {
             .and_then(serde_json::Value::as_str)
             .unwrap_or(&current.default_edit_mode)
             .to_owned();
-        let api_key = body
-            .get("api_key")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("")
-            .to_owned();
+        let clear_api_key = body
+            .get("clear_api_key")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let api_key = if clear_api_key {
+            String::new()
+        } else {
+            body.get("api_key")
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| !value.is_empty())
+                .unwrap_or(&current.api_key)
+                .to_owned()
+        };
 
         let updated = AiServerConfig {
             enabled,
@@ -2507,7 +2551,9 @@ impl HubServer {
     }
 
     fn handle_ai_completions(&self, req: &HttpRequest) -> HttpResponse {
-        let authed = self.authenticate(req).map(|(_, u)| u);
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
         let Ok(ai_req) = serde_json::from_slice::<AiCompletionRequest>(&req.body) else {
             return HttpResponse::error(
                 400,
@@ -2521,9 +2567,7 @@ impl HubServer {
             let Ok(store) = self.store.lock() else {
                 return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
             };
-            if let Some(ref user) = authed
-                && let Err(quota_err) = store.check_ai_quota(&user.id, est_prompt)
-            {
+            if let Err(quota_err) = store.check_ai_quota(&user.id, est_prompt) {
                 return HttpResponse::store_err(&quota_err);
             }
             store.ai_config().clone()
@@ -2537,9 +2581,7 @@ impl HubServer {
 
         match ai::complete(&cfg, &ai_req, header_key) {
             Ok(resp) => {
-                if let Some(ref user) = authed
-                    && let Ok(mut store) = self.store.lock()
-                {
+                if let Ok(mut store) = self.store.lock() {
                     let _ = store.record_ai_usage(
                         &user.id,
                         &action,
@@ -2554,9 +2596,7 @@ impl HubServer {
                 HttpResponse::json(200, &val)
             }
             Err((code, msg)) => {
-                if let Some(ref user) = authed
-                    && let Ok(mut store) = self.store.lock()
-                {
+                if let Ok(mut store) = self.store.lock() {
                     let _ = store.record_ai_usage(
                         &user.id,
                         &action,
@@ -2944,7 +2984,22 @@ impl HubServer {
                     "Updated SMTP email dispatch settings",
                     None,
                 );
-                HttpResponse::json(200, &serde_json::json!({ "ok": true, "email_config": cfg }))
+                HttpResponse::json(
+                    200,
+                    &serde_json::json!({
+                        "ok": true,
+                        "email_config": {
+                            "enabled": cfg.enabled,
+                            "smtp_host": cfg.smtp_host,
+                            "smtp_port": cfg.smtp_port,
+                            "smtp_user": cfg.smtp_user,
+                            "smtp_tls": cfg.smtp_tls,
+                            "from_name": cfg.from_name,
+                            "from_email": cfg.from_email,
+                            "has_password": !cfg.smtp_pass.is_empty(),
+                        }
+                    }),
+                )
             }
             Err(err) => HttpResponse::store_err(&err),
         }
@@ -3150,7 +3205,7 @@ impl HubServer {
             Some(&origin.ip),
         );
         match store.update_security_config(cfg) {
-            Ok(saved) => HttpResponse::json(200, &serde_json::to_value(saved).unwrap_or_default()),
+            Ok(saved) => HttpResponse::json(200, &storage_config_payload(&saved)),
             Err(e) => HttpResponse::store_err(&e),
         }
     }
@@ -3407,10 +3462,8 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        HttpResponse::json(
-            200,
-            &serde_json::to_value(store.storage_config()).unwrap_or_default(),
-        )
+        let payload = storage_config_payload(store.storage_config());
+        HttpResponse::json(200, &payload)
     }
 
     fn handle_admin_put_storage_config(&self, req: &HttpRequest) -> HttpResponse {
@@ -3420,12 +3473,31 @@ impl HubServer {
         if !user.is_admin {
             return HttpResponse::error(403, "forbidden", "administrator privileges required");
         }
-        let Ok(cfg) = serde_json::from_slice::<StorageConfig>(&req.body) else {
+        let Ok(mut cfg) = serde_json::from_slice::<StorageConfig>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected StorageConfig JSON");
         };
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
+        // Secret values are never returned to the browser. An omitted or blank secret field
+        // therefore means "keep the currently configured value", not "erase it".
+        let current = store.storage_config().clone();
+        let clear_s3 = serde_json::from_slice::<serde_json::Value>(&req.body)
+            .ok()
+            .and_then(|body| body.get("clear_s3_credentials").and_then(serde_json::Value::as_bool))
+            .unwrap_or(false);
+        let clear_dr = serde_json::from_slice::<serde_json::Value>(&req.body)
+            .ok()
+            .and_then(|body| body.get("clear_dr_credentials").and_then(serde_json::Value::as_bool))
+            .unwrap_or(false);
+        if !clear_s3 {
+            if cfg.s3_access_key.is_empty() { cfg.s3_access_key = current.s3_access_key; }
+            if cfg.s3_secret_key.is_empty() { cfg.s3_secret_key = current.s3_secret_key; }
+        }
+        if !clear_dr {
+            if cfg.dr_access_key.is_empty() { cfg.dr_access_key = current.dr_access_key; }
+            if cfg.dr_secret_key.is_empty() { cfg.dr_secret_key = current.dr_secret_key; }
+        }
         let origin = self.client_origin(req, &store.security_config().trusted_cidrs.clone());
         store.record_audit(
             &user.id,
@@ -4241,6 +4313,27 @@ fn fetch_external_document(
     ))
 }
 
+
+fn storage_config_payload(cfg: &StorageConfig) -> serde_json::Value {
+    let mut payload = serde_json::to_value(cfg).unwrap_or_default();
+    if let Some(object) = payload.as_object_mut() {
+        for (field, presence_field) in [
+            ("s3_access_key", "has_s3_access_key"),
+            ("s3_secret_key", "has_s3_secret_key"),
+            ("dr_access_key", "has_dr_access_key"),
+            ("dr_secret_key", "has_dr_secret_key"),
+        ] {
+            let configured = object
+                .get(field)
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|value| !value.is_empty());
+            object.insert(field.to_string(), serde_json::Value::String(String::new()));
+            object.insert(presence_field.to_string(), serde_json::Value::Bool(configured));
+        }
+    }
+    payload
+}
+
 fn user_payload(user: &UserAccount) -> serde_json::Value {
     serde_json::json!({
         "id": user.id,
@@ -4458,7 +4551,6 @@ mod migration_security_tests {
     }
 
     #[test]
-    #[test]
     fn arbitrary_remote_urls_are_rejected_before_network_access() {
         for address in [
             "http://127.0.0.1:8080/admin",
@@ -4474,6 +4566,7 @@ mod migration_security_tests {
         }
     }
 
+    #[test]
     fn private_and_special_ip_ranges_are_not_public() {
         for address in [
             "127.0.0.1",
@@ -4496,5 +4589,510 @@ mod migration_security_tests {
         assert!(public_ip(
             "2606:4700:4700::1111".parse().expect("public IPv6")
         ));
+    }
+}
+
+
+#[cfg(test)]
+mod profile_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn self_service_profile_cannot_increase_account_quotas() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-profile-quota-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (account, session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user(
+                "quota-test@example.org",
+                "Quota Test",
+                "correct-horse-battery-staple",
+            )
+            .expect("register test account");
+
+        let body = serde_json::json!({
+            "display_name": "Updated Profile",
+            "quotas": {
+                "max_documents": 999999,
+                "max_storage_bytes": 999999999999,
+                "max_ai_requests": 999999,
+                "max_ai_tokens": 999999999
+            }
+        });
+        let mut headers = BTreeMap::new();
+        headers.insert(
+            "authorization".to_string(),
+            format!("Bearer {}", session.token),
+        );
+        let request = HttpRequest {
+            method: "PUT".to_string(),
+            path: "/api/account/profile".to_string(),
+            query: String::new(),
+            headers,
+            body: serde_json::to_vec(&body).expect("serialize request"),
+            peer_addr: None,
+        };
+
+        let response = server.handle_update_profile(&request);
+        assert_eq!(response.status, 200);
+        let payload: serde_json::Value =
+            serde_json::from_slice(&response.body).expect("parse response");
+        assert_eq!(payload["user"]["name"], "Updated Profile");
+        assert_eq!(payload["user"]["quotas"]["max_documents"], 100);
+        assert_eq!(
+            payload["user"]["quotas"]["max_storage_bytes"],
+            256 * 1024 * 1024u64
+        );
+        assert_eq!(payload["user"]["quotas"]["max_ai_requests"], 1_000);
+        assert_eq!(payload["user"]["quotas"]["max_ai_tokens"], 2_000_000);
+
+        let stored = server
+            .store
+            .lock()
+            .expect("store lock")
+            .user(&account.id)
+            .expect("account remains present")
+            .clone();
+        assert_eq!(stored.quotas.max_documents, 100);
+        assert_eq!(stored.quotas.max_storage_bytes, 256 * 1024 * 1024);
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod ai_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_server(label: &str) -> (std::sync::Arc<HubServer>, String, std::path::PathBuf) {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-{label}-security-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (_account, session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user(
+                "ai-security-test@example.org",
+                "AI Security Test",
+                "correct-horse-battery-staple",
+            )
+            .expect("register test account");
+        (server, session.token, data_dir)
+    }
+
+    fn request(method: &str, path: &str, token: Option<&str>, body: serde_json::Value) -> HttpRequest {
+        let mut headers = BTreeMap::new();
+        if let Some(token) = token {
+            headers.insert("authorization".to_string(), format!("Bearer {token}"));
+        }
+        HttpRequest {
+            method: method.to_string(),
+            path: path.to_string(),
+            query: String::new(),
+            headers,
+            body: serde_json::to_vec(&body).expect("serialize request"),
+            peer_addr: None,
+        }
+    }
+
+    #[test]
+    fn regular_account_cannot_change_global_ai_provider_configuration() {
+        let (server, token, data_dir) = test_server("ai-config");
+        let before = server
+            .store
+            .lock()
+            .expect("store lock")
+            .ai_config()
+            .clone();
+        let req = request(
+            "PUT",
+            "/api/ai/config",
+            Some(&token),
+            serde_json::json!({
+                "enabled": true,
+                "provider": "openai",
+                "base_url": "https://attacker.invalid/v1",
+                "model": "attacker-model",
+                "api_key": "not-a-real-key"
+            }),
+        );
+
+        let response = server.handle_put_ai_config(&req);
+        assert_eq!(response.status, 403);
+        let after = server
+            .store
+            .lock()
+            .expect("store lock")
+            .ai_config()
+            .clone();
+        assert_eq!(after.enabled, before.enabled);
+        assert_eq!(after.provider, before.provider);
+        assert_eq!(after.base_url, before.base_url);
+        assert_eq!(after.model, before.model);
+        assert_eq!(after.api_key, before.api_key);
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+
+    #[test]
+    fn anonymous_requests_cannot_use_the_hub_ai_provider() {
+        let (server, _token, data_dir) = test_server("ai-anonymous");
+        let req = request(
+            "POST",
+            "/api/ai/completions",
+            None,
+            serde_json::json!({ "messages": [] }),
+        );
+
+        let response = server.handle_ai_completions(&req);
+        assert_eq!(response.status, 401);
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod directory_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn directory_search_requires_login_and_hides_unrelated_accounts() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-directory-security-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (owner, owner_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("owner@example.org", "Workspace Owner", "correct-horse-battery-staple")
+            .expect("register owner");
+        let (collaborator, _collaborator_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("collaborator@example.org", "Workspace Collaborator", "correct-horse-battery-staple")
+            .expect("register collaborator");
+        let (outsider, _outsider_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("outsider@example.org", "Unrelated Person", "correct-horse-battery-staple")
+            .expect("register outsider");
+        {
+            let mut store = server.store.lock().expect("store lock");
+            let workspace = store
+                .create_workspace(&owner.id, "Shared workspace")
+                .expect("create shared workspace");
+            store
+                .add_workspace_member(&owner.id, &workspace.id, &collaborator.email, "editor")
+                .expect("add collaborator");
+        }
+
+        let anonymous = HttpRequest {
+            method: "GET".to_string(),
+            path: "/api/directory/search".to_string(),
+            query: "q=example.org".to_string(),
+            headers: BTreeMap::new(),
+            body: Vec::new(),
+            peer_addr: None,
+        };
+        assert_eq!(server.handle_directory_search(&anonymous).status, 401);
+
+        let mut headers = BTreeMap::new();
+        headers.insert(
+            "authorization".to_string(),
+            format!("Bearer {}", owner_session.token),
+        );
+        let authenticated = HttpRequest {
+            method: "GET".to_string(),
+            path: "/api/directory/search".to_string(),
+            query: "q=example.org".to_string(),
+            headers,
+            body: Vec::new(),
+            peer_addr: None,
+        };
+        let response = server.handle_directory_search(&authenticated);
+        assert_eq!(response.status, 200);
+        let payload: serde_json::Value =
+            serde_json::from_slice(&response.body).expect("parse directory response");
+        let people = payload["people"].as_array().expect("people array");
+        assert!(people.iter().any(|person| person["id"] == owner.id));
+        assert!(people.iter().any(|person| person["id"] == collaborator.id));
+        assert!(!people.iter().any(|person| person["id"] == outsider.id));
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod chat_permission_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn viewer_cannot_post_room_chat() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-chat-permission-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (owner, _session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("chat-owner@example.org", "Chat Owner", "correct-horse-battery-staple")
+            .expect("register owner");
+        let doc = server
+            .store
+            .lock()
+            .expect("store lock")
+            .create_document_in_room(
+                &owner.id,
+                "Viewer-only document",
+                None,
+                Some("viewer".to_string()),
+                None,
+                b"test snapshot",
+            )
+            .expect("create viewer-only document");
+
+        let request = HttpRequest {
+            method: "POST".to_string(),
+            path: format!("/api/rooms/{}/chat", doc.room_id),
+            query: String::new(),
+            headers: BTreeMap::new(),
+            body: serde_json::to_vec(&serde_json::json!({ "body": "unauthorized comment" }))
+                .expect("serialize chat request"),
+            peer_addr: Some("8.8.8.8:12345".to_string()),
+        };
+        let response = server.handle_post_chat(&request, &doc.room_id);
+        assert_eq!(response.status, 403);
+        let store = server.store.lock().expect("store lock");
+        assert!(
+            store.document_by_room(&doc.room_id).expect("document").chat.is_empty(),
+            "viewer message must not be persisted"
+        );
+        drop(store);
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod mention_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn mentions_require_authentication_and_room_access() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-mention-security-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (owner, _owner_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("mention-owner@example.org", "Mention Owner", "correct-horse-battery-staple")
+            .expect("register owner");
+        let (outsider, outsider_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("mention-outsider@example.org", "Mention Outsider", "correct-horse-battery-staple")
+            .expect("register outsider");
+        let doc = server
+            .store
+            .lock()
+            .expect("store lock")
+            .create_document_in_room(
+                &owner.id,
+                "Private mention document",
+                None,
+                None,
+                None,
+                b"test snapshot",
+            )
+            .expect("create private document");
+        let body = serde_json::json!({
+            "recipient_id": owner.id,
+            "room_id": doc.room_id,
+            "excerpt": "please review this"
+        });
+        let anonymous = HttpRequest {
+            method: "POST".to_string(),
+            path: "/api/directory/notify".to_string(),
+            query: String::new(),
+            headers: BTreeMap::new(),
+            body: serde_json::to_vec(&body).expect("serialize request"),
+            peer_addr: Some("8.8.8.8:12345".to_string()),
+        };
+        assert_eq!(server.handle_directory_notify(&anonymous).status, 401);
+
+        let mut headers = BTreeMap::new();
+        headers.insert(
+            "authorization".to_string(),
+            format!("Bearer {}", outsider_session.token),
+        );
+        let unauthorized_member = HttpRequest {
+            method: "POST".to_string(),
+            path: "/api/directory/notify".to_string(),
+            query: String::new(),
+            headers,
+            body: serde_json::to_vec(&body).expect("serialize request"),
+            peer_addr: Some("8.8.8.8:12345".to_string()),
+        };
+        assert_eq!(server.handle_directory_notify(&unauthorized_member).status, 403);
+        let _ = outsider;
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod room_ai_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn guest_cannot_trigger_server_side_ai_from_a_public_room() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-room-ai-security-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (owner, _session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("room-ai-owner@example.org", "Room AI Owner", "correct-horse-battery-staple")
+            .expect("register owner");
+        let doc = server
+            .store
+            .lock()
+            .expect("store lock")
+            .create_document_in_room(
+                &owner.id,
+                "Public commenter document",
+                None,
+                Some("commenter".to_string()),
+                None,
+                b"test snapshot",
+            )
+            .expect("create public document");
+
+        let request = HttpRequest {
+            method: "POST".to_string(),
+            path: format!("/api/rooms/{}/chat", doc.room_id),
+            query: String::new(),
+            headers: BTreeMap::new(),
+            body: serde_json::to_vec(&serde_json::json!({
+                "body": "@ai summarize this document",
+                "invoke_ai": true
+            }))
+            .expect("serialize chat request"),
+            peer_addr: Some("8.8.8.8:12345".to_string()),
+        };
+        let response = server.handle_post_chat(&request, &doc.room_id);
+        assert_eq!(response.status, 401);
+        assert!(
+            server
+                .store
+                .lock()
+                .expect("store lock")
+                .document_by_room(&doc.room_id)
+                .expect("document")
+                .chat
+                .is_empty(),
+            "guest AI requests must not be persisted or billed"
+        );
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod secret_redaction_tests {
+    use super::storage_config_payload;
+    use crate::hub::store::StorageConfig;
+
+    #[test]
+    fn storage_config_payload_never_serializes_secret_values() {
+        let mut config = StorageConfig::default();
+        config.s3_access_key = "test-s3-access".to_string();
+        config.s3_secret_key = "test-s3-secret".to_string();
+        config.dr_access_key = "test-dr-access".to_string();
+        config.dr_secret_key = "test-dr-secret".to_string();
+
+        let payload = storage_config_payload(&config);
+        assert_eq!(payload["s3_access_key"], "");
+        assert_eq!(payload["s3_secret_key"], "");
+        assert_eq!(payload["dr_access_key"], "");
+        assert_eq!(payload["dr_secret_key"], "");
+        assert_eq!(payload["has_s3_access_key"], true);
+        assert_eq!(payload["has_s3_secret_key"], true);
+        assert_eq!(payload["has_dr_access_key"], true);
+        assert_eq!(payload["has_dr_secret_key"], true);
+        let serialized = payload.to_string();
+        assert!(!serialized.contains("test-s3-access"));
+        assert!(!serialized.contains("test-s3-secret"));
+        assert!(!serialized.contains("test-dr-access"));
+        assert!(!serialized.contains("test-dr-secret"));
     }
 }
