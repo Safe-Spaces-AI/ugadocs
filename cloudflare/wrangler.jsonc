@@ -77,6 +77,14 @@
       "bucket_name": "ugadocs-documents"
     }
   ],
+  "d1_databases": [
+    {
+      "binding": "UGADOCS_DB",
+      "database_name": "ugadocs-metadata",
+      "database_id": "d465cc81-3b2a-47d3-9e8d-bbd500a92da6",
+      "migrations_dir": "migrations"
+    }
+  ],
   "ai": {
     "binding": "AI"
   },
