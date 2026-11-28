@@ -2436,9 +2436,12 @@ impl HubServer {
     }
 
     fn handle_put_ai_config(&self, req: &HttpRequest) -> HttpResponse {
-        let Some((_token, _user)) = self.authenticate(req) else {
+        let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
         };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required");
+        }
         let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected JSON object");
         };
@@ -2505,7 +2508,9 @@ impl HubServer {
     }
 
     fn handle_ai_completions(&self, req: &HttpRequest) -> HttpResponse {
-        let authed = self.authenticate(req).map(|(_, u)| u);
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
         let Ok(ai_req) = serde_json::from_slice::<AiCompletionRequest>(&req.body) else {
             return HttpResponse::error(
                 400,
@@ -2519,9 +2524,7 @@ impl HubServer {
             let Ok(store) = self.store.lock() else {
                 return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
             };
-            if let Some(ref user) = authed
-                && let Err(quota_err) = store.check_ai_quota(&user.id, est_prompt)
-            {
+            if let Err(quota_err) = store.check_ai_quota(&user.id, est_prompt) {
                 return HttpResponse::store_err(&quota_err);
             }
             store.ai_config().clone()
@@ -2535,9 +2538,7 @@ impl HubServer {
 
         match ai::complete(&cfg, &ai_req, header_key) {
             Ok(resp) => {
-                if let Some(ref user) = authed
-                    && let Ok(mut store) = self.store.lock()
-                {
+                if let Ok(mut store) = self.store.lock() {
                     let _ = store.record_ai_usage(
                         &user.id,
                         &action,
@@ -2552,9 +2553,7 @@ impl HubServer {
                 HttpResponse::json(200, &val)
             }
             Err((code, msg)) => {
-                if let Some(ref user) = authed
-                    && let Ok(mut store) = self.store.lock()
-                {
+                if let Ok(mut store) = self.store.lock() {
                     let _ = store.record_ai_usage(
                         &user.id,
                         &action,
@@ -4571,6 +4570,109 @@ mod profile_security_tests {
             .clone();
         assert_eq!(stored.quotas.max_documents, 100);
         assert_eq!(stored.quotas.max_storage_bytes, 256 * 1024 * 1024);
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod ai_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_server(label: &str) -> (std::sync::Arc<HubServer>, String, std::path::PathBuf) {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-{label}-security-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (_account, session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user(
+                "ai-security-test@example.org",
+                "AI Security Test",
+                "correct-horse-battery-staple",
+            )
+            .expect("register test account");
+        (server, session.token, data_dir)
+    }
+
+    fn request(method: &str, path: &str, token: Option<&str>, body: serde_json::Value) -> HttpRequest {
+        let mut headers = BTreeMap::new();
+        if let Some(token) = token {
+            headers.insert("authorization".to_string(), format!("Bearer {token}"));
+        }
+        HttpRequest {
+            method: method.to_string(),
+            path: path.to_string(),
+            query: String::new(),
+            headers,
+            body: serde_json::to_vec(&body).expect("serialize request"),
+            peer_addr: None,
+        }
+    }
+
+    #[test]
+    fn regular_account_cannot_change_global_ai_provider_configuration() {
+        let (server, token, data_dir) = test_server("ai-config");
+        let before = server
+            .store
+            .lock()
+            .expect("store lock")
+            .ai_config()
+            .clone();
+        let req = request(
+            "PUT",
+            "/api/ai/config",
+            Some(&token),
+            serde_json::json!({
+                "enabled": true,
+                "provider": "openai",
+                "base_url": "https://attacker.invalid/v1",
+                "model": "attacker-model",
+                "api_key": "not-a-real-key"
+            }),
+        );
+
+        let response = server.handle_put_ai_config(&req);
+        assert_eq!(response.status, 403);
+        let after = server
+            .store
+            .lock()
+            .expect("store lock")
+            .ai_config()
+            .clone();
+        assert_eq!(after.enabled, before.enabled);
+        assert_eq!(after.provider, before.provider);
+        assert_eq!(after.base_url, before.base_url);
+        assert_eq!(after.model, before.model);
+        assert_eq!(after.api_key, before.api_key);
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+
+    #[test]
+    fn anonymous_requests_cannot_use_the_hub_ai_provider() {
+        let (server, _token, data_dir) = test_server("ai-anonymous");
+        let req = request(
+            "POST",
+            "/api/ai/completions",
+            None,
+            serde_json::json!({ "messages": [] }),
+        );
+
+        let response = server.handle_ai_completions(&req);
+        assert_eq!(response.status, 401);
 
         drop(server);
         let _ = std::fs::remove_dir_all(data_dir);
