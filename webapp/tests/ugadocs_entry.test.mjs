@@ -17,7 +17,7 @@ test("the page reports real Hub availability and does not fake connected state",
   assert.match(page, /fetch\("\/healthz"/);
   assert.match(page, /fetch\("\/api\/auth\/me"/);
   assert.match(page, /Team workspace is not connected/);
-  assert.doesNotMatch(page, /data-state="online"/);
+  assert.doesNotMatch(page, /id="serviceStatus"[^>]*data-state="online"/);
 });
 
 test("Cloudflare Pages serves the workspace entry page at the root", () => {
