@@ -330,7 +330,7 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
     {
       query: z.string().optional().describe("Optional query string."),
     },
-    async ({ query }) => {
+    async () => {
       if (!hasScope(principal.scopes, "files:read")) return denied('RBAC denied: requires "files:read".');
       return jsonText(await r2ListFiles(env, principal.id));
     },
