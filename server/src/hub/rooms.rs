@@ -114,6 +114,26 @@ impl RoomRegistry {
         }
     }
 
+    /// Returns `(rooms_with_participants, connected_participants)` from the live registry.
+    ///
+    /// This is the only truthful source for "active collaboration": a persisted document is not
+    /// an open room, and a room with zero sockets is not an active collaborator.
+    pub fn live_telemetry(&self) -> (usize, usize) {
+        let Ok(guard) = self.rooms.lock() else {
+            return (0, 0);
+        };
+        let mut active_rooms = 0usize;
+        let mut collaborators = 0usize;
+        for handle in guard.values() {
+            let count = handle.active_connections.load(Ordering::Relaxed);
+            if count > 0 {
+                active_rooms += 1;
+                collaborators = collaborators.saturating_add(count);
+            }
+        }
+        (active_rooms, collaborators)
+    }
+
     /// Returns the number of active WebSocket connections in `room_id`.
     #[must_use]
     pub fn active_count(&self, room_id: &str) -> usize {

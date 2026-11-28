@@ -301,7 +301,26 @@ All configuration knobs that power Ugadocs are retained directly within the veri
    - Alerts include actor name, actor email, IP address, exact action taken, timestamp, and are styled with Uganda's national colors and Google Docs enterprise aesthetic.
    - Every security alert is also permanently logged in the audit trail (`owner_alert_downloaded`, `owner_alert_copied`, `owner_alert_shared`).
 
+## Usage, Accounts & Telemetry Dashboard (2026-11-18)
 
+The `/hub` Account Management tab is a live telemetry surface, not a static report:
 
-
+- `GET /api/admin/metrics` merges persisted store metrics with live WebSocket state:
+  `active_ws_rooms` and `active_collaborators` come from `RoomRegistry::live_telemetry`;
+  `users_by_status` distinguishes active, suspended, quarantined and administrators;
+  `storage_breakdown` reports actual snapshot, version, backup and allocated quota bytes;
+  `ai_breakdown` reports prompt/completion/total tokens and provider/purpose maps;
+  `security_summary` counts geofence, proxy, domain and reshare blocks plus active misuse;
+  `email_summary` counts delivered, logged and failed dispatches.
+- `GET /api/admin/usage/telemetry` now also returns `system` and `live_collaboration`.
+- `GET /api/admin/audit` parses `limit`, `action`, `country`, `actor`, `search`/`q` and applies
+  the same matching rules as `export_audit_csv`.
+- `POST /api/admin/users` provisions an account with optional `is_admin`, `status` and all four
+  `AccountQuotas`; `PUT /api/admin/users/:id` updates them and revokes every live session when
+  the status becomes non-active. `login` and `authenticate` reject non-active accounts.
+- `GET /api/admin/ai/audit` returns all users' privacy-preserving AI records, filterable by
+  `user_id`, `provider` and `status`.
+- The dashboard renders eight live KPI cards, pure-SVG storage/AI/security charts, an account
+  toolbar with search/role/status/quota filters, per-user quota bars, provision/edit modals,
+  a workspace directory with member-role management, and an AI token audit table.
 

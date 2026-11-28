@@ -81,7 +81,12 @@ opendoc = { path = "crates/opendoc", version = "=0.0.1" }
 casual-doc-wasm = { path = "crates/casual-doc-wasm", version = "=0.0.1" }
 casual-doc-wasm-pdf = { path = "crates/casual-doc-wasm-pdf", version = "=0.0.1" }
 schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
-quick-xml = { version = "0.42.0", default-features = false }
+# 0.42 made element names and attribute values `str` instead of bytes, which
+# breaks ~20 call sites across casual-doc-ooxml/export/import/odf that compare
+# names to byte literals and decode values with from_utf8. The bump was merged
+# by dependency automation without a CI verdict. Stay on 0.41 until the
+# migration is its own reviewed change (RM-72).
+quick-xml = { version = "0.41.0", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
 unicode-segmentation = "1.13.3"

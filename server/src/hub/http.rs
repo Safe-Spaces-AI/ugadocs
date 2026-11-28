@@ -480,6 +480,7 @@ impl HubServer {
             ("GET", "/api/ai/audit") => self.handle_ai_audit(req),
             ("GET", "/api/admin/metrics") => self.handle_admin_metrics(req),
             ("GET", "/api/admin/users") => self.handle_admin_list_users(req),
+            ("POST", "/api/admin/users") => self.handle_admin_create_user(req),
             ("GET", "/api/admin/audit") => self.handle_admin_audit(req),
             ("GET", "/api/admin/emails") => self.handle_admin_list_emails(req),
             ("GET", "/api/admin/email/config") => self.handle_admin_get_email_config(req),
@@ -490,6 +491,7 @@ impl HubServer {
             ("GET", "/api/admin/collab/config") => self.handle_admin_get_collab_config(req),
             ("PUT", "/api/admin/collab/config") => self.handle_admin_put_collab_config(req),
             ("GET", "/api/admin/ai/config") => self.handle_get_ai_config(),
+            ("GET", "/api/admin/ai/audit") => self.handle_admin_ai_audit(req),
             ("PUT", "/api/admin/ai/config") => self.handle_put_ai_config(req),
             ("GET", "/api/admin/storage/config") => self.handle_admin_get_storage_config(req),
             ("PUT", "/api/admin/storage/config") => self.handle_admin_put_storage_config(req),
@@ -820,12 +822,16 @@ impl HubServer {
             .list_workspaces(&user.id)
             .into_iter()
             .map(|ws| {
+                let member_count = ws.members.len();
+                let document_count = store.workspace_document_count(&ws.id);
                 serde_json::json!({
                     "id": ws.id,
                     "workspace_id": ws.id,
                     "name": ws.name,
                     "owner_id": ws.owner_id,
                     "members": ws.members,
+                    "member_count": member_count,
+                    "document_count": document_count,
                     "created_at": ws.created_at,
                 })
             })
@@ -2624,7 +2630,12 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        HttpResponse::json(200, &store.get_metrics())
+        let mut metrics = store.get_metrics();
+        let (active_ws_rooms, active_collaborators) = self.rooms.live_telemetry();
+        metrics["active_rooms"] = serde_json::json!(active_ws_rooms);
+        metrics["active_ws_rooms"] = serde_json::json!(active_ws_rooms);
+        metrics["active_collaborators"] = serde_json::json!(active_collaborators);
+        HttpResponse::json(200, &metrics)
     }
 
     fn handle_admin_list_users(&self, req: &HttpRequest) -> HttpResponse {
@@ -2642,6 +2653,78 @@ impl HubServer {
         HttpResponse::json(200, &serde_json::json!({ "users": users }))
     }
 
+    fn handle_admin_create_user(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required");
+        }
+        let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
+            return HttpResponse::error(400, "invalid_json", "expected JSON object");
+        };
+        let email = body
+            .get("email")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let name = body
+            .get("name")
+            .or_else(|| body.get("display_name"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let password = body
+            .get("password")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let status = body
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("active");
+        if !matches!(status, "active" | "suspended" | "quarantined") {
+            return HttpResponse::error(
+                400,
+                "invalid_status",
+                "status must be active, suspended, or quarantined",
+            );
+        }
+        let is_admin = body
+            .get("is_admin")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let quotas = body.get("quotas").and_then(|value| {
+            serde_json::from_value::<crate::hub::store::AccountQuotas>(value.clone()).ok()
+        });
+
+        let Ok(mut store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        let (created, session) = match store.register_user(email, name, password) {
+            Ok(value) => value,
+            Err(error) => return HttpResponse::store_err(&error),
+        };
+        // Provisioning is an administrative act, not a login; discard the auto-issued token.
+        let _ = store.logout(&session.token);
+        match store.update_user_by_admin(&created.id, None, Some(status), Some(is_admin), quotas) {
+            Ok(updated) => {
+                store.record_audit(
+                    &user.id,
+                    &user.email,
+                    "user_created",
+                    "user",
+                    &updated.id,
+                    &format!(
+                        "Administrator provisioned {} (status: {}, admin: {})",
+                        updated.email, updated.status, updated.is_admin
+                    ),
+                    None,
+                );
+                HttpResponse::json(201, &serde_json::json!({ "user": user_payload(&updated) }))
+            }
+            Err(error) => HttpResponse::store_err(&error),
+        }
+    }
+
     fn handle_admin_update_user(&self, req: &HttpRequest, target_id: &str) -> HttpResponse {
         let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
@@ -2654,6 +2737,13 @@ impl HubServer {
         };
         let name = body.get("name").and_then(serde_json::Value::as_str);
         let status = body.get("status").and_then(serde_json::Value::as_str);
+        if target_id == user.id && status.is_some_and(|value| value != "active") {
+            return HttpResponse::error(
+                400,
+                "self_suspension_refused",
+                "An administrator cannot suspend or quarantine their own active session",
+            );
+        }
         let is_admin = body.get("is_admin").and_then(serde_json::Value::as_bool);
         let quotas = body.get("quotas").and_then(|q| {
             serde_json::from_value::<crate::hub::store::AccountQuotas>(q.clone()).ok()
@@ -2679,6 +2769,53 @@ impl HubServer {
         }
     }
 
+    fn handle_admin_ai_audit(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required");
+        }
+        let limit: usize = parse_query_param(&req.query, "limit")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(100);
+        let user_id = parse_query_param(&req.query, "user_id");
+        let provider = parse_query_param(&req.query, "provider");
+        let status = parse_query_param(&req.query, "status");
+        let Ok(store) = self.store.lock() else {
+            return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
+        };
+        let records = store.list_ai_audit_all(
+            limit,
+            user_id.as_deref(),
+            provider.as_deref(),
+            status.as_deref(),
+        );
+        let audit: Vec<serde_json::Value> = records
+            .iter()
+            .map(|record| {
+                let account = store.user(&record.user_id);
+                serde_json::json!({
+                    "timestamp": record.timestamp,
+                    "user_id": record.user_id,
+                    "user_email": account.map(|value| value.email.clone()),
+                    "user_name": account.map(|value| value.name.clone()),
+                    "purpose": record.purpose,
+                    "provider": record.provider,
+                    "model": record.model,
+                    "prompt_tokens": record.prompt_tokens,
+                    "completion_tokens": record.completion_tokens,
+                    "total_tokens": record.prompt_tokens.saturating_add(record.completion_tokens),
+                    "status": record.status,
+                })
+            })
+            .collect();
+        HttpResponse::json(
+            200,
+            &serde_json::json!({ "audit": audit, "count": audit.len() }),
+        )
+    }
+
     fn handle_admin_audit(&self, req: &HttpRequest) -> HttpResponse {
         let Some((_token, user)) = self.authenticate(req) else {
             return HttpResponse::error(401, "unauthorized", "authentication required");
@@ -2686,15 +2823,24 @@ impl HubServer {
         if !user.is_admin {
             return HttpResponse::error(403, "forbidden", "administrator privileges required");
         }
-        let limit: usize = req
-            .query
-            .strip_prefix("limit=")
-            .and_then(|l| l.parse().ok())
+        let limit: usize = parse_query_param(&req.query, "limit")
+            .and_then(|value| value.parse().ok())
             .unwrap_or(100);
+        let action = parse_query_param(&req.query, "action");
+        let country = parse_query_param(&req.query, "country");
+        let actor = parse_query_param(&req.query, "actor");
+        let search =
+            parse_query_param(&req.query, "search").or_else(|| parse_query_param(&req.query, "q"));
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        let audit = store.list_audit(limit);
+        let audit = store.list_audit_filtered(
+            limit,
+            action.as_deref(),
+            country.as_deref(),
+            actor.as_deref(),
+            search.as_deref(),
+        );
         HttpResponse::json(200, &serde_json::json!({ "audit": audit }))
     }
 
@@ -3755,6 +3901,11 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
+        let mut system = store.get_metrics();
+        let (active_ws_rooms, active_collaborators) = self.rooms.live_telemetry();
+        system["active_rooms"] = serde_json::json!(active_ws_rooms);
+        system["active_ws_rooms"] = serde_json::json!(active_ws_rooms);
+        system["active_collaborators"] = serde_json::json!(active_collaborators);
         match store.list_organizations(&user.id) {
             Ok(pairs) => {
                 let mut total_docs = 0u64;
@@ -3798,6 +3949,11 @@ impl HubServer {
                             "flagged_incidents": total_incidents,
                         },
                         "organizations": breakdown,
+                        "system": system,
+                        "live_collaboration": {
+                            "active_ws_rooms": active_ws_rooms,
+                            "active_collaborators": active_collaborators,
+                        },
                     }),
                 )
             }

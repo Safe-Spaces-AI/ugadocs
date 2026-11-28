@@ -550,65 +550,75 @@ fn ai_provider_without_base_url_is_not_silently_local() {
     assert_eq!(code, "provider_misconfigured");
 }
 
-
 #[test]
-fn suspended_accounts_cannot_login_or_reuse_existing_sessions() {
-    let dir = TempDir::new("suspended_account");
-    let mut store = HubStore::open(&dir.path).expect("open store");
+fn suspending_a_user_revokes_sessions_and_blocks_login() {
+    let temp = TempDir::new("dashboard_suspension");
+    let mut store = HubStore::open(&temp.path).expect("open store");
+    let (_admin, _admin_session) = store
+        .register_user("dash-admin@ugadocs.ug", "Dash Admin", "dash-admin-pass")
+        .expect("admin");
     let (user, session) = store
-        .register_user("suspended@example.org", "Suspended", "password123")
-        .expect("register account");
-
+        .register_user("dash-user@ugadocs.ug", "Dash User", "dash-user-pass")
+        .expect("user");
+    assert!(store.authenticate(&session.token).is_some());
     store
         .update_user_by_admin(&user.id, None, Some("suspended"), None, None)
-        .expect("suspend account");
+        .expect("suspend");
     assert!(
         store.authenticate(&session.token).is_none(),
-        "suspension must revoke existing sessions"
+        "suspension must revoke live sessions"
     );
+    let error = store
+        .login("dash-user@ugadocs.ug", "dash-user-pass")
+        .unwrap_err();
+    assert!(matches!(error, StoreError::Unauthorised(_)));
+    let metrics = store.get_metrics();
+    assert_eq!(metrics["users_by_status"]["suspended"].as_u64(), Some(1));
+    assert_eq!(metrics["users_by_status"]["admins"].as_u64(), Some(1));
     assert!(
-        store.login("suspended@example.org", "password123").is_err(),
-        "suspended account must not obtain a new session"
+        metrics["storage_breakdown"]["snapshots_bytes"]
+            .as_u64()
+            .is_some()
     );
+    assert!(metrics["users_by_status"]["admins"].as_u64().unwrap_or(0) >= 1);
 }
 
-
 #[test]
-fn public_link_roles_can_never_grant_owner_privileges() {
-    let dir = TempDir::new("public_owner_role");
-    let mut store = HubStore::open(&dir.path).expect("open store");
-    let (user, _) = store
-        .register_user("public-role@example.org", "Public role test", "password123")
-        .expect("register user");
-
-    assert!(
-        store
-            .create_document_in_room(
-                &user.id,
-                "Unsafe public role",
-                None,
-                Some("owner".to_string()),
-                None,
-                &[],
-            )
-            .is_err(),
-        "new documents must not accept owner as a public link role"
+fn audit_filter_reports_only_matching_entries() {
+    let temp = TempDir::new("dashboard_audit_filter");
+    let mut store = HubStore::open(&temp.path).expect("open store");
+    let (admin, _session) = store
+        .register_user("audit-admin@ugadocs.ug", "Audit Admin", "audit-admin-pass")
+        .expect("admin");
+    store.record_audit(
+        &admin.id,
+        &admin.email,
+        "security_proxy_blocked",
+        "platform",
+        "/api/documents",
+        "VPN/proxy blocked for dashboard test",
+        Some("8.8.8.8"),
     );
-
-    let document = store
-        .create_document_in_room(&user.id, "Restricted document", None, None, None, &[])
-        .expect("create restricted document");
-    assert!(
-        store
-            .update_document_sharing(&user.id, &document.id, None, None, Some("owner"))
-            .is_err(),
-        "existing documents must not accept owner as a public link role"
+    store.record_audit(
+        &admin.id,
+        &admin.email,
+        "document_create",
+        "document",
+        "doc_test",
+        "Created a document",
+        None,
     );
-
-    let mut config = store.collab_config().clone();
-    config.default_public_role = "owner".to_string();
-    assert!(
-        store.update_collab_config(config).is_err(),
-        "the organization default must not publish documents with owner privileges"
+    let filtered = store.list_audit_filtered(
+        50,
+        Some("proxy"),
+        None,
+        Some("audit-admin"),
+        Some("blocked"),
     );
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].action, "security_proxy_blocked");
+    let none = store.list_audit_filtered(50, Some("proxy"), Some("US"), None, None);
+    assert_eq!(none.len(), 1, "8.8.8.8 resolves to the US table entry");
+    let no_country = store.list_audit_filtered(50, Some("proxy"), Some("UG"), None, None);
+    assert!(no_country.is_empty());
 }

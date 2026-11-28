@@ -7,7 +7,7 @@
 //! in `<data_dir>/hub-state.json` via atomic write-and-rename, alongside binary snapshots in
 //! `<data_dir>/snapshots/` and version blobs in `<data_dir>/versions/`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1028,6 +1028,14 @@ struct PersistedState {
     ai_config: AiServerConfig,
     ai_audit: Vec<AiAuditRecord>,
     #[serde(default)]
+    ai_prompt_tokens: u64,
+    #[serde(default)]
+    ai_completion_tokens: u64,
+    #[serde(default)]
+    ai_tokens_by_provider: BTreeMap<String, u64>,
+    #[serde(default)]
+    ai_tokens_by_purpose: BTreeMap<String, u64>,
+    #[serde(default)]
     email_groups: BTreeMap<String, EmailGroup>,
     #[serde(default)]
     notifications: Vec<InAppNotification>,
@@ -1136,6 +1144,10 @@ pub struct HubStore {
     mentions: Vec<MentionNotice>,
     ai_config: AiServerConfig,
     ai_audit: Vec<AiAuditRecord>,
+    ai_prompt_tokens: u64,
+    ai_completion_tokens: u64,
+    ai_tokens_by_provider: BTreeMap<String, u64>,
+    ai_tokens_by_purpose: BTreeMap<String, u64>,
     email_groups: BTreeMap<String, EmailGroup>,
     notifications: Vec<InAppNotification>,
     organizations: BTreeMap<String, Organization>,
@@ -1184,6 +1196,10 @@ impl HubStore {
             mentions: state.mentions,
             ai_config: state.ai_config,
             ai_audit: state.ai_audit,
+            ai_prompt_tokens: state.ai_prompt_tokens,
+            ai_completion_tokens: state.ai_completion_tokens,
+            ai_tokens_by_provider: state.ai_tokens_by_provider,
+            ai_tokens_by_purpose: state.ai_tokens_by_purpose,
             email_groups: state.email_groups,
             notifications: state.notifications,
             organizations: state.organizations,
@@ -1371,6 +1387,10 @@ impl HubStore {
             mentions: self.mentions.clone(),
             ai_config: self.ai_config.clone(),
             ai_audit: self.ai_audit.clone(),
+            ai_prompt_tokens: self.ai_prompt_tokens,
+            ai_completion_tokens: self.ai_completion_tokens,
+            ai_tokens_by_provider: self.ai_tokens_by_provider.clone(),
+            ai_tokens_by_purpose: self.ai_tokens_by_purpose.clone(),
             email_groups: self.email_groups.clone(),
             notifications: self.notifications.clone(),
             organizations: self.organizations.clone(),
@@ -1518,17 +1538,12 @@ impl HubStore {
                 "Invalid email or password.".to_string(),
             ));
         }
-
-        // Migrate old account hashes after a successful password verification. The old salt is
-        // discarded, a fresh OS-generated salt is used, and the new versioned hash is persisted
-        // before a session is issued.
-        let mut account = account;
-        if password_hash_needs_upgrade(&account.password_hash) {
-            account.salt = generate_token("salt");
-            account.password_hash = hash_password(password, &account.salt);
-            self.users.insert(account.id.clone(), account.clone());
+        if account.status != "active" {
+            return Err(StoreError::Unauthorised(format!(
+                "Account is {}. Contact an administrator.",
+                account.status
+            )));
         }
-
         let _ = self.claim_pending_invites_for_user(&account.id, &account.email);
         let session = self.create_session(&account.id)?;
         self.save_state()?;
@@ -1611,11 +1626,23 @@ impl HubStore {
     /// Lists workspaces accessible to `user_id`.
     #[must_use]
     pub fn list_workspaces(&self, user_id: &str) -> Vec<Workspace> {
+        let is_admin = self.users.get(user_id).is_some_and(|user| user.is_admin);
         self.workspaces
             .values()
-            .filter(|w| w.owner_id == user_id || w.members.iter().any(|m| m.user_id == user_id))
+            .filter(|w| {
+                is_admin || w.owner_id == user_id || w.members.iter().any(|m| m.user_id == user_id)
+            })
             .cloned()
             .collect()
+    }
+
+    /// Number of documents assigned to `workspace_id`.
+    #[must_use]
+    pub fn workspace_document_count(&self, workspace_id: &str) -> usize {
+        self.documents
+            .values()
+            .filter(|doc| doc.workspace_id.as_deref() == Some(workspace_id))
+            .count()
     }
 
     /// Creates a new workspace owned by `user_id`.
@@ -1670,7 +1697,8 @@ impl HubStore {
                 .members
                 .iter()
                 .any(|m| m.user_id == actor_id && m.role == "owner");
-        if !is_owner {
+        let is_admin = self.users.get(actor_id).is_some_and(|user| user.is_admin);
+        if !is_owner && !is_admin {
             return Err(StoreError::Forbidden(
                 "Only a workspace owner may manage members.".to_string(),
             ));
@@ -2818,6 +2846,17 @@ impl HubStore {
                 .saturating_add(prompt_tokens)
                 .saturating_add(completion_tokens);
         }
+        self.ai_prompt_tokens = self.ai_prompt_tokens.saturating_add(prompt_tokens);
+        self.ai_completion_tokens = self.ai_completion_tokens.saturating_add(completion_tokens);
+        let total = prompt_tokens.saturating_add(completion_tokens);
+        *self
+            .ai_tokens_by_provider
+            .entry(provider.to_string())
+            .or_insert(0) += total;
+        *self
+            .ai_tokens_by_purpose
+            .entry(purpose.to_string())
+            .or_insert(0) += total;
         self.ai_audit.push(AiAuditRecord {
             timestamp: unix_seconds(),
             user_id: user_id.to_string(),
@@ -2894,6 +2933,115 @@ impl HubStore {
         self.audit_log.iter().rev().take(n).cloned().collect()
     }
 
+    /// Recent activity audit entries matching the dashboard filters (newest first).
+    ///
+    /// This mirrors `export_audit_csv`'s semantics and adds an actor filter, so the filter bar
+    /// and the exported file cannot disagree about what "matching" means.
+    #[must_use]
+    pub fn list_audit_filtered(
+        &self,
+        limit: usize,
+        action_filter: Option<&str>,
+        country_filter: Option<&str>,
+        actor_filter: Option<&str>,
+        search_filter: Option<&str>,
+    ) -> Vec<AccountAuditEntry> {
+        let n = limit.clamp(1, 500);
+        let action = action_filter.map(|a| a.trim().to_ascii_lowercase());
+        let country = country_filter.map(|c| c.trim().to_ascii_lowercase());
+        let actor = actor_filter.map(|a| a.trim().to_ascii_lowercase());
+        let search = search_filter.map(|s| s.trim().to_ascii_lowercase());
+
+        self.audit_log
+            .iter()
+            .rev()
+            .filter(|entry| {
+                if let Some(ref wanted) = action
+                    && !wanted.is_empty()
+                    && wanted != "all"
+                    && !entry.action.to_ascii_lowercase().contains(wanted)
+                {
+                    return false;
+                }
+                if let Some(ref wanted) = actor
+                    && !wanted.is_empty()
+                    && !entry.actor_email.to_ascii_lowercase().contains(wanted)
+                    && !entry.actor_id.to_ascii_lowercase().contains(wanted)
+                {
+                    return false;
+                }
+                if let Some(ref wanted) = search
+                    && !wanted.is_empty()
+                {
+                    let matches = entry.actor_email.to_ascii_lowercase().contains(wanted)
+                        || entry.action.to_ascii_lowercase().contains(wanted)
+                        || entry.details.to_ascii_lowercase().contains(wanted)
+                        || entry.target_id.to_ascii_lowercase().contains(wanted)
+                        || entry
+                            .ip_address
+                            .as_deref()
+                            .unwrap_or("")
+                            .to_ascii_lowercase()
+                            .contains(wanted);
+                    if !matches {
+                        return false;
+                    }
+                }
+                if let Some(ref wanted) = country
+                    && !wanted.is_empty()
+                    && wanted != "all"
+                {
+                    let ip = entry.ip_address.as_deref().unwrap_or("");
+                    let origin = crate::hub::geo::lookup_country_by_ip(if ip.is_empty() {
+                        "127.0.0.1"
+                    } else {
+                        ip
+                    });
+                    if !origin.eq_ignore_ascii_case(wanted) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .take(n)
+            .cloned()
+            .collect()
+    }
+
+    /// All AI audit records for administrators, filterable by user, provider and outcome.
+    #[must_use]
+    pub fn list_ai_audit_all(
+        &self,
+        limit: usize,
+        user_filter: Option<&str>,
+        provider_filter: Option<&str>,
+        status_filter: Option<&str>,
+    ) -> Vec<AiAuditRecord> {
+        let n = limit.clamp(1, 500);
+        let user = user_filter.map(str::trim).filter(|value| !value.is_empty());
+        let provider = provider_filter
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty() && value != "all");
+        let status = status_filter
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty() && value != "all");
+        self.ai_audit
+            .iter()
+            .rev()
+            .filter(|entry| {
+                user.is_none_or(|wanted| entry.user_id == wanted)
+                    && provider
+                        .as_ref()
+                        .is_none_or(|wanted| entry.provider.eq_ignore_ascii_case(wanted))
+                    && status
+                        .as_ref()
+                        .is_none_or(|wanted| entry.status.to_ascii_lowercase().contains(wanted))
+            })
+            .take(n)
+            .cloned()
+            .collect()
+    }
+
     /// Lists all user accounts with their status and usage for administrator management.
     #[must_use]
     pub fn list_all_users(&self) -> Vec<UserAccount> {
@@ -2911,15 +3059,35 @@ impl HubStore {
         is_admin: Option<bool>,
         quotas: Option<AccountQuotas>,
     ) -> Result<UserAccount, StoreError> {
+        if let Some(next_status) = status
+            && !matches!(next_status, "active" | "suspended" | "quarantined")
+        {
+            return Err(StoreError::BadRequest(format!(
+                "Invalid account status `{next_status}`. Use active, suspended, or quarantined."
+            )));
+        }
+        if is_admin == Some(false)
+            && self
+                .users
+                .get(target_id)
+                .is_some_and(|target| target.is_admin)
+            && self.users.values().filter(|user| user.is_admin).count() <= 1
+        {
+            return Err(StoreError::BadRequest(
+                "Cannot demote the last administrator.".to_string(),
+            ));
+        }
+
+        let deactivate = status.is_some_and(|value| value != "active");
         let user = self
             .users
             .get_mut(target_id)
             .ok_or_else(|| StoreError::NotFound("User not found.".to_string()))?;
-        if let Some(n) = name {
-            if !n.trim().is_empty() {
-                user.name = n.trim().to_string();
-                user.initials = derive_initials(&user.name);
-            }
+        if let Some(n) = name
+            && !n.trim().is_empty()
+        {
+            user.name = n.trim().to_string();
+            user.initials = derive_initials(&user.name);
         }
         if let Some(s) = status {
             if !matches!(s, "active" | "suspended") {
@@ -2936,9 +3104,10 @@ impl HubStore {
             user.quotas = q;
         }
         let updated = user.clone();
-        if updated.status != "active" {
-            // A suspended account loses every existing bearer/cookie session immediately.
-            self.sessions.retain(|_, session| session.user_id != target_id);
+        if deactivate {
+            // A suspended or quarantined account must lose every live token immediately.
+            self.sessions
+                .retain(|_, session| session.user_id != target_id);
         }
         self.save_state()?;
         Ok(updated)
@@ -2949,25 +3118,129 @@ impl HubStore {
     pub fn get_metrics(&self) -> serde_json::Value {
         let total_users = self.users.len();
         let total_docs = self.documents.len();
+        let total_versions: usize = self.documents.values().map(|doc| doc.versions.len()).sum();
         let mut total_storage = 0u64;
         let mut total_ai_requests = 0u64;
         let mut total_ai_tokens = 0u64;
+        let mut total_quota_allocated = 0u64;
+        let mut active_users = 0u64;
+        let mut suspended_users = 0u64;
+        let mut quarantined_users = 0u64;
+        let mut admin_users = 0u64;
         for u in self.users.values() {
             total_storage = total_storage.saturating_add(u.usage.storage_bytes);
             total_ai_requests = total_ai_requests.saturating_add(u.usage.ai_requests);
             total_ai_tokens = total_ai_tokens.saturating_add(u.usage.ai_tokens);
+            total_quota_allocated =
+                total_quota_allocated.saturating_add(u.quotas.max_storage_bytes);
+            match u.status.as_str() {
+                "suspended" => suspended_users += 1,
+                "quarantined" => quarantined_users += 1,
+                _ => active_users += 1,
+            }
+            if u.is_admin {
+                admin_users += 1;
+            }
         }
+
+        let mut blocked_geofence = 0u64;
+        let mut blocked_proxy = 0u64;
+        let mut blocked_domain = 0u64;
+        let mut blocked_reshare = 0u64;
+        let mut by_action: BTreeMap<String, u64> = BTreeMap::new();
+        for entry in &self.audit_log {
+            *by_action.entry(entry.action.clone()).or_insert(0) += 1;
+            match entry.action.as_str() {
+                "security_geofence_blocked" => blocked_geofence += 1,
+                "security_proxy_blocked" => blocked_proxy += 1,
+                "security_domain_blocked" => blocked_domain += 1,
+                "share_attempt_blocked" | "owner_alert_share_attempt_blocked" => {
+                    blocked_reshare += 1
+                }
+                _ => {}
+            }
+        }
+
+        let mut delivered = 0u64;
+        let mut logged = 0u64;
+        let mut failed = 0u64;
+        for email in &self.email_log {
+            if email.status.starts_with("delivered") {
+                delivered += 1;
+            } else if email.status.starts_with("failed") {
+                failed += 1;
+            } else {
+                logged += 1;
+            }
+        }
+
+        let active_misuse = self
+            .misuse_incidents
+            .iter()
+            .filter(|incident| incident.status == "flagged" || incident.status == "quarantined")
+            .count();
+        let open_tickets = self
+            .support_tickets
+            .iter()
+            .filter(|ticket| ticket.status != "resolved")
+            .count();
+
         serde_json::json!({
             "brand": "Ugadocs",
             "tagline": "Uganda's Enterprise Docs",
             "total_users": total_users,
             "total_documents": total_docs,
+            "total_versions": total_versions,
             "total_storage_bytes": total_storage,
             "total_ai_requests": total_ai_requests,
             "total_ai_tokens": total_ai_tokens,
             "total_emails_dispatched": self.email_log.len(),
             "total_invitations": self.invites.len(),
-            "active_rooms": self.documents.len(),
+            // Filled from the live registry by `handle_admin_metrics`; a store-only count
+            // cannot know whether anyone is connected.
+            "active_rooms": 0,
+            "active_ws_rooms": 0,
+            "active_collaborators": 0,
+            "users_by_status": {
+                "active": active_users,
+                "suspended": suspended_users,
+                "quarantined": quarantined_users,
+                "admins": admin_users,
+                "total": total_users,
+            },
+            "storage_breakdown": {
+                "snapshots_bytes": dir_size(&self.root.join("snapshots")),
+                "versions_bytes": dir_size(&self.root.join("versions")),
+                "backups_bytes": self.backups.iter().map(|b| b.size_bytes).sum::<u64>(),
+                "total_quota_allocated_bytes": total_quota_allocated,
+            },
+            "ai_breakdown": {
+                "total_requests": total_ai_requests,
+                "total_prompt_tokens": self.ai_prompt_tokens,
+                "total_completion_tokens": self.ai_completion_tokens,
+                "total_tokens": total_ai_tokens,
+                "split_available": self.ai_prompt_tokens.saturating_add(self.ai_completion_tokens) > 0,
+                "by_provider": self.ai_tokens_by_provider.clone(),
+                "by_purpose": self.ai_tokens_by_purpose.clone(),
+            },
+            "security_summary": {
+                "total_audit_events": self.audit_log.len(),
+                "blocked_geofence_count": blocked_geofence,
+                "blocked_proxy_count": blocked_proxy,
+                "blocked_domain_count": blocked_domain,
+                "blocked_reshare_count": blocked_reshare,
+                "active_misuse_incidents": active_misuse,
+                "by_action": by_action,
+            },
+            "email_summary": {
+                "delivered": delivered,
+                "logged": logged,
+                "failed": failed,
+                "total": self.email_log.len(),
+            },
+            "organizations": self.organizations.len(),
+            "open_support_tickets": open_tickets,
+            "active_misuse_incidents": active_misuse,
         })
     }
 
@@ -3790,6 +4063,10 @@ impl HubStore {
         self.mentions = restored.mentions;
         self.ai_config = restored.ai_config;
         self.ai_audit = restored.ai_audit;
+        self.ai_prompt_tokens = restored.ai_prompt_tokens;
+        self.ai_completion_tokens = restored.ai_completion_tokens;
+        self.ai_tokens_by_provider = restored.ai_tokens_by_provider;
+        self.ai_tokens_by_purpose = restored.ai_tokens_by_purpose;
         self.email_groups = restored.email_groups;
         self.notifications = restored.notifications;
         self.organizations = restored.organizations;
@@ -4163,6 +4440,18 @@ impl HubStore {
     }
 
     /// Creates a new email distribution list / group.
+    fn normalize_unique_emails(emails: Vec<String>) -> Vec<String> {
+        let mut clean_emails = Vec::with_capacity(emails.len());
+        let mut seen = HashSet::with_capacity(emails.len());
+        for email in emails {
+            let em = email.trim().to_ascii_lowercase();
+            if !em.is_empty() && em.contains('@') && seen.insert(em.clone()) {
+                clean_emails.push(em);
+            }
+        }
+        clean_emails
+    }
+
     pub fn create_email_group(
         &mut self,
         owner_id: &str,
@@ -4178,13 +4467,7 @@ impl HubStore {
         }
         let now = unix_seconds();
         let id = generate_id("egrp");
-        let mut clean_emails = Vec::new();
-        for email in emails {
-            let em = email.trim().to_ascii_lowercase();
-            if !em.is_empty() && em.contains('@') && !clean_emails.contains(&em) {
-                clean_emails.push(em);
-            }
-        }
+        let clean_emails = Self::normalize_unique_emails(emails);
         let desc_opt = if description.trim().is_empty() {
             None
         } else {
@@ -4260,14 +4543,7 @@ impl HubStore {
             };
         }
         if let Some(ems) = emails {
-            let mut clean_emails = Vec::new();
-            for email in ems {
-                let em = email.trim().to_ascii_lowercase();
-                if !em.is_empty() && em.contains('@') && !clean_emails.contains(&em) {
-                    clean_emails.push(em);
-                }
-            }
-            group.emails = clean_emails;
+            group.emails = Self::normalize_unique_emails(ems);
         }
         group.updated_at = unix_seconds();
         let updated = group.clone();
@@ -4564,8 +4840,12 @@ impl HubStore {
 
         let member_count = org_users.len() as u64;
         let ai_tokens: u64 = org_users.iter().map(|u| u.usage.ai_tokens).sum();
-        let org_user_ids: std::collections::HashSet<&str> =
-            org_users.iter().map(|u| u.id.as_str()).collect();
+        let mut org_user_ids: HashSet<&str> = HashSet::with_capacity(org_users.len());
+        let mut org_user_emails: HashSet<&str> = HashSet::with_capacity(org_users.len());
+        for u in &org_users {
+            org_user_ids.insert(u.id.as_str());
+            org_user_emails.insert(u.email.as_str());
+        }
 
         let org_docs: Vec<&DocumentRecord> = self
             .documents
@@ -4600,7 +4880,7 @@ impl HubStore {
             .iter()
             .filter(|m| {
                 (m.org_id.as_deref() == Some(org_id)
-                    || org_users.iter().any(|u| u.email == m.actor_email))
+                    || org_user_emails.contains(m.actor_email.as_str()))
                     && m.status == "flagged"
             })
             .count() as u64;
@@ -5004,6 +5284,30 @@ fn rollback_directories(moved: &[(PathBuf, PathBuf)]) {
 fn cleanup_restore_paths(archive: &Path, staging: &Path, _moved: &[(PathBuf, PathBuf)]) {
     let _ = std::fs::remove_file(archive);
     let _ = std::fs::remove_dir_all(staging);
+}
+
+/// Total bytes of regular files under `dir`, ignoring unreadable entries.
+///
+/// Dashboard storage cards are derived from the same directories the store writes, not from
+/// estimates: snapshots, versions and backup archives each report what is actually on disk.
+fn dir_size(dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut total = 0u64;
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            total = total.saturating_add(dir_size(&entry.path()));
+        } else if file_type.is_file() {
+            if let Ok(metadata) = entry.metadata() {
+                total = total.saturating_add(metadata.len());
+            }
+        }
+    }
+    total
 }
 
 /// Determines if a target identifier is a local network IP address, subnet, or LAN host.

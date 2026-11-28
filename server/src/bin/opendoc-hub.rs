@@ -41,8 +41,8 @@ fn main() -> ExitCode {
             let port = std::env::var("UGADOCS_PORT")
                 .or_else(|_| std::env::var("PORT"))
                 .unwrap_or_else(|_| "8787".to_string());
-            let listen_addr = std::env::var("UGADOCS_LISTEN_ADDR")
-                .unwrap_or_else(|_| format!("0.0.0.0:{port}"));
+            let listen_addr =
+                std::env::var("UGADOCS_LISTEN_ADDR").unwrap_or_else(|_| format!("0.0.0.0:{port}"));
             let webapp_dir = std::env::var("UGADOCS_WEBAPP_DIR")
                 .ok()
                 .map(PathBuf::from)
