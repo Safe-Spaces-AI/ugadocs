@@ -2510,11 +2510,19 @@ impl HubServer {
             .and_then(serde_json::Value::as_str)
             .unwrap_or(&current.default_edit_mode)
             .to_owned();
-        let api_key = body
-            .get("api_key")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("")
-            .to_owned();
+        let clear_api_key = body
+            .get("clear_api_key")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let api_key = if clear_api_key {
+            String::new()
+        } else {
+            body.get("api_key")
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| !value.is_empty())
+                .unwrap_or(&current.api_key)
+                .to_owned()
+        };
 
         let updated = AiServerConfig {
             enabled,
