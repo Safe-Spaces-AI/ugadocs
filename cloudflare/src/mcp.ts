@@ -9,7 +9,7 @@ import { runAiCompletion, type AiProviderId } from "./ai.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
 import type { AuthPrincipal } from "./durable-objects/ugadocs-auth.ts";
 import { hasScope } from "./security.ts";
-import { fileFranListFiles } from "./storage/filefran.ts";
+import { r2ListFiles } from "./storage/r2.ts";
 import type { EmbedRole, FieldDefinition, FieldKind, JsonValue } from "./types.ts";
 
 const FIELD_KIND_ENUM = z.enum([
@@ -326,13 +326,13 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
 
   server.tool(
     "list_files",
-    "List files stored in Ugadocs main FileFran storage (proxied server-side).",
+    "List files owned by the authenticated user in the dedicated Ugadocs R2 bucket.",
     {
       query: z.string().optional().describe("Optional query string."),
     },
-    async ({ query }) => {
+    async () => {
       if (!hasScope(principal.scopes, "files:read")) return denied('RBAC denied: requires "files:read".');
-      return jsonText(await fileFranListFiles(env, query || ""));
+      return jsonText(await r2ListFiles(env, principal.id));
     },
   );
 

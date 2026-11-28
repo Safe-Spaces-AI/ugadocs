@@ -46,11 +46,8 @@ interface JournalRow {
  * - Room chat transcript compatible with `webapp/src/hub_client.mjs`
  */
 export class CollaborationRoom extends DurableObject<Env> {
-  private readonly env: Env;
-
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.env = env;
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS snapshots (
