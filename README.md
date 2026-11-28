@@ -222,6 +222,24 @@ sudo systemctl enable --now ugadocs
 
 ---
 
+### Option 6: Cloudflare public access with a persistent Hub origin
+
+Cloudflare Pages can serve the browser assets, but it does not run the Rust Hub. Accounts, shared workspaces, server-side document storage and live collaboration require the Hub process. For the current file-backed Hub, run the Hub on a persistent Linux server and expose it using Cloudflare Tunnel:
+
+1. Copy `deploy/.env.example` to an uncommitted `.env` file and set a unique administrator password and your Cloudflare Tunnel token.
+2. In Cloudflare Zero Trust, create a remotely-managed Tunnel and route the public hostname `ugadocs.dev` to `http://hub:8787`.
+3. Start the complete application:
+
+   ```bash
+   docker compose -f docker-compose.hub.yml -f docker-compose.cloudflare.yml up --build -d
+   ```
+
+4. Verify `https://ugadocs.dev/healthz` returns the UgaDocs Hub health response. The public entry page is `/`, the team dashboard is `/hub`, and the editor is `/editor.html`.
+
+The Hub image builds and packages the WebAssembly editor. Its persistent `hub-data` volume must be backed up. Do not replace it with an ephemeral container filesystem. See [docs/191 — Cloudflare Deployment and User Entry](docs/191-CLOUDFLARE-DEPLOYMENT-AND-USER-ENTRY.md) for the topology, Pages-only limitations, and operational checks.
+
+---
+
 ## Configuration & Environment Variables
 
 All settings can be configured either through environment variables on startup or via the live verified Admin Panel (`/hub`):
