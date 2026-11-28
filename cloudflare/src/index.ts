@@ -911,7 +911,7 @@ app.post("/api/ai/completions", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// Edge-Cached Large WASM Delivery via FileFran (or R2 if configured)
+// Large WASM Delivery from the dedicated UgaDocs R2 bucket
 // ---------------------------------------------------------------------------
 
 app.get("/pkg/:file{.+\\.wasm$}", (c) =>
