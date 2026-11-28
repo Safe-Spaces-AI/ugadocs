@@ -2554,13 +2554,52 @@ impl HubStore {
         Ok((bytes, ver.revision))
     }
 
-    /// Searches the user directory for `@mention` typeahead (`window.opendoc.directory.search`).
+    /// Searches people the requester can collaborate with, for `@mention` typeahead.
+    ///
+    /// Non-admins see only themselves, members of their workspaces, and collaborators on
+    /// documents they can access. Administrators can search the complete account directory.
     #[must_use]
-    pub fn search_directory(&self, query: &str, limit: usize) -> (Vec<serde_json::Value>, bool) {
+    pub fn search_directory(
+        &self,
+        requester_id: &str,
+        query: &str,
+        limit: usize,
+    ) -> (Vec<serde_json::Value>, bool) {
         let q = query.trim().to_ascii_lowercase();
         if q.is_empty() {
             return (Vec::new(), false);
         }
+        let Some(requester) = self.users.get(requester_id) else {
+            return (Vec::new(), false);
+        };
+        let mut visible_ids = HashSet::from([requester_id.to_string()]);
+        if requester.is_admin {
+            visible_ids.extend(self.users.keys().cloned());
+        } else {
+            for workspace in self.workspaces.values() {
+                if workspace.owner_id == requester_id
+                    || workspace.members.iter().any(|member| member.user_id == requester_id)
+                {
+                    visible_ids.insert(workspace.owner_id.clone());
+                    visible_ids.extend(workspace.members.iter().map(|member| member.user_id.clone()));
+                }
+            }
+            for doc in self.documents.values() {
+                let can_access = doc.owner_id == requester_id
+                    || doc.acl.contains_key(requester_id)
+                    || doc.workspace_id.as_deref().is_some_and(|workspace_id| {
+                        self.workspaces.get(workspace_id).is_some_and(|workspace| {
+                            workspace.owner_id == requester_id
+                                || workspace.members.iter().any(|member| member.user_id == requester_id)
+                        })
+                    });
+                if can_access {
+                    visible_ids.insert(doc.owner_id.clone());
+                    visible_ids.extend(doc.acl.keys().cloned());
+                }
+            }
+        }
+
         let bounded = limit.clamp(1, 20);
         let mut matches = Vec::new();
         let mut more = false;
@@ -2574,6 +2613,9 @@ impl HubStore {
             }));
         }
         for user in self.users.values() {
+            if !visible_ids.contains(&user.id) {
+                continue;
+            }
             if user.name.to_ascii_lowercase().contains(&q)
                 || user.email.to_ascii_lowercase().contains(&q)
             {
