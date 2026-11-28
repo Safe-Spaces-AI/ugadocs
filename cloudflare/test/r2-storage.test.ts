@@ -5,8 +5,8 @@ import { r2DeleteFile, r2DownloadFile, r2ListFiles, r2UploadFile } from "../src/
 
 function mockBucket() {
   return {
-    put: vi.fn(async () => ({ key: "ignored" })),
-    list: vi.fn(async () => ({
+    put: vi.fn(async (..._args: unknown[]) => ({ key: "ignored" })),
+    list: vi.fn(async (..._args: unknown[]) => ({
       objects: [{
         key: "users/user_a/files/file_a",
         size: 4,
@@ -18,7 +18,7 @@ function mockBucket() {
       truncated: false,
       cursor: undefined,
     })),
-    get: vi.fn(async () => ({
+    get: vi.fn(async (..._args: unknown[]) => ({
       body: new Response("data").body,
       customMetadata: { ownerId: "user_a", filename: "note.txt" },
       httpEtag: '"etag"',
@@ -32,7 +32,7 @@ describe("UgaDocs R2 file storage", () => {
   it("writes uploads under a principal-specific prefix", async () => {
     const bucket = mockBucket();
     const env = { UGADOCS_R2: bucket } as unknown as Env;
-    const result = await r2UploadFile(env, "user/a", new TextEncoder().encode("test").buffer, "note.txt", "text/plain");
+    const result = await r2UploadFile(env, "user/a", new TextEncoder().encode("test").buffer as ArrayBuffer, "note.txt", "text/plain");
     expect(result.ok).toBe(true);
     const key = String(bucket.put.mock.calls[0]?.[0]);
     expect(key).toMatch(/^users\/user_a\/files\/file_/);
