@@ -2174,10 +2174,17 @@ impl HubServer {
     }
 
     fn handle_post_chat(&self, req: &HttpRequest, room_id: &str) -> HttpResponse {
-        let (doc, _role, authed) = match self.resolve_room_access(req, room_id) {
+        let (doc, role, authed) = match self.resolve_room_access(req, room_id) {
             Ok(tuple) => tuple,
             Err(resp) => return resp,
         };
+        if role_rank(&role) < role_rank("commenter") {
+            return HttpResponse::error(
+                403,
+                "forbidden",
+                "Commenter access or higher is required to post in this document room.",
+            );
+        }
         let Ok(body) = serde_json::from_slice::<serde_json::Value>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected JSON object");
         };
@@ -4760,6 +4767,66 @@ mod directory_security_tests {
         assert!(people.iter().any(|person| person["id"] == collaborator.id));
         assert!(!people.iter().any(|person| person["id"] == outsider.id));
 
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod chat_permission_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn viewer_cannot_post_room_chat() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-chat-permission-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (owner, _session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("chat-owner@example.org", "Chat Owner", "correct-horse-battery-staple")
+            .expect("register owner");
+        let doc = server
+            .store
+            .lock()
+            .expect("store lock")
+            .create_document_in_room(
+                &owner.id,
+                "Viewer-only document",
+                None,
+                Some("viewer".to_string()),
+                None,
+                b"test snapshot",
+            )
+            .expect("create viewer-only document");
+
+        let request = HttpRequest {
+            method: "POST".to_string(),
+            path: format!("/api/rooms/{}/chat", doc.room_id),
+            query: String::new(),
+            headers: BTreeMap::new(),
+            body: serde_json::to_vec(&serde_json::json!({ "body": "unauthorized comment" }))
+                .expect("serialize chat request"),
+            peer_addr: Some("8.8.8.8:12345".to_string()),
+        };
+        let response = server.handle_post_chat(&request, &doc.room_id);
+        assert_eq!(response.status, 403);
+        let store = server.store.lock().expect("store lock");
+        assert!(
+            store.document_by_room(&doc.room_id).expect("document").chat.is_empty(),
+            "viewer message must not be persisted"
+        );
+        drop(store);
         drop(server);
         let _ = std::fs::remove_dir_all(data_dir);
     }
