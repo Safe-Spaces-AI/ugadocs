@@ -6,7 +6,7 @@
 import { getAgentByName } from "agents";
 import { runAiCompletion, type AiProviderId } from "./ai.ts";
 import { hasScope, type AgentScope } from "./security.ts";
-import { fileFranListFiles } from "./storage/filefran.ts";
+import { r2ListFiles } from "./storage/r2.ts";
 import type { AuthPrincipal } from "./durable-objects/ugadocs-auth.ts";
 import type { EmbedRole, FieldDefinition, JsonValue } from "./types.ts";
 
@@ -184,7 +184,7 @@ export async function executeCodeModePlan(
           };
           break;
         case "listFiles":
-          result = await fileFranListFiles(env, typeof args.query === "string" ? args.query : "");
+          result = await r2ListFiles(env, principal.id);
           break;
         case "aiAssist": {
           const completion = await runAiCompletion(env.AI, env.AI_DEFAULT_MODEL, {
