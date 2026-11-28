@@ -2363,9 +2363,7 @@ impl HubServer {
                 resp.content
             }
             Err((code, msg)) => {
-                if user_id != "guest"
-                    && let Ok(mut store) = self.store.lock()
-                {
+                if let Ok(mut store) = self.store.lock() {
                     let _ = store.record_ai_usage(
                         user_id,
                         "room_chat",
