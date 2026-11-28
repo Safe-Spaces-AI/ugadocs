@@ -282,6 +282,10 @@ Ugadocs includes end-to-end integration test suites verifying all enterprise fea
 
 ---
 
+## FileFran public asset integration
+
+The cloud hybrid-storage boundary and secure FileFran integration contract are documented in [docs/192 — FileFran Hybrid Asset Integration](docs/192-FILEFRAN-HYBRID-ASSET-INTEGRATION.md). FileFran is reserved for explicitly public assets; private documents, versions and collaboration data remain in UgaDocs. The Hub-side publish adapter is not enabled until its server-side ACL enforcement and acceptance tests are implemented.
+
 ## License
 
 Ugadocs is distributed under the [Apache-2.0 License](LICENSE).
