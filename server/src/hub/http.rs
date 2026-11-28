@@ -2202,6 +2202,13 @@ impl HubServer {
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false)
             || text.to_ascii_lowercase().contains("@ai");
+        if invoke_ai && authed.is_none() {
+            return HttpResponse::error(
+                401,
+                "unauthorized",
+                "Sign in to use the document AI copilot.",
+            );
+        }
         let doc_context = body
             .get("document_excerpt")
             .and_then(serde_json::Value::as_str)
@@ -4926,6 +4933,75 @@ mod mention_security_tests {
         };
         assert_eq!(server.handle_directory_notify(&unauthorized_member).status, 403);
         let _ = outsider;
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod room_ai_security_tests {
+    use super::{HubServer, HttpRequest};
+    use std::collections::BTreeMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn guest_cannot_trigger_server_side_ai_from_a_public_room() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let data_dir = std::env::temp_dir().join(format!(
+            "ugadocs-room-ai-security-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let server = HubServer::open(&data_dir, None).expect("open test Hub");
+        let (owner, _session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .register_user("room-ai-owner@example.org", "Room AI Owner", "correct-horse-battery-staple")
+            .expect("register owner");
+        let doc = server
+            .store
+            .lock()
+            .expect("store lock")
+            .create_document_in_room(
+                &owner.id,
+                "Public commenter document",
+                None,
+                Some("commenter".to_string()),
+                None,
+                b"test snapshot",
+            )
+            .expect("create public document");
+
+        let request = HttpRequest {
+            method: "POST".to_string(),
+            path: format!("/api/rooms/{}/chat", doc.room_id),
+            query: String::new(),
+            headers: BTreeMap::new(),
+            body: serde_json::to_vec(&serde_json::json!({
+                "body": "@ai summarize this document",
+                "invoke_ai": true
+            }))
+            .expect("serialize chat request"),
+            peer_addr: Some("8.8.8.8:12345".to_string()),
+        };
+        let response = server.handle_post_chat(&request, &doc.room_id);
+        assert_eq!(response.status, 401);
+        assert!(
+            server
+                .store
+                .lock()
+                .expect("store lock")
+                .document_by_room(&doc.room_id)
+                .expect("document")
+                .chat
+                .is_empty(),
+            "guest AI requests must not be persisted or billed"
+        );
 
         drop(server);
         let _ = std::fs::remove_dir_all(data_dir);
