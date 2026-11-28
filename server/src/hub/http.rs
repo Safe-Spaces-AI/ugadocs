@@ -2295,6 +2295,9 @@ impl HubServer {
         prompt: &str,
         doc_context: &str,
     ) -> String {
+        if user_id == "guest" {
+            return "AI copilot requires a signed-in account.".to_string();
+        }
         let clean_prompt = prompt
             .replace("@AI", "")
             .replace("@ai", "")
@@ -2338,9 +2341,7 @@ impl HubServer {
             let Ok(store) = self.store.lock() else {
                 return "AI error: store lock poisoned".to_owned();
             };
-            if user_id != "guest"
-                && let Err(quota_err) = store.check_ai_quota(user_id, est)
-            {
+            if let Err(quota_err) = store.check_ai_quota(user_id, est) {
                 return format!("AI quota limit reached: {quota_err}");
             }
             store.ai_config().clone()
@@ -2348,9 +2349,7 @@ impl HubServer {
 
         match ai::complete(&cfg, &ai_req, None) {
             Ok(resp) => {
-                if user_id != "guest"
-                    && let Ok(mut store) = self.store.lock()
-                {
+                if let Ok(mut store) = self.store.lock() {
                     let _ = store.record_ai_usage(
                         user_id,
                         "room_chat",
