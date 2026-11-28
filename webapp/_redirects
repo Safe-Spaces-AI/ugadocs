@@ -1,0 +1,3 @@
+# Show the task-first UgaDocs entry screen at the domain root.
+# The editor, Hub and API keep their own paths.
+/ /workspace.html 200

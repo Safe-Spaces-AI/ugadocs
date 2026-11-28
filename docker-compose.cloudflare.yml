@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Combine with docker-compose.hub.yml:
+#   docker compose -f docker-compose.hub.yml -f docker-compose.cloudflare.yml up -d
+#
+# Create a remotely-managed Cloudflare Tunnel and publish ugadocs.dev to
+# http://hub:8787 in the Cloudflare dashboard. Keep the token outside git.
+
+services:
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}"
+    depends_on:
+      hub:
+        condition: service_healthy
+    restart: unless-stopped
