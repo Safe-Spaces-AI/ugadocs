@@ -28,3 +28,26 @@ test("the front door is not a marketing screenshot or a fabricated dashboard", (
   assert.doesNotMatch(page, /homeEmbed|site-editor\.webp|home-embed-run/);
   assert.doesNotMatch(page, /sample documents|active users|online collaborators/i);
 });
+
+import { readFileSync as readRootFile } from "node:fs";
+
+const dockerfile = readRootFile(new URL("../../Dockerfile.hub", import.meta.url), "utf8");
+const compose = readRootFile(new URL("../../docker-compose.hub.yml", import.meta.url), "utf8");
+const hubRoutes = readRootFile(new URL("../../server/src/hub/http.rs", import.meta.url), "utf8");
+
+test("the Hub image builds and packages the actual WebAssembly editor", () => {
+  assert.match(dockerfile, /rustup target add wasm32-unknown-unknown/);
+  assert.match(dockerfile, /wasm-pack/);
+  assert.match(dockerfile, /RUN \.\/webapp\/build\.sh/);
+  assert.match(dockerfile, /COPY --from=build \/stage\/ \/opt\/opendoc\/webapp\//);
+});
+
+test("the Hub compose service does not hide generated editor assets with a source bind mount", () => {
+  assert.match(compose, /hub-data:\/var\/lib\/opendoc-hub/);
+  assert.doesNotMatch(compose, /\.\/webapp:\/opt\/opendoc\/webapp/);
+});
+
+test("the Rust Hub serves the human-facing workspace at / and preserves /hub", () => {
+  assert.match(hubRoutes, /\("GET", "\/"\) if self\.webapp_dir\.is_some\(\) => self\.serve_static\("\/workspace\.html"\)/);
+  assert.match(hubRoutes, /\("GET", "\/" \| "\/hub" \| "\/hub\/"\)/);
+});
