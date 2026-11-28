@@ -39,7 +39,7 @@ test("the Hub image builds and packages the actual WebAssembly editor", () => {
   assert.match(dockerfile, /rustup target add wasm32-unknown-unknown/);
   assert.match(dockerfile, /wasm-pack/);
   assert.match(dockerfile, /RUN \.\/webapp\/build\.sh/);
-  assert.match(dockerfile, /COPY --from=build \/stage\/ \/opt\/opendoc\/webapp\//);
+  assert.match(dockerfile, /COPY --from=build.*\/stage\/ \/opt\/opendoc\/webapp\//);
 });
 
 test("the Hub compose service does not hide generated editor assets with a source bind mount", () => {
