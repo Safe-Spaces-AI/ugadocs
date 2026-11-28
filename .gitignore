@@ -76,3 +76,11 @@ hub-data/
 # Local QA toolchain binaries
 .qa/llvm-mingw.zip
 .qa/toolchain/llvm-mingw-20261104-ucrt-x86_64/bin/libLLVM-23.dll
+
+# UgaDocs local runtime and QA exports (never commit credentials or user content)
+/.qa/hub-*/
+/.qa/hub*/
+/.qa/pitch-data/
+/.qa/backup-download.json
+/.qa/llvm-mingw.zip
+/.qa/toolchain/

@@ -4,6 +4,6 @@ interface Env {
   UGADOCS_API_KEY?: string;
   OPENDOC_API_KEY?: string;
   GRANT_SIGNING_SECRET?: string;
-  FILEFRAN_API_KEY?: string;
-  OPENDOC_STORAGE?: R2Bucket;
+  UGADOCS_R2?: R2Bucket;
+  UGADOCS_DB?: D1Database;
 }

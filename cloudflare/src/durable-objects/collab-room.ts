@@ -46,8 +46,11 @@ interface JournalRow {
  * - Room chat transcript compatible with `webapp/src/hub_client.mjs`
  */
 export class CollaborationRoom extends DurableObject<Env> {
+  private readonly env: Env;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.env = env;
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS snapshots (
@@ -163,6 +166,14 @@ export class CollaborationRoom extends DurableObject<Env> {
     if (rows.length === 0) return null;
     const row = rows[0];
     if (Number(row.revision) < minRevision) return null;
+    if (row.bytes_b64.startsWith("r2:")) {
+      const object = await this.env.UGADOCS_R2?.get(row.bytes_b64.slice(3));
+      if (!object) return null;
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return { revision: Number(row.revision), bytesBase64: btoa(binary) };
+    }
     return { revision: Number(row.revision), bytesBase64: row.bytes_b64 };
   }
 
@@ -172,12 +183,23 @@ export class CollaborationRoom extends DurableObject<Env> {
       return { revision: existing.revision };
     }
     const now = new Date().toISOString();
+    let storedValue = bytesBase64;
+    if (this.env.UGADOCS_R2) {
+      const objectKey = `rooms/${this.ctx.id.toString()}/snapshots/${revision}.bin`;
+      const binary = atob(bytesBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      await this.env.UGADOCS_R2.put(objectKey, bytes, {
+        httpMetadata: { contentType: "application/octet-stream" },
+      });
+      storedValue = `r2:${objectKey}`;
+    }
     this.ctx.storage.sql.exec(
       `INSERT INTO snapshots (id, revision, bytes_b64, updated_at)
        VALUES (1, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET revision = excluded.revision, bytes_b64 = excluded.bytes_b64, updated_at = excluded.updated_at`,
       revision,
-      bytesBase64,
+      storedValue,
       now,
     );
     return { revision };
@@ -206,13 +228,24 @@ export class CollaborationRoom extends DurableObject<Env> {
   }> {
     const id = randomId("ver");
     const createdAt = new Date().toISOString();
+    let storedValue = input.bytesBase64;
+    if (this.env.UGADOCS_R2) {
+      const objectKey = `rooms/${this.ctx.id.toString()}/versions/${id}.bin`;
+      const binary = atob(input.bytesBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      await this.env.UGADOCS_R2.put(objectKey, bytes, {
+        httpMetadata: { contentType: "application/octet-stream" },
+      });
+      storedValue = `r2:${objectKey}`;
+    }
     this.ctx.storage.sql.exec(
       "INSERT INTO versions (id, revision, name, author, bytes_b64, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       id,
       input.revision,
       input.name || `Revision ${input.revision}`,
       input.author || "Collaborator",
-      input.bytesBase64,
+      storedValue,
       createdAt,
     );
     return {
@@ -229,7 +262,16 @@ export class CollaborationRoom extends DurableObject<Env> {
       .exec<VersionRow>("SELECT revision, bytes_b64 FROM versions WHERE id = ? LIMIT 1", versionId)
       .toArray();
     if (rows.length === 0) return null;
-    return { revision: Number(rows[0].revision), bytesBase64: rows[0].bytes_b64 };
+    const storedValue = rows[0].bytes_b64;
+    if (storedValue.startsWith("r2:")) {
+      const object = await this.env.UGADOCS_R2?.get(storedValue.slice(3));
+      if (!object) return null;
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return { revision: Number(rows[0].revision), bytesBase64: btoa(binary) };
+    }
+    return { revision: Number(rows[0].revision), bytesBase64: storedValue };
   }
 
   async listChat(): Promise<Array<{ id: string; author: string; role: string; body: string; created_at: string }>> {
