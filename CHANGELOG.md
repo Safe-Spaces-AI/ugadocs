@@ -8,6 +8,22 @@ OpenDoc will use semantic versioning when its public package line begins.
 
 ## Unreleased
 
+### Studio access bar and Worker rename — 2026-11-28
+
+- **Studio access bar** (`cloudflare/public/ecosystem.html`): an access-key field (API key or `ugdoc_agt_` token, held in `sessionStorage` for the tab only) plus email/password sign-in and register. Signing in stores the session token under `opendoc.hub.token`, which the embedded editor's hub client already reads, so `/editor.html` is authenticated too. 401/403 responses now show an inline message instead of failing silently, so the Studio stays usable once `UGADOCS_API_KEY` puts the Worker in strict mode.
+- **Worker renamed** from `opendoc-ecosystem` to `ugadocs` (`cloudflare/wrangler.jsonc`). The `routes` block was removed from the file: attach `ugadocs.dev` and `www.ugadocs.dev` to the new Worker in the Cloudflare Dashboard. A renamed Worker is a new script, so Durable Object data (documents, accounts) from the old Worker is not carried over.
+
+### Ugadocs Cloudflare Agentic Ecosystem (`ugadocs.dev`) — 2026-11-28
+
+Configured, hardened, and deployed the Ugadocs Agentic Development Ecosystem on Cloudflare Workers at `https://ugadocs.dev` (`RM-74`, `docs/190-CLOUDFLARE-AGENTIC-ECOSYSTEM.md`):
+
+- **Custom domain & full Ugadocs rebranding:** Attached `ugadocs.dev` and `www.ugadocs.dev` (with `301` canonical redirect to `https://ugadocs.dev`). Fixed the `/` landing page route so `https://ugadocs.dev/` serves the Ugadocs Studio directly (`200 OK`). Rebranded all Cloudflare Worker endpoints, Studio UI, OpenAPI 3.1 spec, MCP server (`ugadocs-agentic-ecosystem`), and Web SDK (`/sdk/ugadocs.mjs`) to Ugadocs.
+- **Zero external domains in staged web assets:** `cloudflare/scripts/stage-assets.mjs` rewrites `opendoc.casualoffice.org` and external repo links to `https://ugadocs.dev`, disables `analytics.js` (no Google Tag Manager), and removes `cdn.jsdelivr.net` font fetches in staged `src/web_fonts.mjs`.
+- **FileFran main file storage (`cloudflare/src/storage/filefran.ts`):** Added server-side storage proxy (`/api/v1/files`, `/api/v1/files/:id/download`) backed by `filefran.safespaceshub.com` using the `FILEFRAN_API_KEY` Worker secret, plus Cloudflare edge-cached (`caches.default`) WASM streaming for >25 MiB binaries.
+- **BYOK multi-provider AI (`cloudflare/src/ai.ts`, `/api/v1/ai/providers`, `/api/ai/completions`):** Added per-request BYOK support (`X-Provider-Api-Key`, never logged or persisted) for Google Gemini, OpenAI/ChatGPT, Anthropic Claude, GitHub Copilot/Models, and SSRF-filtered self-hosted Ollama/vLLM HTTPS servers alongside Cloudflare Workers AI and the deterministic sovereign offline assistant.
+- **Auth, AI Agent Tokens, RBAC & Rate Limiting (`cloudflare/src/durable-objects/ugadocs-auth.ts`, `cloudflare/src/security.ts`):** Added `UgadocsAuth` SQLite Durable Object (`v2` migration) with PBKDF2-SHA256 user accounts (`/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/auth/logout`), scoped revocable AI agent tokens (`ugdoc_agt_...` via `/api/v1/agent-tokens`), 5-tier RBAC hierarchy (`viewer`–`owner`) with granular scopes, HS256 JWT verification on `/ws/rooms/:roomId`, strict CORS allowlist, and sliding-window rate limiting (`429 Retry-After` + `X-RateLimit-*`).
+- **Cloudflare Code Mode for MCP (`cloudflare/src/codemode.ts`, `cloudflare/src/mcp.ts`):** Added `codemode_search` / `GET /api/v1/codemode/types` (compact `declare namespace ugadocs` TypeScript SDK) and `codemode_execute` / `POST /api/v1/codemode/execute` for isolated, RBAC-enforced multi-step tool pipelines with `$stepId.field` bindings.
+
 ### List tabs and no-wrap cells — 2026-09-23
 
 Two table/list layout gaps found in the 2026-09 corpus sweep. Both are fidelity
