@@ -4,12 +4,14 @@
 # Sovereign, independently hostable document suite with Google Docs styling.
 #
 # Quick start:
-#   docker compose -f docker-compose.ugadocs.yml up --build -d
+#   1. Copy deploy/.env.example to .env and set UGADOCS_ADMIN_EMAIL /
+#      UGADOCS_ADMIN_PASSWORD to your own account and unique secret.
+#   2. docker compose -f docker-compose.ugadocs.yml up --build -d
 #
 # Access:
 #   - Hub Dashboard: http://localhost:8787/hub
 #   - Document Editor: http://localhost:8787/editor.html
-#   - Default Admin: admin@ugadocs.ug / ugadocs-admin
+#   - Administrator: account configured with UGADOCS_ADMIN_EMAIL / UGADOCS_ADMIN_PASSWORD
 
 services:
   ugadocs:
@@ -18,8 +20,10 @@ services:
       dockerfile: Dockerfile.hub
     container_name: ugadocs-enterprise-hub
     ports:
-      - "${UGADOCS_PORT:-8787}:8787"
+      - "127.0.0.1:${UGADOCS_PORT:-8787}:8787"
     environment:
+      UGADOCS_ADMIN_EMAIL: "${UGADOCS_ADMIN_EMAIL:?set UGADOCS_ADMIN_EMAIL}"
+      UGADOCS_ADMIN_PASSWORD: "${UGADOCS_ADMIN_PASSWORD:?set UGADOCS_ADMIN_PASSWORD}"
       UGADOCS_AI_PROVIDER: "${UGADOCS_AI_PROVIDER:-builtin}"
       UGADOCS_AI_BASE_URL: "${UGADOCS_AI_BASE_URL:-builtin://local-assistant}"
       UGADOCS_AI_MODEL: "${UGADOCS_AI_MODEL:-ugadocs-sovereign-v1}"

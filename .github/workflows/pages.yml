@@ -17,12 +17,21 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "webapp/**"
+      - "docs/assets/editor.jpg"
+      - "fixtures/corpus/real-producer-rich.docx"
+      - "sample.docx"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deploy at a time — but NEVER cancel the run for `main`.
 #
@@ -104,8 +113,13 @@ jobs:
           include-hidden-files: true
 
   deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
