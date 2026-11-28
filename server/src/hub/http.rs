@@ -2976,7 +2976,22 @@ impl HubServer {
                     "Updated SMTP email dispatch settings",
                     None,
                 );
-                HttpResponse::json(200, &serde_json::json!({ "ok": true, "email_config": cfg }))
+                HttpResponse::json(
+                    200,
+                    &serde_json::json!({
+                        "ok": true,
+                        "email_config": {
+                            "enabled": cfg.enabled,
+                            "smtp_host": cfg.smtp_host,
+                            "smtp_port": cfg.smtp_port,
+                            "smtp_user": cfg.smtp_user,
+                            "smtp_tls": cfg.smtp_tls,
+                            "from_name": cfg.from_name,
+                            "from_email": cfg.from_email,
+                            "has_password": !cfg.smtp_pass.is_empty(),
+                        }
+                    }),
+                )
             }
             Err(err) => HttpResponse::store_err(&err),
         }
@@ -3182,7 +3197,7 @@ impl HubServer {
             Some(&origin.ip),
         );
         match store.update_security_config(cfg) {
-            Ok(saved) => HttpResponse::json(200, &serde_json::to_value(saved).unwrap_or_default()),
+            Ok(saved) => HttpResponse::json(200, &storage_config_payload(&saved)),
             Err(e) => HttpResponse::store_err(&e),
         }
     }
@@ -3439,10 +3454,8 @@ impl HubServer {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
-        HttpResponse::json(
-            200,
-            &serde_json::to_value(store.storage_config()).unwrap_or_default(),
-        )
+        let payload = storage_config_payload(store.storage_config());
+        HttpResponse::json(200, &payload)
     }
 
     fn handle_admin_put_storage_config(&self, req: &HttpRequest) -> HttpResponse {
@@ -3452,12 +3465,31 @@ impl HubServer {
         if !user.is_admin {
             return HttpResponse::error(403, "forbidden", "administrator privileges required");
         }
-        let Ok(cfg) = serde_json::from_slice::<StorageConfig>(&req.body) else {
+        let Ok(mut cfg) = serde_json::from_slice::<StorageConfig>(&req.body) else {
             return HttpResponse::error(400, "invalid_json", "expected StorageConfig JSON");
         };
         let Ok(mut store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
+        // Secret values are never returned to the browser. An omitted or blank secret field
+        // therefore means "keep the currently configured value", not "erase it".
+        let current = store.storage_config().clone();
+        let clear_s3 = serde_json::from_slice::<serde_json::Value>(&req.body)
+            .ok()
+            .and_then(|body| body.get("clear_s3_credentials").and_then(serde_json::Value::as_bool))
+            .unwrap_or(false);
+        let clear_dr = serde_json::from_slice::<serde_json::Value>(&req.body)
+            .ok()
+            .and_then(|body| body.get("clear_dr_credentials").and_then(serde_json::Value::as_bool))
+            .unwrap_or(false);
+        if !clear_s3 {
+            if cfg.s3_access_key.is_empty() { cfg.s3_access_key = current.s3_access_key; }
+            if cfg.s3_secret_key.is_empty() { cfg.s3_secret_key = current.s3_secret_key; }
+        }
+        if !clear_dr {
+            if cfg.dr_access_key.is_empty() { cfg.dr_access_key = current.dr_access_key; }
+            if cfg.dr_secret_key.is_empty() { cfg.dr_secret_key = current.dr_secret_key; }
+        }
         let origin = self.client_origin(req, &store.security_config().trusted_cidrs.clone());
         store.record_audit(
             &user.id,
@@ -4273,6 +4305,27 @@ fn fetch_external_document(
     ))
 }
 
+
+fn storage_config_payload(cfg: &StorageConfig) -> serde_json::Value {
+    let mut payload = serde_json::to_value(cfg).unwrap_or_default();
+    if let Some(object) = payload.as_object_mut() {
+        for (field, presence_field) in [
+            ("s3_access_key", "has_s3_access_key"),
+            ("s3_secret_key", "has_s3_secret_key"),
+            ("dr_access_key", "has_dr_access_key"),
+            ("dr_secret_key", "has_dr_secret_key"),
+        ] {
+            let configured = object
+                .get(field)
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|value| !value.is_empty());
+            object.insert(field.to_string(), serde_json::Value::String(String::new()));
+            object.insert(presence_field.to_string(), serde_json::Value::Bool(configured));
+        }
+    }
+    payload
+}
+
 fn user_payload(user: &UserAccount) -> serde_json::Value {
     serde_json::json!({
         "id": user.id,
@@ -5002,5 +5055,36 @@ mod room_ai_security_tests {
 
         drop(server);
         let _ = std::fs::remove_dir_all(data_dir);
+    }
+}
+
+
+#[cfg(test)]
+mod secret_redaction_tests {
+    use super::storage_config_payload;
+    use crate::hub::store::StorageConfig;
+
+    #[test]
+    fn storage_config_payload_never_serializes_secret_values() {
+        let mut config = StorageConfig::default();
+        config.s3_access_key = "test-s3-access".to_string();
+        config.s3_secret_key = "test-s3-secret".to_string();
+        config.dr_access_key = "test-dr-access".to_string();
+        config.dr_secret_key = "test-dr-secret".to_string();
+
+        let payload = storage_config_payload(&config);
+        assert_eq!(payload["s3_access_key"], "");
+        assert_eq!(payload["s3_secret_key"], "");
+        assert_eq!(payload["dr_access_key"], "");
+        assert_eq!(payload["dr_secret_key"], "");
+        assert_eq!(payload["has_s3_access_key"], true);
+        assert_eq!(payload["has_s3_secret_key"], true);
+        assert_eq!(payload["has_dr_access_key"], true);
+        assert_eq!(payload["has_dr_secret_key"], true);
+        let serialized = payload.to_string();
+        assert!(!serialized.contains("test-s3-access"));
+        assert!(!serialized.contains("test-s3-secret"));
+        assert!(!serialized.contains("test-dr-access"));
+        assert!(!serialized.contains("test-dr-secret"));
     }
 }
