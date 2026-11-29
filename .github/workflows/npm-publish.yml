@@ -141,7 +141,7 @@ jobs:
 
       - name: Install wasm-pack
         if: inputs.package == 'viewer' || inputs.package == 'both'
-        uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
         with:
           tool: wasm-pack@0.15.0
           fallback: none
@@ -254,7 +254,7 @@ jobs:
 
       - name: Install wasm-pack for the SDK
         if: inputs.package == 'sdk'
-        uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
         with:
           tool: wasm-pack@0.15.0
           fallback: none
