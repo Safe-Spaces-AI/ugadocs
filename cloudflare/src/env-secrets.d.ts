@@ -12,4 +12,6 @@ interface Env {
   ORG_AI_API_KEY?: string;
   /** Default model name for the organisational AI endpoint. */
   ORG_AI_MODEL?: string;
+  /** Optional Cloudflare Queue binding for async external storage/DB sync. */
+  UGADOCS_SYNC_QUEUE?: Queue<unknown>;
 }

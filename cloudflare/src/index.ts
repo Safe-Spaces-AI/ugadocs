@@ -43,6 +43,7 @@ import { UgadocsAuth } from "./durable-objects/ugadocs-auth.ts";
 import { DocumentsService, type LegacyDocumentStore } from "./documents/service.ts";
 import { buildError, classifyAiError } from "./errors.ts";
 import { sendMail, validateMailConfig, type MailProviderKind } from "./mail.ts";
+import { dispatchDocumentSync, processSyncJob, type SyncJobMessage } from "./sync.ts";
 import { handleMcpRequest } from "./mcp.ts";
 import { buildOpenApiSpec } from "./openapi.ts";
 import {
@@ -433,6 +434,7 @@ app.get("/", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.
 app.get("/ecosystem", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/hub", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
+app.get("/admin", (c) => c.env.ASSETS.fetch(new Request(new URL("/admin.html", c.req.url), c.req.raw)));
 
 app.get("/health", (c) => {
   const origin = new URL(c.req.url).origin;
@@ -1510,6 +1512,17 @@ app.post("/api/v1/documents", async (c) => {
     actor: gate.principal.name,
   });
   await broadcastBestEffort(c.env, wsGate.gate.workspace.id, { type: "document.created", document: doc });
+  await dispatchDocumentSync(
+    c.env,
+    {
+      workspaceId: wsGate.gate.workspace.id,
+      documentId: doc.id,
+      revision: doc.revision,
+      action: "upsert",
+      enqueuedAt: new Date().toISOString(),
+    },
+    c.executionCtx,
+  );
   const origin = new URL(c.req.url).origin;
   return c.json(
     {
@@ -1552,6 +1565,17 @@ app.patch("/api/v1/documents/:id", async (c) => {
       { workspaceId: docGate.document.workspace_id, actorUserId: gate.principal.id },
     );
     await broadcastBestEffort(c.env, docGate.document.workspace_id, { type: "document.updated", document: doc });
+    await dispatchDocumentSync(
+      c.env,
+      {
+        workspaceId: docGate.document.workspace_id,
+        documentId: doc.id,
+        revision: doc.revision,
+        action: "upsert",
+        enqueuedAt: new Date().toISOString(),
+      },
+      c.executionCtx,
+    );
     return c.json({ document: doc });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -1567,6 +1591,17 @@ app.delete("/api/v1/documents/:id", async (c) => {
   if (!docGate.ok) return docGate.response;
   const result = await documentsService(c.env).deleteDocument(c.req.param("id"), gate.principal.name, gate.principal.id);
   await broadcastBestEffort(c.env, docGate.document.workspace_id, { type: "document.deleted", documentId: c.req.param("id") });
+  await dispatchDocumentSync(
+    c.env,
+    {
+      workspaceId: docGate.document.workspace_id,
+      documentId: c.req.param("id"),
+      revision: docGate.document.revision,
+      action: "delete",
+      enqueuedAt: new Date().toISOString(),
+    },
+    c.executionCtx,
+  );
   return c.json(result);
 });
 
@@ -2096,16 +2131,99 @@ app.get("/api/v1/admin/workspaces", async (c) => {
   const db = store(c.env);
   const workspaces = await db.listAllWorkspaces(500);
   const rows = await Promise.all(
-    workspaces.map(async (w) => ({
-      id: w.id,
-      name: w.name,
-      slug: w.slug,
-      ownerUserId: w.owner_user_id,
-      members: await db.countWorkspaceMembers(w.id),
-      createdAt: w.created_at,
-    })),
+    workspaces.map(async (w) => {
+      const [members, storage, mail] = await Promise.all([
+        db.countWorkspaceMembers(w.id),
+        db.getWorkspaceStorageTarget(w.id),
+        db.getWorkspaceMail(w.id),
+      ]);
+      return {
+        id: w.id,
+        name: w.name,
+        slug: w.slug,
+        kind: w.kind || "personal",
+        ownerUserId: w.owner_user_id,
+        members,
+        orgAiConfigured: Boolean(w.org_ai_base_url),
+        mailConfigured: Boolean(mail && mail.enabled),
+        storageTarget: storage
+          ? {
+              kind: storage.kind,
+              endpointUrl: storage.endpoint_url,
+              bucketOrSchema: storage.bucket_or_schema,
+              syncMode: storage.sync_mode,
+              enabled: Boolean(storage.enabled),
+              lastSyncAt: storage.last_sync_at,
+              lastSyncStatus: storage.last_sync_status,
+            }
+          : null,
+        createdAt: w.created_at,
+      };
+    }),
   );
   return c.json({ workspaces: rows });
+});
+
+app.get("/api/v1/admin/audit", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const limit = Number(c.req.query("limit") || 100);
+  const events = await store(c.env).listRecentAuditEvents(limit);
+  return c.json({
+    events: events.map((e) => ({
+      id: e.id,
+      workspaceId: e.workspace_id,
+      documentId: e.document_id,
+      actorUserId: e.actor_user_id,
+      actorLabel: e.actor_label,
+      action: e.action,
+      detail: (() => {
+        try {
+          return JSON.parse(e.detail_json || "{}");
+        } catch {
+          return {};
+        }
+      })(),
+      ip: e.ip,
+      createdAt: e.created_at,
+    })),
+  });
+});
+
+app.post("/api/v1/admin/workspaces/:id/sync", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const target = await db.getWorkspaceStorageTarget(ws.id);
+  if (!target || !target.enabled) {
+    return c.json(
+      buildError("storage_target_not_configured", "storage", "No enabled external storage or database target is configured for this workspace.", {
+        action: "Configure a storage target via PUT /api/v1/workspaces/:id/storage-target first.",
+      }),
+      400,
+    );
+  }
+  const docs = await db.listDocuments(ws.id, undefined, 100);
+  const results = [];
+  for (const d of docs) {
+    const res = await processSyncJob(c.env, {
+      workspaceId: ws.id,
+      documentId: d.id,
+      revision: d.revision,
+      action: "upsert",
+      enqueuedAt: new Date().toISOString(),
+    });
+    results.push({ documentId: d.id, revision: d.revision, ...res });
+  }
+  return c.json({
+    workspaceId: ws.id,
+    totalDocuments: docs.length,
+    synced: results.filter((r) => r.synced).length,
+    failed: results.filter((r) => !r.synced && !r.skipped).length,
+    results,
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -2467,4 +2585,31 @@ export default {
     }
     return app.fetch(request, env, ctx);
   },
-} satisfies ExportedHandler<Env>;
+
+  /**
+   * Cloudflare Queues consumer for asynchronous external storage / database sync.
+   * Each message syncs one document revision to the workspace's configured target
+   * (S3-compatible, external R2, Postgres HTTP, or Webhook) with per-message ack/retry.
+   */
+  async queue(batch: MessageBatch<SyncJobMessage>, env: Env): Promise<void> {
+    for (const msg of batch.messages) {
+      try {
+        const result = await processSyncJob(env, msg.body);
+        if (result.synced || result.skipped || result.reason === "blocked_unsafe_endpoint") {
+          msg.ack();
+        } else {
+          msg.retry();
+        }
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            message: "ugadocs_sync_queue_error",
+            documentId: msg.body?.documentId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+        msg.retry();
+      }
+    }
+  },
+} satisfies ExportedHandler<Env, SyncJobMessage>;

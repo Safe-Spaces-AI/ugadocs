@@ -114,9 +114,10 @@ if (fs.existsSync(webappSrc)) {
   copyDir(webappSrc, distPublic);
 }
 
-// Copy Ugadocs Studio UI (served at /, /ecosystem, /hub, /studio.html) and Ugadocs SDK
+// Copy Ugadocs Studio UI (served at /, /ecosystem, /hub, /studio.html, /admin.html) and Ugadocs SDK
 fs.copyFileSync(path.join(cfRoot, "public", "ecosystem.html"), path.join(distPublic, "ecosystem.html"));
 fs.copyFileSync(path.join(cfRoot, "public", "studio.html"), path.join(distPublic, "studio.html"));
+fs.copyFileSync(path.join(cfRoot, "public", "admin.html"), path.join(distPublic, "admin.html"));
 
 // Cloudflare Workers Static Assets `_headers`:
 // Sandboxed plugin iframes (`sandbox="allow-scripts"`, opaque `null` origin) fetch

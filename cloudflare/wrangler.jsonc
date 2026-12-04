@@ -37,6 +37,7 @@
       "/ecosystem/*",
       "/docs",
       "/docs/*",
+      "/admin",
       "/sdk/ugadocs.mjs",
       "/sdk/opendoc-ecosystem.mjs",
       "/pkg/*.wasm",

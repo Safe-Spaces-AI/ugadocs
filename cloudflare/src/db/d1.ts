@@ -880,6 +880,22 @@ export class D1Store {
     return (res.meta?.changes ?? 0) > 0;
   }
 
+  async updateWorkspaceStorageSyncStatus(workspaceId: string, status: string): Promise<void> {
+    await this.stmt(
+      "UPDATE workspace_storage_targets SET last_sync_at = ?, last_sync_status = ? WHERE workspace_id = ?",
+      new Date().toISOString(),
+      status.slice(0, 200),
+      workspaceId,
+    ).run();
+  }
+
+  listRecentAuditEvents(limit = 100): Promise<AuditRow[]> {
+    return this.all<AuditRow>(
+      "SELECT * FROM audit_events ORDER BY created_at DESC LIMIT ?",
+      Math.max(1, Math.min(500, limit)),
+    );
+  }
+
   async recordDocumentDelivery(input: {
     documentId: string;
     workspaceId: string;

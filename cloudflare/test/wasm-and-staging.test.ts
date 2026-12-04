@@ -68,8 +68,9 @@ describe("Worker WASM routing and static asset staging", () => {
       // Throws SyntaxError if ESM syntax like `export {};` is present.
       expect(() => new vm.Script(stagedAnalytics, { filename: "analytics.js" })).not.toThrow();
 
-      // studio.html and _headers (CORS for sandboxed plugin iframe fonts) must be staged.
+      // studio.html, admin.html, and _headers (CORS for sandboxed plugin iframe fonts) must be staged.
       expect(fs.existsSync(path.join(tmpOut, "studio.html"))).toBe(true);
+      expect(fs.existsSync(path.join(tmpOut, "admin.html"))).toBe(true);
       const headersFile = fs.readFileSync(path.join(tmpOut, "_headers"), "utf8");
       expect(headersFile).toContain("/assets/fonts/*");
       expect(headersFile).toContain("Access-Control-Allow-Origin: *");
