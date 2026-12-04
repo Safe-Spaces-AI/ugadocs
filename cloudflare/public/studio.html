@@ -3,305 +3,688 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ugadocs Studio: Developer Tools</title>
-    <meta name="description" content="Ugadocs Studio: Collaborative enterprise documents, structured fields, organisational and personal AI models, Remote MCP with Code Mode, RBAC, and R2 storage." />
+    <title>Ugadocs Studio: Developer &amp; Agent Console</title>
+    <meta name="description" content="Ugadocs Studio for developers: structured document fields, organisational and personal AI models, Remote MCP with Code Mode, RBAC agent tokens, and Web App SDK." />
     <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/fonts.css" />
     <style>
       :root {
-        --bg: #f8f9fa;
+        --bg: #f4f6f5;
         --surface: #ffffff;
-        --surface-2: #f1f3f4;
-        --ink: #202124;
-        --muted: #5f6368;
-        --line: #dadce0;
+        --surface-2: #f8faf9;
+        --surface-3: #eef2f0;
+        --ink: #111915;
+        --ink-2: #2f3b35;
+        --muted: #5c6b63;
+        --line: #dfe6e2;
+        --line-strong: #c9d4ce;
+        --accent: #176b45;
+        --accent-hover: #115435;
+        --accent-soft: #e7f4ee;
         --blue: #1a73e8;
         --blue-hover: #1557b0;
-        --blue-tint: #e8f0fe;
-        --green: #188038;
-        --green-tint: #e6f4ea;
+        --blue-soft: #e8f0fe;
+        --danger: #c73532;
+        --danger-soft: #fdecec;
+        --warn: #b4690e;
+        --warn-soft: #fef5e7;
+        --sidebar-w: 260px;
         --radius: 12px;
-        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --radius-sm: 8px;
+        --shadow-sm: 0 1px 2px rgba(17, 25, 21, 0.05);
+        --shadow-md: 0 8px 24px rgba(17, 25, 21, 0.08);
+        --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
+
       * { box-sizing: border-box; }
-      body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--ink); line-height: 1.5; }
-      .ug-ribbon { height: 4px; background: linear-gradient(90deg, #000000 0 33.3%, #fcdc04 33.3% 66.6%, #d90000 66.6% 100%); }
-      header {
-        background: var(--surface); border-bottom: 1px solid var(--line);
-        padding: 14px 24px; display: flex; align-items: center; justify-content: space-between;
-        gap: 16px; flex-wrap: wrap; position: sticky; top: 0; z-index: 20;
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
       }
-      .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.08rem; }
-      .badge { font-size: 0.72rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--blue-tint); color: var(--blue); }
-      .badge.live { background: var(--green-tint); color: var(--green); }
-      .nav-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+      .ug-ribbon {
+        height: 3px;
+        background: linear-gradient(90deg, #111111 0 33.33%, #fcdc04 33.33% 66.66%, #d90000 66.66% 100%);
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 60;
+      }
+
+      .icon {
+        width: 18px;
+        height: 18px;
+        stroke: currentColor;
+        stroke-width: 1.85;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+        flex-shrink: 0;
+      }
+      .icon-sm { width: 15px; height: 15px; }
+
+      .shell {
+        display: grid;
+        grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+        min-height: 100vh;
+        padding-top: 3px;
+      }
+
+      /* Sidebar */
+      .sidebar {
+        background: var(--surface);
+        border-right: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: 3px;
+        height: calc(100vh - 3px);
+        overflow-y: auto;
+        z-index: 30;
+      }
+      .sidebar-brand {
+        padding: 16px 18px;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        border-bottom: 1px solid var(--line);
+        text-decoration: none;
+        color: inherit;
+      }
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: var(--blue);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 16px;
+        flex-shrink: 0;
+      }
+      .brand-meta strong { display: block; font-size: 0.96rem; letter-spacing: -0.02em; line-height: 1.2; }
+      .brand-meta span { font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+
+      .ws-switcher {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+      .ws-switcher label {
+        margin: 0 0 5px;
+        font-size: 0.69rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        font-weight: 700;
+      }
+
+      .nav-section { padding: 12px 12px 4px; }
+      .nav-label {
+        font-size: 0.69rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        padding: 0 10px 6px;
+      }
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 11px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--ink-2);
+        font: inherit;
+        font-size: 0.87rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background 0.14s, color 0.14s;
+        margin-bottom: 2px;
+      }
+      .nav-item-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .nav-item:hover { background: var(--surface-3); color: var(--ink); }
+      .nav-item.active { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+
+      .sidebar-footer {
+        margin-top: auto;
+        padding: 14px;
+        border-top: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+
+      /* Main Area */
+      .main-col { display: flex; flex-direction: column; min-width: 0; }
+      .topbar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+        padding: 14px 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        position: sticky;
+        top: 3px;
+        z-index: 20;
+      }
+      .topbar-title { display: flex; align-items: center; gap: 12px; }
+      .topbar-title h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.02em; }
+      .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .mobile-menu-btn { display: none; }
+
+      .content {
+        padding: 22px 28px 56px;
+        max-width: 1380px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .pill.blue { background: var(--blue-soft); color: var(--blue); }
+      .pill.warn { background: var(--warn-soft); color: var(--warn); }
+
       .btn {
-        border: 1px solid var(--line); background: var(--surface); color: var(--ink);
-        padding: 8px 16px; border-radius: 24px; font-size: 0.85rem; font-weight: 500;
-        cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        padding: 8px 13px;
+        border-radius: var(--radius-sm);
+        font: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background 0.14s, border-color 0.14s;
       }
-      .btn:hover { background: var(--surface-2); }
+      .btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--line-strong); }
+      .btn:disabled { opacity: 0.5; cursor: not-allowed; }
       .btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
-      .btn.primary:hover { background: var(--blue-hover); }
-      main { max-width: 1280px; margin: 0 auto; padding: 24px; }
-      .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 20px; flex-wrap: wrap; }
-      .tab {
-        padding: 10px 16px; border: none; background: transparent; font-size: 0.9rem; font-weight: 500;
-        color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+      .btn.primary:hover:not(:disabled) { background: var(--blue-hover); border-color: var(--blue-hover); }
+      .btn.green { background: var(--accent); color: #fff; border-color: var(--accent); }
+      .btn.green:hover:not(:disabled) { background: var(--accent-hover); }
+      .btn.danger { color: var(--danger); border-color: #f3c2c1; background: #fff; }
+      .btn.sm { padding: 5px 10px; font-size: 0.78rem; }
+
+      .auth-strip {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 14px 18px;
+        margin-bottom: 20px;
+        box-shadow: var(--shadow-sm);
       }
-      .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+      .auth-strip-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+
       .panel { display: none; }
       .panel.active { display: block; }
-      .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
-      .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-      .card h2 { margin: 0 0 8px; font-size: 1.05rem; }
-      .muted { color: var(--muted); font-size: 0.88rem; }
-      label { display: block; font-size: 0.8rem; font-weight: 600; margin: 12px 0 4px; color: var(--muted); }
+      .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 20px;
+        box-shadow: var(--shadow-sm);
+      }
+      .card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+      .card h2 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .muted { color: var(--muted); font-size: 0.84rem; }
+      label { display: block; font-size: 0.78rem; font-weight: 600; margin: 12px 0 5px; color: var(--ink-2); }
       input, textarea, select {
-        width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px;
-        font-family: inherit; font-size: 0.9rem; background: var(--surface);
+        width: 100%;
+        padding: 9px 11px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        font: inherit;
+        font-size: 0.86rem;
+        background: var(--surface);
+        color: var(--ink);
       }
-      textarea { font-family: var(--mono); font-size: 0.82rem; min-height: 140px; }
+      input:focus, textarea:focus, select:focus {
+        outline: none;
+        border-color: var(--blue);
+        box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.12);
+      }
+      textarea { font-family: var(--mono); font-size: 0.82rem; min-height: 140px; resize: vertical; }
+      code { font-family: var(--mono); font-size: 0.78rem; background: var(--surface-3); padding: 2px 6px; border-radius: 5px; }
       pre {
-        background: #1e1f22; color: #e8eaed; padding: 14px; border-radius: 8px;
-        overflow-x: auto; font-family: var(--mono); font-size: 0.8rem; margin: 10px 0;
+        background: #141a17;
+        color: #e6ece8;
+        padding: 14px;
+        border-radius: var(--radius-sm);
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 0.79rem;
+        margin: 10px 0 0;
       }
-      .doc-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+
+      .doc-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
       .doc-item {
-        border: 1px solid var(--line); border-radius: 8px; padding: 12px; cursor: pointer;
-        display: flex; justify-content: space-between; align-items: center;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        padding: 11px 13px;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        transition: border-color 0.14s, background 0.14s;
       }
-      .doc-item:hover, .doc-item.selected { border-color: var(--blue); background: var(--blue-tint); }
-      .field-row { display: grid; grid-template-columns: 1fr 120px; gap: 10px; align-items: end; margin-bottom: 10px; }
-      .endpoint-pill { font-family: var(--mono); font-size: 0.8rem; background: var(--surface-2); padding: 6px 10px; border-radius: 6px; display: block; margin: 6px 0; word-break: break-all; }
+      .doc-item:hover, .doc-item.selected { border-color: var(--blue); background: var(--blue-soft); }
+      .field-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; margin-bottom: 10px; }
+      .endpoint-pill {
+        font-family: var(--mono);
+        font-size: 0.8rem;
+        background: var(--surface-3);
+        padding: 8px 11px;
+        border-radius: var(--radius-sm);
+        display: block;
+        margin: 6px 0;
+        word-break: break-all;
+      }
+      .row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+      .toast-stack {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 80;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: 380px;
+      }
+      .toast {
+        background: #141a17;
+        color: #fff;
+        padding: 11px 14px;
+        border-radius: 10px;
+        font-size: 0.84rem;
+        box-shadow: var(--shadow-md);
+      }
+      .toast.error { background: var(--danger); }
+      .toast.ok { background: var(--accent); }
+
+      @media (max-width: 900px) {
+        .shell { grid-template-columns: 1fr; }
+        .sidebar {
+          position: fixed;
+          left: 0;
+          top: 3px;
+          bottom: 0;
+          width: var(--sidebar-w);
+          transform: translateX(-100%);
+          transition: transform 0.2s ease;
+          box-shadow: var(--shadow-md);
+        }
+        .sidebar.open { transform: translateX(0); }
+        .mobile-menu-btn { display: inline-flex; }
+        .topbar { padding: 12px 16px; }
+        .content { padding: 16px 16px 40px; }
+      }
     </style>
   </head>
   <body>
     <div class="ug-ribbon"></div>
-    <header>
-      <div class="brand">
-        <img src="/opendoc-mark.svg" alt="Ugadocs" width="26" height="26" />
-        <span>Ugadocs</span>
-        <span class="badge live" id="health-badge">Studio</span>
-      </div>
-      <div class="nav-actions">
-        <a class="btn" href="/">← Home</a>
-        <a class="btn" href="/editor.html">Open Editor</a>
-        <a class="btn" href="/blog">Blog</a>
-        <a class="btn" href="/changelog">Changelog</a>
-        <a class="btn" href="/embed.html">Embed Modes</a>
-        <a class="btn" href="/api/v1/openapi.json" target="_blank">OpenAPI 3.1</a>
-        <a class="btn primary" href="/.well-known/mcp.json" target="_blank">MCP &amp; Code Mode</a>
-      </div>
-    </header>
 
-    <div class="card" style="max-width: 1232px; margin: 16px auto 0; padding: 14px 20px;" id="access-bar">
-      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
-        <div style="flex:2; min-width:260px;">
-          <label for="access-key" style="margin-top:0;">Access key (API key or agent token)</label>
-          <input id="access-key" type="password" autocomplete="off" placeholder="ugdoc_master_... or ugdoc_agt_... (kept in this tab only)" />
-        </div>
-        <button class="btn primary" id="btn-save-key">Use key</button>
-        <button class="btn" id="btn-clear-key">Clear</button>
-        <div style="flex:1; min-width:180px;">
-          <label for="login-email" style="margin-top:0;">Or sign in</label>
-          <input id="login-email" type="email" autocomplete="username" placeholder="email" />
-        </div>
-        <div style="flex:1; min-width:140px;">
-          <input id="login-password" type="password" autocomplete="current-password" placeholder="password (8+ chars)" />
-        </div>
-        <button class="btn" id="btn-login">Sign in</button>
-        <button class="btn" id="btn-register">Register</button>
-      </div>
-      <div style="display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:8px;">
-        <div class="muted" id="access-status">Not signed in.</div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <label for="workspace-select" style="margin:0;">Active workspace:</label>
-          <select id="workspace-select" style="width:auto; min-width:220px;"><option value="default">Personal Workspace</option></select>
-        </div>
-      </div>
-    </div>
+    <!-- Global SVG Icon Sprite -->
+    <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+      <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+    </svg>
 
-    <main>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="docs">Documents &amp; Fields</button>
-        <button class="tab" data-tab="ai">BYOK AI Models</button>
-        <button class="tab" data-tab="mcp">MCP &amp; Code Mode</button>
-        <button class="tab" data-tab="auth">Teams, Auth &amp; Org AI</button>
-        <button class="tab" data-tab="embed">Web App SDK &amp; Storage</button>
-      </div>
+    <div class="shell">
+      <aside class="sidebar" id="sidebar">
+        <a class="sidebar-brand" href="/workspace.html">
+          <div class="brand-mark">U</div>
+          <div class="brand-meta">
+            <strong>Ugadocs Studio</strong>
+            <span>Developer &amp; MCP Console</span>
+          </div>
+        </a>
 
-      <!-- TAB 1: Documents & Fields -->
-      <section class="panel active" id="panel-docs">
-        <div class="grid">
-          <div class="card">
-            <h2>Create Ugadocs Template with Structured Fields</h2>
-            <p class="muted">Use <code>{{field_key}}</code>, <code>{{effective_date:date}}</code>, or <code>{{amount:number|1000}}</code>.</p>
-            <label for="doc-title">Title</label>
-            <input id="doc-title" value="Ugadocs Enterprise Service Agreement" />
-            <label for="doc-content">Template Content</label>
-            <textarea id="doc-content"># Ugadocs Service Agreement
+        <div class="ws-switcher">
+          <label for="workspace-select">Active Workspace</label>
+          <select id="workspace-select">
+            <option value="default">Personal Workspace</option>
+          </select>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-label">Developer Modules</div>
+          <button class="nav-item active" data-tab="docs">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> Documents &amp; Fields</span>
+          </button>
+          <button class="nav-item" data-tab="ai">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-sparkles"/></svg> AI Playground</span>
+          </button>
+          <button class="nav-item" data-tab="mcp">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-terminal"/></svg> MCP &amp; Code Mode</span>
+          </button>
+          <button class="nav-item" data-tab="auth">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-key"/></svg> Tokens, Teams &amp; Org AI</span>
+          </button>
+          <button class="nav-item" data-tab="embed">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-code"/></svg> Web SDK &amp; Storage</span>
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-label">Navigation</div>
+          <a class="nav-item" href="/workspace.html">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-home"/></svg> User Workspace</span>
+          </a>
+          <a class="nav-item" href="/editor.html">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-edit"/></svg> Word Editor</span>
+          </a>
+          <a class="nav-item" href="/blog">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-book"/></svg> Blog &amp; Changelog</span>
+          </a>
+          <a class="nav-item" href="/api/v1/openapi.json" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-code"/></svg> OpenAPI 3.1</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+          <a class="nav-item" href="/.well-known/mcp.json" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-terminal"/></svg> MCP Manifest</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="muted" id="access-status" style="font-size:0.78rem;">Not signed in.</div>
+        </div>
+      </aside>
+
+      <div class="main-col">
+        <header class="topbar">
+          <div class="topbar-title">
+            <button class="btn sm mobile-menu-btn" id="btn-menu" aria-label="Toggle menu">
+              <svg class="icon"><use href="#i-menu"/></svg>
+            </button>
+            <h1 id="page-title">Documents &amp; Structured Fields</h1>
+            <span class="pill" id="health-badge">Studio</span>
+          </div>
+          <div class="topbar-actions">
+            <a class="btn sm" href="/workspace.html"><svg class="icon icon-sm"><use href="#i-home"/></svg> Workspace</a>
+            <a class="btn primary sm" href="/editor.html"><svg class="icon icon-sm"><use href="#i-edit"/></svg> Open Editor</a>
+          </div>
+        </header>
+
+        <div class="content">
+          <!-- Auth Bar -->
+          <section class="auth-strip" id="access-bar">
+            <div class="auth-strip-row">
+              <div style="flex:2; min-width:240px;">
+                <label for="access-key" style="margin-top:0;">Access Key (Agent Token or API Key)</label>
+                <input id="access-key" type="password" autocomplete="off" placeholder="ugdoc_agt_... (kept in this tab only)" />
+              </div>
+              <button class="btn primary" id="btn-save-key">Use Key</button>
+              <button class="btn" id="btn-clear-key">Sign Out</button>
+              <div style="flex:1; min-width:170px;">
+                <label for="login-email" style="margin-top:0;">Or Sign In</label>
+                <input id="login-email" type="email" autocomplete="username" placeholder="email" />
+              </div>
+              <div style="flex:1; min-width:140px;">
+                <input id="login-password" type="password" autocomplete="current-password" placeholder="password (8+ chars)" />
+              </div>
+              <button class="btn green" id="btn-login">Sign In</button>
+              <button class="btn" id="btn-register">Register</button>
+            </div>
+          </section>
+
+          <!-- TAB 1: Documents & Fields -->
+          <section class="panel active" id="panel-docs">
+            <div class="grid">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-file-text"/></svg> Create Template with Structured Fields</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Use <code>{{field_key}}</code>, <code>{{effective_date:date}}</code>, or <code>{{amount:number|1000}}</code>.</p>
+                <label for="doc-title">Title</label>
+                <input id="doc-title" value="Ugadocs Enterprise Service Agreement" />
+                <label for="doc-content">Template Content</label>
+                <textarea id="doc-content"># Ugadocs Service Agreement
 
 Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}** and **{{client_name}}** ({{client_email:email}}).
 
 - Contract Value (USD): {{contract_amount:number|5000}}
 - Auto-Renew: {{auto_renew:checkbox}}
 - Authorized Signatory: {{signatory_name:signature}}</textarea>
-            <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="btn primary" id="btn-create-doc">Create Document</button>
-              <button class="btn" id="btn-refresh-docs">Refresh List</button>
+                <div class="row-inline" style="margin-top:12px;">
+                  <button class="btn primary" id="btn-create-doc">Create Document</button>
+                  <button class="btn" id="btn-refresh-docs"><svg class="icon icon-sm"><use href="#i-refresh"/></svg> Refresh List</button>
+                </div>
+                <div class="doc-list" id="doc-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-play"/></svg> Live Fields Validation &amp; Merge</h2>
+                </div>
+                <p class="muted" id="selected-doc-meta" style="margin-top:0;">Select or create a document to inspect and fill its fields.</p>
+                <div id="fields-form"></div>
+                <div class="row-inline" style="margin-top:12px;">
+                  <button class="btn primary" id="btn-fill-fields" disabled>Validate &amp; Fill Fields</button>
+                  <button class="btn" id="btn-open-editor" disabled><svg class="icon icon-sm"><use href="#i-edit"/></svg> Open in Editor</button>
+                </div>
+                <label>Rendered Output</label>
+                <pre id="rendered-output">Create or select a document, fill fields, and click "Validate &amp; Fill Fields".</pre>
+              </div>
             </div>
-            <div class="doc-list" id="doc-list"></div>
-          </div>
+          </section>
 
-          <div class="card">
-            <h2>Live Fields Validation &amp; Merge</h2>
-            <p class="muted" id="selected-doc-meta">Select or create a document to inspect and fill its fields.</p>
-            <div id="fields-form"></div>
-            <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="btn primary" id="btn-fill-fields" disabled>Validate &amp; Fill Fields</button>
-              <button class="btn" id="btn-open-editor" disabled>Open in Editor</button>
+          <!-- TAB 2: AI Playground -->
+          <section class="panel" id="panel-ai">
+            <div class="grid">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-sparkles"/></svg> Ugadocs AI (Organisational or Personal BYOK)</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Use your organisation's configured AI endpoint or your personal API key. Personal keys are sent per-request via <code>X-Provider-Api-Key</code> and never persisted.</p>
+                <label for="ai-provider">Provider</label>
+                <select id="ai-provider">
+                  <option value="org">Organisational AI (Admin-configured)</option>
+                  <option value="gemini">Google Gemini (BYOK)</option>
+                  <option value="openai">OpenAI / ChatGPT (BYOK)</option>
+                  <option value="anthropic">Anthropic Claude (BYOK)</option>
+                  <option value="copilot">GitHub Copilot / Models (BYOK)</option>
+                  <option value="self-hosted">Self-Hosted / Organisational HTTPS</option>
+                </select>
+                <label for="ai-model">Model (optional override)</label>
+                <input id="ai-model" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, claude-sonnet-4-20250514" />
+                <label for="ai-key">Personal BYOK API Key (not needed for Organisational AI)</label>
+                <input id="ai-key" type="password" placeholder="Sent in X-Provider-Api-Key header only" />
+                <label for="ai-baseurl">Self-Hosted HTTPS Base URL (only for Self-Hosted)</label>
+                <input id="ai-baseurl" placeholder="https://ai.yourdomain.ug/v1" />
+                <label for="ai-prompt">Instruction</label>
+                <textarea id="ai-prompt">Draft a concise 2-clause NDA with {{disclosing_party}} and {{receiving_party}} placeholders.</textarea>
+                <button class="btn primary" id="btn-run-ai" style="margin-top:12px;">
+                  <svg class="icon icon-sm"><use href="#i-sparkles"/></svg> Run Ugadocs AI
+                </button>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-terminal"/></svg> AI Response</h2>
+                </div>
+                <pre id="ai-output">Ready.</pre>
+              </div>
             </div>
-            <label>Rendered Output</label>
-            <pre id="rendered-output">Create or select a document, fill fields, and click "Validate &amp; Fill Fields".</pre>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <!-- TAB 2: BYOK AI Models -->
-      <section class="panel" id="panel-ai">
-        <div class="grid">
-          <div class="card">
-            <h2>Ugadocs AI (Organisational or Personal BYOK)</h2>
-            <p class="muted">Use your organisation's configured AI endpoint or your personal API key (OpenAI, Anthropic Claude, Google Gemini, GitHub Copilot/Models, or Self-Hosted HTTPS). Personal keys are sent per-request via <code>X-Provider-Api-Key</code> and never persisted.</p>
-            <label for="ai-provider">Provider</label>
-            <select id="ai-provider">
-              <option value="org">Organisational AI (Admin-configured)</option>
-              <option value="gemini">Google Gemini (BYOK)</option>
-              <option value="openai">OpenAI / ChatGPT (BYOK)</option>
-              <option value="anthropic">Anthropic Claude (BYOK)</option>
-              <option value="copilot">GitHub Copilot / Models (BYOK)</option>
-              <option value="self-hosted">Self-Hosted / Organisational HTTPS</option>
-
-            </select>
-            <label for="ai-model">Model (optional override)</label>
-            <input id="ai-model" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, claude-sonnet-4-20250514" />
-            <label for="ai-key">Personal BYOK API Key / Token (not needed for Organisational AI)</label>
-            <input id="ai-key" type="password" placeholder="Sent in X-Provider-Api-Key header only" />
-            <label for="ai-baseurl">Self-Hosted HTTPS Base URL (only for Self-Hosted)</label>
-            <input id="ai-baseurl" placeholder="https://ai.yourdomain.ug/v1" />
-            <label for="ai-prompt">Instruction</label>
-            <textarea id="ai-prompt">Draft a concise 2-clause NDA with {{disclosing_party}} and {{receiving_party}} placeholders.</textarea>
-            <button class="btn primary" id="btn-run-ai" style="margin-top: 10px;">Run Ugadocs AI</button>
-          </div>
-          <div class="card">
-            <h2>AI Response</h2>
-            <pre id="ai-output">Ready.</pre>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 3: MCP & Code Mode -->
-      <section class="panel" id="panel-mcp">
-        <div class="grid">
-          <div class="card">
-            <h2>Remote MCP Server &amp; Cloudflare Code Mode</h2>
-            <p class="muted">Connect Claude, Cursor, Windsurf, or Antigravity via Streamable HTTP. Includes <code>codemode_search</code> + <code>codemode_execute</code> for minimal-token multi-step orchestration.</p>
-            <label>MCP Endpoint</label>
-            <code class="endpoint-pill" id="mcp-url"></code>
-            <label>CLI Add Command</label>
-            <pre id="mcp-cli-snippet"></pre>
-            <label>Code Mode TypeScript SDK (<code>GET /api/v1/codemode/types</code>)</label>
-            <pre id="codemode-types">Loading...</pre>
-          </div>
-          <div class="card">
-            <h2>Test Live Code Mode Pipeline</h2>
-            <p class="muted">Executes 2 chained tools in one isolated round-trip (<code>createDocument</code> &rarr; <code>fillFields</code> via <code>$step1.document.id</code>).</p>
-            <button class="btn primary" id="btn-run-codemode">Run 2-Step Code Mode Demo</button>
-            <pre id="codemode-output">Ready.</pre>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 4: Auth, Agent Tokens & RBAC -->
-      <section class="panel" id="panel-auth">
-        <div class="grid">
-          <div class="card">
-            <h2>Mint Scoped AI Agent Token (RBAC)</h2>
-            <p class="muted">Issue least-privilege <code>ugdoc_agt_...</code> tokens with role hierarchy (<code>viewer &lt; commenter &lt; suggester &lt; editor &lt; owner</code>), workspace isolation, and per-minute rate limits.</p>
-            <label for="agt-name">Agent Name</label>
-            <input id="agt-name" value="Contract Review Bot" />
-            <label for="agt-role">RBAC Role</label>
-            <select id="agt-role">
-              <option value="viewer">viewer (read-only)</option>
-              <option value="commenter">commenter</option>
-              <option value="suggester" selected>suggester</option>
-              <option value="editor">editor</option>
-              <option value="owner">owner</option>
-            </select>
-            <label for="agt-rate">Rate Limit (requests / min)</label>
-            <input id="agt-rate" type="number" value="60" />
-            <button class="btn primary" id="btn-mint-token" style="margin-top: 10px;">Mint Agent Token</button>
-            <pre id="agt-output">Click "Mint Agent Token" to issue a scoped token (shown once).</pre>
-          </div>
-          <div class="card">
-            <h2>Current Principal &amp; Active Tokens</h2>
-            <button class="btn" id="btn-check-me">Refresh Security Status</button>
-            <pre id="auth-status">Loading...</pre>
-          </div>
-          <div class="card">
-            <h2>Teams &amp; Invitations</h2>
-            <p class="muted">Create a shared team workspace or invite teammates to the active team workspace.</p>
-            <label for="team-name">New Team / Organisation Name</label>
-            <input id="team-name" placeholder="e.g. Acme Legal Team" />
-            <button class="btn primary" id="btn-create-team" style="margin-top: 8px;">Create Team Workspace</button>
-            <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;" />
-            <label for="invite-email">Invite Teammate Email (active team)</label>
-            <input id="invite-email" type="email" placeholder="teammate@example.com" />
-            <label for="invite-role">Role</label>
-            <select id="invite-role">
-              <option value="viewer">viewer</option>
-              <option value="commenter">commenter</option>
-              <option value="suggester">suggester</option>
-              <option value="editor" selected>editor</option>
-            </select>
-            <button class="btn" id="btn-send-invite" style="margin-top: 8px;">Generate Invite Link</button>
-            <pre id="team-output">Create a team workspace or select one above to invite members.</pre>
-          </div>
-          <div class="card">
-            <h2>Organisational AI Configuration</h2>
-            <p class="muted">Workspace owners can configure an HTTPS OpenAI-compatible AI endpoint for the active workspace.</p>
-            <label for="org-ai-url">Organisational AI Base URL (HTTPS)</label>
-            <input id="org-ai-url" placeholder="https://ai.your-org.example/v1" />
-            <label for="org-ai-model">Default Model</label>
-            <input id="org-ai-model" placeholder="e.g. gpt-4o-mini or llama-3.3-70b" />
-            <label for="org-ai-key">Organisational API Key (optional, stored server-side)</label>
-            <input id="org-ai-key" type="password" placeholder="Leave blank to keep existing key" />
-            <div style="display:flex; gap:8px; margin-top:10px;">
-              <button class="btn primary" id="btn-save-org-ai">Save Organisational AI</button>
-              <button class="btn" id="btn-clear-org-ai">Clear</button>
+          <!-- TAB 3: MCP & Code Mode -->
+          <section class="panel" id="panel-mcp">
+            <div class="grid">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-terminal"/></svg> Remote MCP Server &amp; Code Mode</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Connect Claude, Cursor, Windsurf, or Antigravity via Streamable HTTP. Includes <code>codemode_search</code> and <code>codemode_execute</code> for multi-step orchestration.</p>
+                <label>MCP Endpoint</label>
+                <code class="endpoint-pill" id="mcp-url"></code>
+                <label>CLI Add Command</label>
+                <pre id="mcp-cli-snippet"></pre>
+                <label>Code Mode TypeScript SDK (<code>GET /api/v1/codemode/types</code>)</label>
+                <pre id="codemode-types">Loading...</pre>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-play"/></svg> Test Live Code Mode Pipeline</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Executes 2 chained tools in one isolated round-trip (<code>createDocument</code> &rarr; <code>fillFields</code> via <code>$docStep.document.id</code>).</p>
+                <div class="row-inline">
+                  <button class="btn primary" id="btn-run-codemode"><svg class="icon icon-sm"><use href="#i-play"/></svg> Run 2-Step Pipeline</button>
+                  <button class="btn" id="btn-dryrun-codemode">Dry Run (Validate Only)</button>
+                </div>
+                <pre id="codemode-output">Ready.</pre>
+              </div>
             </div>
-            <pre id="org-ai-output">Ready.</pre>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <!-- TAB 5: Web App SDK & FileFran Storage -->
-      <section class="panel" id="panel-embed">
-        <div class="grid">
-          <div class="card">
-            <h2>Direct Web App SDK (<code>/sdk/ugadocs.mjs</code>)</h2>
-            <pre id="sdk-snippet"></pre>
-          </div>
-          <div class="card">
-            <h2>FileFran Main Storage Proxy (<code>/api/v1/files</code>)</h2>
-            <p class="muted">All binary files stream through <code id="files-origin-label">/api/v1/files</code> with zero external domain calls from the browser.</p>
-            <button class="btn primary" id="btn-list-files">Check FileFran Storage Status</button>
-            <pre id="files-output">Ready.</pre>
-          </div>
+          <!-- TAB 4: Tokens, Teams & Org AI -->
+          <section class="panel" id="panel-auth">
+            <div class="grid">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-key"/></svg> Mint Scoped AI Agent Token (RBAC)</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Issue least-privilege <code>ugdoc_agt_...</code> tokens with role hierarchy (<code>viewer &lt; commenter &lt; suggester &lt; editor &lt; owner</code>).</p>
+                <label for="agt-name">Agent Name</label>
+                <input id="agt-name" value="Contract Review Bot" />
+                <label for="agt-role">RBAC Role</label>
+                <select id="agt-role">
+                  <option value="viewer">viewer (read-only)</option>
+                  <option value="commenter">commenter</option>
+                  <option value="suggester" selected>suggester</option>
+                  <option value="editor">editor</option>
+                  <option value="owner">owner</option>
+                </select>
+                <label for="agt-rate">Rate Limit (requests / min)</label>
+                <input id="agt-rate" type="number" value="60" />
+                <button class="btn primary" id="btn-mint-token" style="margin-top:12px;">Mint Agent Token</button>
+                <pre id="agt-output">Click "Mint Agent Token" to issue a scoped token (shown once).</pre>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-users"/></svg> Current Principal &amp; Security Status</h2>
+                  <button class="btn sm" id="btn-check-me"><svg class="icon icon-sm"><use href="#i-refresh"/></svg> Refresh</button>
+                </div>
+                <pre id="auth-status">Loading...</pre>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-users"/></svg> Teams &amp; Invitations</h2>
+                </div>
+                <label for="team-name">New Team / Organisation Name</label>
+                <input id="team-name" placeholder="e.g. Acme Legal Team" />
+                <button class="btn primary" id="btn-create-team" style="margin-top:10px;">Create Team Workspace</button>
+                <hr style="border:0;border-top:1px solid var(--line);margin:16px 0;" />
+                <label for="invite-email">Invite Teammate Email (active team)</label>
+                <input id="invite-email" type="email" placeholder="teammate@example.com" />
+                <label for="invite-role">Role</label>
+                <select id="invite-role">
+                  <option value="viewer">viewer</option>
+                  <option value="commenter">commenter</option>
+                  <option value="suggester">suggester</option>
+                  <option value="editor" selected>editor</option>
+                </select>
+                <button class="btn" id="btn-send-invite" style="margin-top:10px;">Generate Invite Link</button>
+                <pre id="team-output">Create a team workspace or select one above to invite members.</pre>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-sparkles"/></svg> Organisational AI Configuration</h2>
+                </div>
+                <label for="org-ai-url">Organisational AI Base URL (HTTPS)</label>
+                <input id="org-ai-url" placeholder="https://ai.your-org.example/v1" />
+                <label for="org-ai-model">Default Model</label>
+                <input id="org-ai-model" placeholder="e.g. gpt-4o-mini or llama-3.3-70b" />
+                <label for="org-ai-key">Organisational API Key (optional, stored encrypted)</label>
+                <input id="org-ai-key" type="password" placeholder="Leave blank to keep existing key" />
+                <div class="row-inline" style="margin-top:12px;">
+                  <button class="btn primary" id="btn-save-org-ai">Save Organisational AI</button>
+                  <button class="btn danger" id="btn-clear-org-ai">Clear</button>
+                </div>
+                <pre id="org-ai-output">Ready.</pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 5: Web App SDK & Storage -->
+          <section class="panel" id="panel-embed">
+            <div class="grid">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-code"/></svg> Direct Web App SDK (<code>/sdk/ugadocs.mjs</code>)</h2>
+                </div>
+                <pre id="sdk-snippet"></pre>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-database"/></svg> R2 Storage Proxy (<code>/api/v1/files</code>)</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">All binary files stream through <code id="files-origin-label">/api/v1/files</code> with zero external domain calls from the browser.</p>
+                <button class="btn primary" id="btn-list-files">Check Storage Status</button>
+                <pre id="files-output">Ready.</pre>
+              </div>
+            </div>
+          </section>
         </div>
-      </section>
-    </main>
+      </div>
+    </div>
+
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
     <script type="module">
       import { UgadocsEcosystem } from "/sdk/ugadocs.mjs";
@@ -314,10 +697,27 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
         apiKey: sessionStorage.getItem(KEY_STORE) || localStorage.getItem("opendoc.hub.token") || "",
       });
 
+      const TAB_TITLES = {
+        docs: "Documents & Structured Fields",
+        ai: "AI Playground",
+        mcp: "MCP & Code Mode",
+        auth: "Tokens, Teams & Org AI",
+        embed: "Web SDK & Storage",
+      };
+
+      function toast(message, type = "info") {
+        const stack = document.getElementById("toast-stack");
+        const el = document.createElement("div");
+        el.className = `toast ${type}`;
+        el.textContent = message;
+        stack.appendChild(el);
+        setTimeout(() => el.remove(), 4000);
+      }
+
       function setAccessStatus(text, bad = false) {
         const el = document.getElementById("access-status");
         el.textContent = text;
-        el.style.color = bad ? "#d93025" : "";
+        el.style.color = bad ? "#c73532" : "";
       }
 
       async function refreshWorkspaces(list) {
@@ -333,8 +733,7 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
           opt.textContent = `${ws.name} (${ws.kind} · ${ws.role}${ws.orgAiConfigured ? " · Org AI" : ""})`;
           sel.appendChild(opt);
         }
-        if (workspaces.some((w) => w.id === prev)) sel.value = prev;
-        else sel.value = workspaces[0].id;
+        sel.value = workspaces.some((w) => w.id === prev) ? prev : workspaces[0].id;
         sdk.workspaceId = sel.value;
       }
 
@@ -366,6 +765,7 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
         document.getElementById("access-key").value = "";
         await refreshIdentity();
         refreshDocs();
+        toast("Access key applied.", "ok");
       });
 
       document.getElementById("btn-clear-key").addEventListener("click", async () => {
@@ -374,6 +774,7 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
         sdk.apiKey = "";
         await sdk.auth.logout().catch(() => {});
         await refreshIdentity();
+        toast("Signed out.");
       });
 
       async function authenticate(mode) {
@@ -382,27 +783,20 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
         try {
           const res = await sdk.auth[mode]({ email, password });
           sdk.apiKey = res.token;
-          // Same key the embedded editor's hub client reads, so /editor.html is signed in too.
           localStorage.setItem("opendoc.hub.token", res.token);
           document.getElementById("login-password").value = "";
           await refreshIdentity();
           refreshDocs();
+          toast(mode === "login" ? "Signed in." : "Account created.", "ok");
         } catch (err) {
           setAccessStatus(err.message, true);
+          toast(err.message, "error");
         }
       }
       document.getElementById("btn-login").addEventListener("click", () => authenticate("login"));
       document.getElementById("btn-register").addEventListener("click", () => authenticate("register"));
 
-      window.addEventListener("unhandledrejection", (ev) => {
-        const status = ev.reason && ev.reason.status;
-        if (status === 401 || status === 403) {
-          setAccessStatus(`${ev.reason.message} Enter an access key or sign in above.`, true);
-          ev.preventDefault();
-        }
-      });
       let currentDoc = null;
-
       document.getElementById("mcp-url").textContent = `${origin}/mcp`;
       document.getElementById("mcp-cli-snippet").textContent = `claude mcp add --transport http ugadocs ${origin}/mcp`;
       document.getElementById("sdk-snippet").textContent = `import { UgadocsEcosystem } from "${origin}/sdk/ugadocs.mjs";
@@ -415,13 +809,20 @@ const { document: doc } = await ugadocs.documents.create({
 const merged = await ugadocs.fields.fill(doc.id, { full_name: "Ada", email: "ada@example.com" }, { format: "html" });
 await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.id, role: "editor" });`;
 
-      document.querySelectorAll(".tab").forEach((btn) => {
+      document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+          const tab = btn.dataset.tab;
+          document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.classList.remove("active"));
           document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
           btn.classList.add("active");
-          document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+          document.getElementById(`panel-${tab}`).classList.add("active");
+          document.getElementById("page-title").textContent = TAB_TITLES[tab] || "Ugadocs Studio";
+          document.getElementById("sidebar").classList.remove("open");
         });
+      });
+
+      document.getElementById("btn-menu").addEventListener("click", () => {
+        document.getElementById("sidebar").classList.toggle("open");
       });
 
       fetch("/health").then((r) => r.json()).then((h) => {
@@ -435,16 +836,18 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
       }).catch(() => {});
 
       async function refreshDocs() {
-        const res = await sdk.documents.list();
-        const list = document.getElementById("doc-list");
-        list.innerHTML = "";
-        for (const doc of res.documents || []) {
-          const item = document.createElement("div");
-          item.className = "doc-item" + (currentDoc?.id === doc.id ? " selected" : "");
-          item.innerHTML = `<div><strong>${esc(doc.title)}</strong><div class="muted">${doc.id} · rev ${doc.revision} · ${doc.fields.length} fields</div></div>`;
-          item.addEventListener("click", () => selectDoc(doc));
-          list.appendChild(item);
-        }
+        try {
+          const res = await sdk.documents.list();
+          const list = document.getElementById("doc-list");
+          list.innerHTML = "";
+          for (const doc of res.documents || []) {
+            const item = document.createElement("div");
+            item.className = "doc-item" + (currentDoc?.id === doc.id ? " selected" : "");
+            item.innerHTML = `<div><strong>${esc(doc.title)}</strong><div class="muted">${esc(doc.id)} · rev ${doc.revision} · ${(doc.fields || []).length} fields</div></div>`;
+            item.addEventListener("click", () => selectDoc(doc));
+            list.appendChild(item);
+          }
+        } catch {}
       }
 
       function selectDoc(doc) {
@@ -459,27 +862,38 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
           wrap.className = "field-row";
           const val = f.value ?? f.defaultValue ?? "";
           const type = f.kind === "date" ? "date" : f.kind === "number" ? "number" : f.kind === "email" ? "email" : "text";
-          wrap.innerHTML = `<div><label>${esc(f.label)} (${esc(f.key)})</label><input type="${type}" data-field-key="${esc(f.key)}" value="${esc(String(val))}" /></div><span class="badge">${esc(f.kind)}</span>`;
+          wrap.innerHTML = `<div><label>${esc(f.label)} (${esc(f.key)})</label><input type="${type}" data-field-key="${esc(f.key)}" value="${esc(String(val))}" /></div><span class="pill blue">${esc(f.kind)}</span>`;
           form.appendChild(wrap);
         }
         refreshDocs();
       }
 
       document.getElementById("btn-create-doc").addEventListener("click", async () => {
-        const res = await sdk.documents.create({
-          title: document.getElementById("doc-title").value,
-          content: document.getElementById("doc-content").value,
-        });
-        selectDoc(res.document);
+        try {
+          const res = await sdk.documents.create({
+            title: document.getElementById("doc-title").value,
+            content: document.getElementById("doc-content").value,
+          });
+          selectDoc(res.document);
+          toast("Document created.", "ok");
+        } catch (err) {
+          toast(err.message, "error");
+        }
       });
       document.getElementById("btn-refresh-docs").addEventListener("click", refreshDocs);
+
       document.getElementById("btn-fill-fields").addEventListener("click", async () => {
         if (!currentDoc) return;
         const values = {};
         document.querySelectorAll("[data-field-key]").forEach((el) => { values[el.dataset.fieldKey] = el.value; });
-        const res = await sdk.fields.fill(currentDoc.id, values, { format: "markdown" });
-        document.getElementById("rendered-output").textContent = res.valid ? res.rendered : JSON.stringify(res.errors, null, 2);
+        try {
+          const res = await sdk.fields.fill(currentDoc.id, values, { format: "markdown" });
+          document.getElementById("rendered-output").textContent = res.valid ? res.rendered : JSON.stringify(res.errors, null, 2);
+        } catch (err) {
+          toast(err.message, "error");
+        }
       });
+
       document.getElementById("btn-open-editor").addEventListener("click", () => {
         if (currentDoc) window.open(`/editor.html?room=${encodeURIComponent(currentDoc.roomId)}&document=${encodeURIComponent(currentDoc.id)}`, "_blank");
       });
@@ -493,6 +907,7 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
               provider: document.getElementById("ai-provider").value,
               model: document.getElementById("ai-model").value || undefined,
               baseUrl: document.getElementById("ai-baseurl").value || undefined,
+              workspaceId: sdk.workspaceId,
               purpose: "draft",
               messages: [{ role: "user", content: document.getElementById("ai-prompt").value }],
             },
@@ -504,29 +919,56 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
         }
       });
 
-      document.getElementById("btn-run-codemode").addEventListener("click", async () => {
+      async function runCodeMode(dryRun = false) {
         const out = document.getElementById("codemode-output");
-        out.textContent = "Executing Code Mode pipeline...";
-        const res = await sdk.codemode.execute([
-          { id: "docStep", tool: "createDocument", args: { title: "Code Mode Contract", content: "Client: {{client_name}}, Total: {{amount:number|100}}" } },
-          { id: "fillStep", tool: "fillFields", args: { documentId: "$docStep.document.id", values: { client_name: "Ugadocs Enterprise", amount: 9500 } } },
-        ]);
-        out.textContent = JSON.stringify(res, null, 2);
-        refreshDocs();
-      });
+        out.textContent = dryRun ? "Validating Code Mode pipeline (dry run)..." : "Executing Code Mode pipeline...";
+        try {
+          const res = await fetch(`${origin}/api/v1/codemode/execute?workspaceId=${encodeURIComponent(sdk.workspaceId)}`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(sdk.apiKey ? { Authorization: `Bearer ${sdk.apiKey}` } : {}),
+            },
+            body: JSON.stringify({
+              workspaceId: sdk.workspaceId,
+              dryRun,
+              steps: [
+                { id: "docStep", tool: "createDocument", args: { title: "Code Mode Contract", content: "Client: {{client_name}}, Total: {{amount:number|100}}" } },
+                { id: "fillStep", tool: "fillFields", args: { documentId: "$docStep.document.id", values: { client_name: "Ugadocs Enterprise", amount: 9500 } } },
+              ],
+            }),
+          });
+          const data = await res.json();
+          out.textContent = JSON.stringify(data, null, 2);
+          if (!dryRun) refreshDocs();
+        } catch (err) {
+          out.textContent = `Error: ${err.message}`;
+        }
+      }
+      document.getElementById("btn-run-codemode").addEventListener("click", () => runCodeMode(false));
+      document.getElementById("btn-dryrun-codemode").addEventListener("click", () => runCodeMode(true));
 
       document.getElementById("btn-mint-token").addEventListener("click", async () => {
-        const res = await sdk.auth.createAgentToken({
-          name: document.getElementById("agt-name").value,
-          role: document.getElementById("agt-role").value,
-          rateLimitPerMin: Number(document.getElementById("agt-rate").value || 60),
-        });
-        document.getElementById("agt-output").textContent = JSON.stringify(res, null, 2);
+        try {
+          const res = await sdk.auth.createAgentToken({
+            name: document.getElementById("agt-name").value,
+            role: document.getElementById("agt-role").value,
+            rateLimitPerMin: Number(document.getElementById("agt-rate").value || 60),
+          });
+          document.getElementById("agt-output").textContent = JSON.stringify(res, null, 2);
+          toast("Agent token minted.", "ok");
+        } catch (err) {
+          toast(err.message, "error");
+        }
       });
 
       async function checkAuth() {
-        const me = await sdk.auth.me();
-        document.getElementById("auth-status").textContent = JSON.stringify(me, null, 2);
+        try {
+          const me = await sdk.auth.me();
+          document.getElementById("auth-status").textContent = JSON.stringify(me, null, 2);
+        } catch (err) {
+          document.getElementById("auth-status").textContent = err.message;
+        }
       }
       document.getElementById("btn-check-me").addEventListener("click", checkAuth);
 
@@ -540,10 +982,6 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
         }
       });
 
-      function esc(s) {
-        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-      }
-
       document.getElementById("btn-create-team").addEventListener("click", async () => {
         const out = document.getElementById("team-output");
         try {
@@ -555,6 +993,7 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
           document.getElementById("workspace-select").value = res.workspace.id;
           sdk.workspaceId = res.workspace.id;
           refreshDocs();
+          toast("Team workspace created.", "ok");
         } catch (err) {
           out.textContent = `Error: ${err.message}`;
         }
@@ -567,6 +1006,7 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
           const role = document.getElementById("invite-role").value;
           const res = await sdk.workspaces.invite(sdk.workspaceId, { email, role });
           out.textContent = JSON.stringify(res, null, 2);
+          toast("Invitation created.", "ok");
         } catch (err) {
           out.textContent = `Error: ${err.message}`;
         }
@@ -586,6 +1026,7 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
           document.getElementById("org-ai-key").value = "";
           out.textContent = JSON.stringify(res, null, 2);
           await refreshWorkspaces();
+          toast("Organisational AI saved.", "ok");
         } catch (err) {
           out.textContent = `Error: ${err.message}`;
         }
@@ -597,10 +1038,15 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
           const res = await sdk.workspaces.setOrgAi(sdk.workspaceId, { baseUrl: null, model: null, apiKey: null });
           out.textContent = JSON.stringify(res, null, 2);
           await refreshWorkspaces();
+          toast("Organisational AI cleared.", "ok");
         } catch (err) {
           out.textContent = `Error: ${err.message}`;
         }
       });
+
+      function esc(s) {
+        return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
 
       refreshIdentity();
       refreshDocs();
@@ -608,4 +1054,3 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
     </script>
   </body>
 </html>
-

@@ -4,261 +4,876 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Ugadocs: Superadmin and CMS Console</title>
-    <meta name="description" content="Ugadocs Superadmin Console: users, workspaces, external storage sync, blog and changelog CMS, audit log, and database integrity." />
+    <meta name="description" content="Ugadocs Superadmin Console for managing platform users, workspaces, external storage sync, blog and changelog CMS, audit logs, and D1 database integrity." />
     <style>
       :root {
-        --bg: #f6f8fa;
+        --bg: #f4f6f5;
         --surface: #ffffff;
-        --surface-2: #f1f3f5;
-        --ink: #17221d;
-        --muted: #5b6660;
-        --line: #dce2de;
+        --surface-2: #f8faf9;
+        --surface-3: #eef2f0;
+        --ink: #111915;
+        --ink-2: #2f3b35;
+        --muted: #5c6b63;
+        --line: #dfe6e2;
+        --line-strong: #c9d4ce;
         --accent: #176b45;
-        --accent-hover: #105337;
-        --accent-soft: #e9f5ef;
+        --accent-hover: #115435;
+        --accent-soft: #e7f4ee;
+        --blue: #1a73e8;
+        --blue-soft: #e8f0fe;
         --danger: #c73532;
         --danger-soft: #fdecec;
         --warn: #b4690e;
-        --warn-soft: #fef6e7;
+        --warn-soft: #fef5e7;
+        --sidebar-w: 256px;
         --radius: 12px;
+        --radius-sm: 8px;
+        --shadow-sm: 0 1px 2px rgba(17, 25, 21, 0.05);
+        --shadow-md: 0 8px 24px rgba(17, 25, 21, 0.08);
         --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
+
       * { box-sizing: border-box; }
-      body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--ink); line-height: 1.5; }
-      .ug-ribbon { height: 4px; background: linear-gradient(90deg, #000000 0 33.3%, #fcdc04 33.3% 66.6%, #d90000 66.6% 100%); }
-      header {
-        background: var(--surface); border-bottom: 1px solid var(--line);
-        padding: 14px 24px; display: flex; align-items: center; justify-content: space-between;
-        gap: 16px; flex-wrap: wrap; position: sticky; top: 0; z-index: 20;
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
       }
-      .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; text-decoration: none; color: inherit; }
-      .pill { font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+
+      .ug-ribbon {
+        height: 3px;
+        background: linear-gradient(90deg, #111111 0 33.33%, #fcdc04 33.33% 66.66%, #d90000 66.66% 100%);
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 60;
+      }
+
+      .icon {
+        width: 18px;
+        height: 18px;
+        stroke: currentColor;
+        stroke-width: 1.85;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+        flex-shrink: 0;
+      }
+      .icon-sm { width: 15px; height: 15px; }
+      .icon-lg { width: 22px; height: 22px; }
+
+      /* App Shell */
+      .shell {
+        display: grid;
+        grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+        min-height: 100vh;
+        padding-top: 3px;
+      }
+
+      /* Sidebar */
+      .sidebar {
+        background: var(--surface);
+        border-right: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: 3px;
+        height: calc(100vh - 3px);
+        overflow-y: auto;
+        z-index: 30;
+      }
+
+      .sidebar-brand {
+        padding: 18px 18px 14px;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: var(--accent);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 16px;
+        letter-spacing: -0.04em;
+        flex-shrink: 0;
+      }
+
+      .brand-meta { min-width: 0; }
+      .brand-meta strong { display: block; font-size: 0.96rem; letter-spacing: -0.02em; line-height: 1.2; }
+      .brand-meta span { font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+
+      .nav-section {
+        padding: 14px 12px 6px;
+      }
+      .nav-label {
+        font-size: 0.69rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        padding: 0 10px 6px;
+      }
+
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 11px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--ink-2);
+        font: inherit;
+        font-size: 0.87rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background 0.14s, color 0.14s;
+        margin-bottom: 2px;
+      }
+      .nav-item-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .nav-item:hover { background: var(--surface-3); color: var(--ink); }
+      .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+      .nav-count {
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: var(--surface-3);
+        color: var(--muted);
+      }
+      .nav-item.active .nav-count { background: #fff; color: var(--accent); }
+
+      .sidebar-footer {
+        margin-top: auto;
+        padding: 14px;
+        border-top: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+      .identity-box {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 0.78rem;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .identity-text { min-width: 0; flex: 1; }
+      .identity-text strong {
+        display: block;
+        font-size: 0.84rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .identity-text span {
+        display: block;
+        font-size: 0.73rem;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Main Area */
+      .main-col {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .topbar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+        padding: 14px 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        position: sticky;
+        top: 3px;
+        z-index: 20;
+      }
+      .topbar-title { display: flex; align-items: center; gap: 12px; }
+      .topbar-title h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.02em; }
+      .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+      .mobile-menu-btn { display: none; }
+
+      .content {
+        padding: 24px 28px 48px;
+        max-width: 1400px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      /* Pills & Buttons */
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        letter-spacing: 0.02em;
+      }
+      .pill.blue { background: var(--blue-soft); color: var(--blue); }
       .pill.warn { background: var(--warn-soft); color: var(--warn); }
       .pill.danger { background: var(--danger-soft); color: var(--danger); }
-      .nav { display: flex; gap: 8px; flex-wrap: wrap; }
+      .pill.neutral { background: var(--surface-3); color: var(--muted); }
+
       .btn {
-        border: 1px solid var(--line); background: var(--surface); color: var(--ink);
-        padding: 7px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600;
-        cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        padding: 8px 13px;
+        border-radius: var(--radius-sm);
+        font: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background 0.14s, border-color 0.14s, color 0.14s;
       }
-      .btn:hover:not(:disabled) { background: var(--surface-2); }
-      .btn:disabled { opacity: 0.5; cursor: default; }
+      .btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--line-strong); }
+      .btn:disabled { opacity: 0.5; cursor: not-allowed; }
       .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-      .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
-      .btn.danger { color: var(--danger); border-color: #f3c2c1; }
-      .btn.sm { padding: 4px 10px; font-size: 0.78rem; }
-      main { max-width: 1340px; margin: 0 auto; padding: 24px; }
-      .banner { padding: 14px 18px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-      .banner.error { border-color: #f3c2c1; background: var(--danger-soft); color: var(--danger); }
-      .kpis { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 22px; }
-      .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
-      .kpi-label { font-size: 0.76rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-      .kpi-value { font-size: 1.7rem; font-weight: 750; margin-top: 4px; }
-      .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 18px; flex-wrap: wrap; }
-      .tab { padding: 10px 16px; border: 0; background: transparent; font-size: 0.9rem; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
-      .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+      .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+      .btn.danger { color: var(--danger); border-color: #f3c2c1; background: #fff; }
+      .btn.danger:hover:not(:disabled) { background: var(--danger-soft); }
+      .btn.sm { padding: 5px 10px; font-size: 0.78rem; }
+      .btn.full { width: 100%; }
+
+      /* Auth Gate */
+      .auth-gate {
+        max-width: 440px;
+        margin: 56px auto;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 32px;
+        box-shadow: var(--shadow-md);
+      }
+      .auth-gate-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+      .auth-gate h2 { margin: 0; font-size: 1.2rem; letter-spacing: -0.02em; }
+      .auth-gate p { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
+      .divider {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 18px 0;
+        color: var(--muted);
+        font-size: 0.76rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+      /* KPIs */
+      .kpis {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+        margin-bottom: 22px;
+      }
+      .kpi {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 16px 18px;
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .kpi-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .kpi-icon.blue { background: var(--blue-soft); color: var(--blue); }
+      .kpi-icon.warn { background: var(--warn-soft); color: var(--warn); }
+      .kpi-label { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+      .kpi-value { font-size: 1.55rem; font-weight: 750; letter-spacing: -0.03em; margin-top: 2px; line-height: 1.15; }
+      .kpi-sub { font-size: 0.74rem; color: var(--muted); margin-top: 4px; }
+
+      /* Panels & Cards */
       .panel { display: none; }
       .panel.active { display: block; }
-      .grid-2 { display: grid; gap: 18px; grid-template-columns: minmax(340px, 1fr) minmax(360px, 1.15fr); }
-      @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
-      .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; overflow-x: auto; }
-      .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
-      .card-head h2 { margin: 0; font-size: 1.02rem; }
-      label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--muted); margin: 10px 0 4px; }
-      input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 0.86rem; background: var(--surface); }
-      textarea { font-family: var(--mono); min-height: 220px; resize: vertical; }
+      .grid-2 { display: grid; gap: 18px; grid-template-columns: minmax(360px, 1.05fr) minmax(340px, 1fr); align-items: start; }
+      .grid-3 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+      @media (max-width: 1080px) { .grid-2 { grid-template-columns: 1fr; } }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 20px;
+        box-shadow: var(--shadow-sm);
+      }
+      .card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+      }
+      .card-head h2 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      /* Form controls */
+      label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--ink-2); margin: 12px 0 5px; }
+      input, select, textarea {
+        width: 100%;
+        padding: 9px 11px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        font: inherit;
+        font-size: 0.86rem;
+        background: var(--surface);
+        color: var(--ink);
+        transition: border-color 0.14s, box-shadow 0.14s;
+      }
+      input:focus, select:focus, textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(23, 107, 69, 0.12);
+      }
+      textarea { font-family: var(--mono); font-size: 0.82rem; min-height: 230px; resize: vertical; line-height: 1.55; }
+
+      .field-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+
+      .search-wrap { position: relative; min-width: 240px; }
+      .search-wrap .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+      .search-wrap input { padding-left: 34px; }
+
+      /* Tables */
+      .table-wrap { overflow-x: auto; }
       table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-      th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-      th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--surface-2); }
-      code { font-family: var(--mono); font-size: 0.78rem; background: var(--surface-2); padding: 2px 6px; border-radius: 4px; }
-      pre { background: #171c19; color: #e6ece8; padding: 14px; border-radius: 8px; overflow-x: auto; font-family: var(--mono); font-size: 0.8rem; }
-      .muted { color: var(--muted); font-size: 0.84rem; }
+      th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+      th {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        background: var(--surface-2);
+        white-space: nowrap;
+      }
+      tbody tr:hover { background: #fafcfb; }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.77rem;
+        background: var(--surface-3);
+        padding: 2px 6px;
+        border-radius: 5px;
+      }
+      pre {
+        background: #141a17;
+        color: #e6ece8;
+        padding: 14px 16px;
+        border-radius: var(--radius-sm);
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 0.79rem;
+        margin: 0;
+      }
+
+      .preview-box {
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        padding: 16px;
+        min-height: 230px;
+        font-size: 0.9rem;
+        line-height: 1.65;
+      }
+      .preview-box h1, .preview-box h2, .preview-box h3 { margin: 12px 0 6px; letter-spacing: -0.02em; }
+      .preview-box p { margin: 0 0 10px; }
+
+      .muted { color: var(--muted); font-size: 0.83rem; }
       .row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
       .row-inline input, .row-inline select { width: auto; }
+
+      .toast-stack {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 80;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: 380px;
+      }
+      .toast {
+        background: #141a17;
+        color: #fff;
+        padding: 11px 14px;
+        border-radius: 10px;
+        font-size: 0.84rem;
+        box-shadow: var(--shadow-md);
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .toast.error { background: var(--danger); }
+      .toast.ok { background: var(--accent); }
+
+      @media (max-width: 900px) {
+        .shell { grid-template-columns: 1fr; }
+        .sidebar {
+          position: fixed;
+          left: 0;
+          top: 3px;
+          bottom: 0;
+          width: var(--sidebar-w);
+          transform: translateX(-100%);
+          transition: transform 0.2s ease;
+          box-shadow: var(--shadow-md);
+        }
+        .sidebar.open { transform: translateX(0); }
+        .mobile-menu-btn { display: inline-flex; }
+        .topbar { padding: 12px 16px; }
+        .content { padding: 18px 16px 40px; }
+      }
     </style>
   </head>
   <body>
     <div class="ug-ribbon"></div>
-    <header>
-      <div class="brand">
-        <span>Ugadocs</span>
-        <span class="pill">Isolated Admin Worker</span>
-      </div>
-      <div class="nav">
-        <a class="btn" href="https://ugadocs.dev/" target="_blank" rel="noopener">Public Site</a>
-        <a class="btn" href="https://ugadocs.dev/blog" target="_blank" rel="noopener">Live Blog</a>
-        <a class="btn" href="https://ugadocs.dev/changelog" target="_blank" rel="noopener">Live Changelog</a>
-        <button class="btn primary" id="btn-refresh">Refresh All</button>
-      </div>
-    </header>
 
-    <main>
-      <div class="banner" id="auth-banner">
-        <div>
-          <strong id="admin-identity">Sign in as a Superadmin</strong>
-          <div class="muted" id="admin-sub">Isolated admin worker proxying authenticated requests to ugadocs.dev.</div>
-        </div>
-        <div class="row-inline">
-          <input id="login-email" type="email" placeholder="superadmin email" style="width:180px;" />
-          <input id="login-pass" type="password" placeholder="password" style="width:150px;" />
-          <button class="btn primary" id="btn-login">Sign In</button>
-          <input id="admin-key-input" type="password" placeholder="or master API key" style="width:170px;" />
-          <button class="btn" id="btn-use-key">Use Key</button>
-          <button class="btn" id="btn-signout">Sign Out</button>
-        </div>
-      </div>
+    <!-- Global SVG Icon Sprite (Lucide-compatible standard iconography) -->
+    <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+      <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+      <symbol id="i-newspaper" viewBox="0 0 24 24"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+      <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+    </svg>
 
-      <section class="kpis">
-        <div class="kpi"><div class="kpi-label">Users</div><div class="kpi-value" id="kpi-users">-</div></div>
-        <div class="kpi"><div class="kpi-label">Workspaces</div><div class="kpi-value" id="kpi-workspaces">-</div></div>
-        <div class="kpi"><div class="kpi-label">Documents</div><div class="kpi-value" id="kpi-docs">-</div></div>
-        <div class="kpi"><div class="kpi-label">CMS Posts</div><div class="kpi-value" id="kpi-cms">-</div></div>
-        <div class="kpi"><div class="kpi-label">Sync Targets</div><div class="kpi-value" id="kpi-sync">-</div></div>
-        <div class="kpi"><div class="kpi-label">D1 Integrity</div><div class="kpi-value" id="kpi-integrity">-</div></div>
-      </section>
-
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="cms">Blog &amp; Changelog CMS</button>
-        <button class="tab" data-tab="users">Users &amp; Roles</button>
-        <button class="tab" data-tab="workspaces">Workspaces &amp; Sync</button>
-        <button class="tab" data-tab="audit">Audit Log</button>
-        <button class="tab" data-tab="integrity">D1 Integrity</button>
-      </div>
-
-      <!-- TAB 1: Blog & Changelog CMS -->
-      <section class="panel active" id="panel-cms">
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-head">
-              <h2 id="cms-form-title">New Writeup (Blog or Changelog)</h2>
-              <button class="btn sm" id="btn-cms-reset">New Entry</button>
-            </div>
-            <input type="hidden" id="cms-id" />
-            <div class="row-inline" style="gap:10px;">
-              <div style="flex:1;min-width:130px;">
-                <label for="cms-kind">Type</label>
-                <select id="cms-kind" style="width:100%;">
-                  <option value="blog">Blog Post (/blog)</option>
-                  <option value="changelog">Changelog Release (/changelog)</option>
-                </select>
-              </div>
-              <div style="flex:1;min-width:130px;">
-                <label for="cms-status">Status</label>
-                <select id="cms-status" style="width:100%;">
-                  <option value="published">Published (Live)</option>
-                  <option value="draft">Draft (Hidden)</option>
-                </select>
-              </div>
-            </div>
-            <label for="cms-title">Title</label>
-            <input id="cms-title" placeholder="Clear, direct title without em-dashes" />
-            <div class="row-inline" style="gap:10px;">
-              <div style="flex:1;min-width:140px;">
-                <label for="cms-slug">Slug (optional)</label>
-                <input id="cms-slug" placeholder="auto-generated-from-title" style="width:100%;" />
-              </div>
-              <div style="flex:1;min-width:120px;">
-                <label for="cms-version">Version Tag (Changelog)</label>
-                <input id="cms-version" placeholder="e.g. v2.1.0" style="width:100%;" />
-              </div>
-              <div style="flex:1;min-width:120px;">
-                <label for="cms-category">Category</label>
-                <input id="cms-category" placeholder="Engineering, Release, Security" style="width:100%;" />
-              </div>
-            </div>
-            <label for="cms-summary">Summary (meta description and card excerpt)</label>
-            <input id="cms-summary" placeholder="One clean sentence describing this writeup." />
-            <label for="cms-body">Markdown Body</label>
-            <textarea id="cms-body" placeholder="# Heading&#10;&#10;Write clean Markdown here. Headings, lists, bold, links, and fenced code blocks are supported."></textarea>
-            <div class="row-inline" style="margin-top:12px;">
-              <button class="btn primary" id="btn-cms-save">Save &amp; Publish</button>
-              <span class="muted" id="cms-status-msg"></span>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h2>Published &amp; Draft Writeups</h2>
-              <select id="cms-filter" style="width:auto;">
-                <option value="">All types</option>
-                <option value="blog">Blog only</option>
-                <option value="changelog">Changelog only</option>
-              </select>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="cms-tbody"><tr><td colspan="4" class="muted">Sign in to manage posts.</td></tr></tbody>
-            </table>
+    <div class="shell">
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+          <div class="brand-mark">U</div>
+          <div class="brand-meta">
+            <strong>Ugadocs Admin</strong>
+            <span>Isolated Control Plane</span>
           </div>
         </div>
-      </section>
 
-      <!-- TAB 2: Users -->
-      <section class="panel" id="panel-users">
-        <div class="card">
-          <div class="card-head">
-            <h2>Platform Users</h2>
-            <input id="user-search" type="search" placeholder="Filter by name or email..." style="width:260px;" />
+        <div class="nav-section">
+          <div class="nav-label">Console</div>
+          <button class="nav-item active" data-tab="cms">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-newspaper"/></svg> Blog &amp; Changelog</span>
+            <span class="nav-count" id="nav-count-cms">0</span>
+          </button>
+          <button class="nav-item" data-tab="users">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-users"/></svg> Users &amp; Roles</span>
+            <span class="nav-count" id="nav-count-users">0</span>
+          </button>
+          <button class="nav-item" data-tab="workspaces">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-building"/></svg> Workspaces &amp; Sync</span>
+            <span class="nav-count" id="nav-count-ws">0</span>
+          </button>
+          <button class="nav-item" data-tab="audit">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-activity"/></svg> Audit Log</span>
+            <span class="nav-count" id="nav-count-audit">0</span>
+          </button>
+          <button class="nav-item" data-tab="integrity">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-database"/></svg> D1 Integrity</span>
+            <span class="nav-count" id="nav-count-integrity">-</span>
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-label">Public Surfaces</div>
+          <a class="nav-item" href="https://ugadocs.dev/" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-globe"/></svg> ugadocs.dev</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+          <a class="nav-item" href="https://ugadocs.dev/blog" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> Live Blog</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+          <a class="nav-item" href="https://ugadocs.dev/changelog" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-check"/></svg> Live Changelog</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="identity-box">
+            <div class="avatar" id="admin-avatar">SA</div>
+            <div class="identity-text">
+              <strong id="admin-identity">Not signed in</strong>
+              <span id="admin-sub">Superadmin authentication required</span>
+            </div>
           </div>
-          <table>
-            <thead>
-              <tr><th>User</th><th>Platform Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr>
-            </thead>
-            <tbody id="users-tbody"><tr><td colspan="5" class="muted">Sign in to view users.</td></tr></tbody>
-          </table>
+          <button class="btn full sm" id="btn-signout" style="display:none;">
+            <svg class="icon icon-sm"><use href="#i-logout"/></svg> Sign Out
+          </button>
         </div>
-      </section>
+      </aside>
 
-      <!-- TAB 3: Workspaces & Sync -->
-      <section class="panel" id="panel-workspaces">
-        <div class="card">
-          <div class="card-head">
-            <h2>Workspaces, Organisational AI &amp; External Storage Sync</h2>
-            <span class="muted" id="sync-feedback"></span>
+      <!-- Main Column -->
+      <div class="main-col">
+        <header class="topbar">
+          <div class="topbar-title">
+            <button class="btn sm mobile-menu-btn" id="btn-menu" aria-label="Toggle navigation">
+              <svg class="icon"><use href="#i-menu"/></svg>
+            </button>
+            <h1 id="page-title">Blog &amp; Changelog CMS</h1>
+            <span class="pill" id="worker-badge">
+              <svg class="icon icon-sm"><use href="#i-shield"/></svg> Isolated Worker
+            </span>
           </div>
-          <table>
-            <thead>
-              <tr><th>Workspace</th><th>Kind</th><th>Members</th><th>Org AI / Mail</th><th>Sync Target</th><th>Last Sync</th><th>Actions</th></tr>
-            </thead>
-            <tbody id="workspaces-tbody"><tr><td colspan="7" class="muted">Sign in to view workspaces.</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+          <div class="topbar-actions">
+            <button class="btn primary sm" id="btn-refresh">
+              <svg class="icon icon-sm"><use href="#i-refresh"/></svg> Refresh All
+            </button>
+          </div>
+        </header>
 
-      <!-- TAB 4: Audit Log -->
-      <section class="panel" id="panel-audit">
-        <div class="card">
-          <div class="card-head"><h2>Platform Audit Log (Latest 100 Events)</h2></div>
-          <table>
-            <thead>
-              <tr><th>Time</th><th>Actor</th><th>Action</th><th>Scope</th><th>Detail</th></tr>
-            </thead>
-            <tbody id="audit-tbody"><tr><td colspan="5" class="muted">Sign in to view audit events.</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+        <div class="content">
+          <!-- Sign-in Gate (visible when unauthenticated) -->
+          <section id="auth-gate" class="auth-gate" hidden>
+            <div class="auth-gate-head">
+              <div class="brand-mark">U</div>
+              <div>
+                <h2>Superadmin Sign In</h2>
+                <p>Authenticate on this isolated worker to manage ugadocs.dev.</p>
+              </div>
+            </div>
+            <label for="login-email">Superadmin Email</label>
+            <input id="login-email" type="email" autocomplete="username" placeholder="admin@yourdomain.com" />
+            <label for="login-pass">Password</label>
+            <input id="login-pass" type="password" autocomplete="current-password" placeholder="Your password" />
+            <button class="btn primary full" id="btn-login" style="margin-top:14px;">
+              <svg class="icon icon-sm"><use href="#i-shield"/></svg> Sign In as Superadmin
+            </button>
 
-      <!-- TAB 5: D1 Integrity -->
-      <section class="panel" id="panel-integrity">
-        <div class="card">
-          <div class="card-head"><h2>D1 Table Counts &amp; Integrity Report</h2></div>
-          <pre id="integrity-json">Sign in to inspect database integrity.</pre>
+            <div class="divider">or master api key</div>
+
+            <label for="admin-key-input" style="margin-top:0;">Master API Key (<code>UGADOCS_API_KEY</code>)</label>
+            <input id="admin-key-input" type="password" autocomplete="off" placeholder="Paste master key (stored in this tab only)" />
+            <button class="btn full" id="btn-use-key" style="margin-top:10px;">
+              <svg class="icon icon-sm"><use href="#i-key"/></svg> Authenticate with Master Key
+            </button>
+            <div class="muted" id="auth-error" style="margin-top:12px;color:var(--danger);text-align:center;"></div>
+          </section>
+
+          <!-- Authenticated Dashboard Content -->
+          <div id="dashboard-body" hidden>
+            <section class="kpis">
+              <div class="kpi">
+                <div>
+                  <div class="kpi-label">Platform Users</div>
+                  <div class="kpi-value" id="kpi-users">-</div>
+                  <div class="kpi-sub" id="kpi-users-sub">Active accounts</div>
+                </div>
+                <div class="kpi-icon"><svg class="icon"><use href="#i-users"/></svg></div>
+              </div>
+              <div class="kpi">
+                <div>
+                  <div class="kpi-label">Workspaces</div>
+                  <div class="kpi-value" id="kpi-workspaces">-</div>
+                  <div class="kpi-sub" id="kpi-ws-sub">Personal and team</div>
+                </div>
+                <div class="kpi-icon blue"><svg class="icon"><use href="#i-building"/></svg></div>
+              </div>
+              <div class="kpi">
+                <div>
+                  <div class="kpi-label">Documents</div>
+                  <div class="kpi-value" id="kpi-docs">-</div>
+                  <div class="kpi-sub">D1 + R2 managed</div>
+                </div>
+                <div class="kpi-icon"><svg class="icon"><use href="#i-file-text"/></svg></div>
+              </div>
+              <div class="kpi">
+                <div>
+                  <div class="kpi-label">CMS Writeups</div>
+                  <div class="kpi-value" id="kpi-cms">-</div>
+                  <div class="kpi-sub" id="kpi-cms-sub">Blog &amp; Changelog</div>
+                </div>
+                <div class="kpi-icon blue"><svg class="icon"><use href="#i-newspaper"/></svg></div>
+              </div>
+              <div class="kpi">
+                <div>
+                  <div class="kpi-label">External Sync</div>
+                  <div class="kpi-value" id="kpi-sync">-</div>
+                  <div class="kpi-sub">Enabled targets</div>
+                </div>
+                <div class="kpi-icon warn"><svg class="icon"><use href="#i-cloud"/></svg></div>
+              </div>
+              <div class="kpi">
+                <div>
+                  <div class="kpi-label">D1 Integrity</div>
+                  <div class="kpi-value" id="kpi-integrity">-</div>
+                  <div class="kpi-sub">Schema &amp; constraints</div>
+                </div>
+                <div class="kpi-icon"><svg class="icon"><use href="#i-database"/></svg></div>
+              </div>
+            </section>
+
+            <!-- PANEL 1: Blog & Changelog CMS -->
+            <section class="panel active" id="panel-cms">
+              <div class="grid-2">
+                <div class="card">
+                  <div class="card-head">
+                    <h2><svg class="icon"><use href="#i-edit"/></svg> <span id="cms-form-title">New Writeup</span></h2>
+                    <div class="row-inline">
+                      <button class="btn sm" id="btn-cms-preview">
+                        <svg class="icon icon-sm"><use href="#i-eye"/></svg> Preview
+                      </button>
+                      <button class="btn sm" id="btn-cms-reset">
+                        <svg class="icon icon-sm"><use href="#i-plus"/></svg> New Entry
+                      </button>
+                    </div>
+                  </div>
+                  <input type="hidden" id="cms-id" />
+                  <div class="field-grid">
+                    <div>
+                      <label for="cms-kind">Type</label>
+                      <select id="cms-kind">
+                        <option value="blog">Blog Post (/blog)</option>
+                        <option value="changelog">Changelog Release (/changelog)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="cms-status">Status</label>
+                      <select id="cms-status">
+                        <option value="published">Published (Live)</option>
+                        <option value="draft">Draft (Hidden)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <label for="cms-title">Title</label>
+                  <input id="cms-title" placeholder="Clear, direct title without em-dashes" />
+                  <div class="field-grid">
+                    <div>
+                      <label for="cms-slug">Slug (optional)</label>
+                      <input id="cms-slug" placeholder="auto-generated-from-title" />
+                    </div>
+                    <div>
+                      <label for="cms-version">Version Tag</label>
+                      <input id="cms-version" placeholder="e.g. v2.2.0" />
+                    </div>
+                    <div>
+                      <label for="cms-category">Category</label>
+                      <input id="cms-category" placeholder="Engineering, Release" />
+                    </div>
+                  </div>
+                  <label for="cms-summary">Summary (meta description and card excerpt)</label>
+                  <input id="cms-summary" placeholder="One clean sentence describing this writeup." />
+                  <label for="cms-body">Markdown Body</label>
+                  <textarea id="cms-body" placeholder="# Heading&#10;&#10;Write clean Markdown here. Headings, lists, bold, links, and fenced code blocks are supported."></textarea>
+                  <div id="cms-preview-box" class="preview-box" hidden></div>
+                  <div class="row-inline" style="margin-top:14px;justify-content:space-between;">
+                    <button class="btn primary" id="btn-cms-save">
+                      <svg class="icon icon-sm"><use href="#i-save"/></svg> Save &amp; Publish
+                    </button>
+                    <span class="muted" id="cms-status-msg"></span>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-head">
+                    <h2><svg class="icon"><use href="#i-newspaper"/></svg> Published &amp; Draft Writeups</h2>
+                    <div class="row-inline">
+                      <div class="search-wrap" style="min-width:170px;">
+                        <svg class="icon icon-sm"><use href="#i-search"/></svg>
+                        <input id="cms-search" type="search" placeholder="Search posts..." />
+                      </div>
+                      <select id="cms-filter" style="width:auto;">
+                        <option value="">All types</option>
+                        <option value="blog">Blog only</option>
+                        <option value="changelog">Changelog only</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr><th>Title</th><th>Type</th><th>Status</th><th>Actions</th></tr>
+                      </thead>
+                      <tbody id="cms-tbody"><tr><td colspan="4" class="muted">Loading writeups...</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- PANEL 2: Users & Roles -->
+            <section class="panel" id="panel-users">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-users"/></svg> Platform Users &amp; Access Roles</h2>
+                  <div class="search-wrap">
+                    <svg class="icon icon-sm"><use href="#i-search"/></svg>
+                    <input id="user-search" type="search" placeholder="Filter by name, email, or role..." />
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr><th>User</th><th>Platform Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody id="users-tbody"><tr><td colspan="5" class="muted">Loading users...</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <!-- PANEL 3: Workspaces & Sync -->
+            <section class="panel" id="panel-workspaces">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-building"/></svg> Workspaces, Org AI &amp; External Storage Sync</h2>
+                  <div class="row-inline">
+                    <div class="search-wrap">
+                      <svg class="icon icon-sm"><use href="#i-search"/></svg>
+                      <input id="ws-search" type="search" placeholder="Filter workspaces..." />
+                    </div>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr><th>Workspace</th><th>Kind</th><th>Members</th><th>Capabilities</th><th>Sync Target</th><th>Last Sync</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody id="workspaces-tbody"><tr><td colspan="7" class="muted">Loading workspaces...</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <!-- PANEL 4: Audit Log -->
+            <section class="panel" id="panel-audit">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-activity"/></svg> Platform Audit Log (Latest 100 Events)</h2>
+                  <div class="search-wrap">
+                    <svg class="icon icon-sm"><use href="#i-search"/></svg>
+                    <input id="audit-search" type="search" placeholder="Filter by actor, action, or scope..." />
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Scope</th><th>Detail</th></tr>
+                    </thead>
+                    <tbody id="audit-tbody"><tr><td colspan="5" class="muted">Loading audit events...</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <!-- PANEL 5: D1 Integrity -->
+            <section class="panel" id="panel-integrity">
+              <div class="grid-3" id="integrity-cards" style="margin-bottom:18px;"></div>
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-database"/></svg> Full D1 Integrity &amp; Migration Report</h2>
+                  <span class="pill" id="integrity-pill">Checking...</span>
+                </div>
+                <pre id="integrity-json">Loading...</pre>
+              </div>
+            </section>
+          </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </div>
+
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
     <script type="module">
       const TOKEN_STORE = "ugadocs.admin.token";
       let cachedUsers = [];
       let cachedPosts = [];
+      let cachedWorkspaces = [];
+      let cachedAudit = [];
+      let previewMode = false;
+
+      const TAB_TITLES = {
+        cms: "Blog & Changelog CMS",
+        users: "Users & Roles",
+        workspaces: "Workspaces & External Sync",
+        audit: "Platform Audit Log",
+        integrity: "D1 Database Integrity",
+      };
+
+      function toast(message, type = "info") {
+        const stack = document.getElementById("toast-stack");
+        const el = document.createElement("div");
+        el.className = `toast ${type}`;
+        el.textContent = message;
+        stack.appendChild(el);
+        setTimeout(() => el.remove(), 4200);
+      }
 
       function authHeaders() {
         const key = sessionStorage.getItem(TOKEN_STORE) || "";
@@ -279,45 +894,92 @@
         return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       }
 
-      document.querySelectorAll(".tab").forEach((btn) => {
+      function simpleMarkdown(md) {
+        return esc(md)
+          .replace(/^### (.*)$/gm, "<h3>$1</h3>")
+          .replace(/^## (.*)$/gm, "<h2>$1</h2>")
+          .replace(/^# (.*)$/gm, "<h1>$1</h1>")
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/`([^`]+)`/g, "<code>$1</code>")
+          .replace(/\n\n/g, "</p><p>")
+          .replace(/\n/g, "<br/>");
+      }
+
+      // Sidebar navigation
+      document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+          const tab = btn.dataset.tab;
+          document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.classList.remove("active"));
           document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
           btn.classList.add("active");
-          document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+          document.getElementById(`panel-${tab}`).classList.add("active");
+          document.getElementById("page-title").textContent = TAB_TITLES[tab] || "Ugadocs Admin";
+          document.getElementById("sidebar").classList.remove("open");
         });
       });
 
+      document.getElementById("btn-menu").addEventListener("click", () => {
+        document.getElementById("sidebar").classList.toggle("open");
+      });
+
+      // Auth actions
       document.getElementById("btn-login").addEventListener("click", async () => {
         const email = document.getElementById("login-email").value.trim();
         const password = document.getElementById("login-pass").value;
+        const errEl = document.getElementById("auth-error");
+        errEl.textContent = "";
         try {
           const res = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
           sessionStorage.setItem(TOKEN_STORE, res.token);
           document.getElementById("login-pass").value = "";
+          toast("Signed in successfully.", "ok");
           loadAll();
         } catch (err) {
-          alert(err.message);
+          errEl.textContent = err.message;
         }
+      });
+
+      ["login-email", "login-pass"].forEach((id) => {
+        document.getElementById(id).addEventListener("keydown", (e) => {
+          if (e.key === "Enter") document.getElementById("btn-login").click();
+        });
       });
 
       document.getElementById("btn-use-key").addEventListener("click", () => {
         const v = document.getElementById("admin-key-input").value.trim();
-        if (v) sessionStorage.setItem(TOKEN_STORE, v);
+        if (!v) return;
+        sessionStorage.setItem(TOKEN_STORE, v);
         document.getElementById("admin-key-input").value = "";
         loadAll();
       });
 
       document.getElementById("btn-signout").addEventListener("click", () => {
         sessionStorage.removeItem(TOKEN_STORE);
+        toast("Signed out.");
         loadAll();
       });
 
-      document.getElementById("btn-refresh").addEventListener("click", loadAll);
+      document.getElementById("btn-refresh").addEventListener("click", () => loadAll(true));
+
+      // CMS Preview toggle
+      document.getElementById("btn-cms-preview").addEventListener("click", () => {
+        previewMode = !previewMode;
+        const ta = document.getElementById("cms-body");
+        const box = document.getElementById("cms-preview-box");
+        const btn = document.getElementById("btn-cms-preview");
+        ta.hidden = previewMode;
+        box.hidden = !previewMode;
+        if (previewMode) {
+          box.innerHTML = `<p>${simpleMarkdown(ta.value || "_Nothing written yet._")}</p>`;
+          btn.innerHTML = '<svg class="icon icon-sm"><use href="#i-edit"/></svg> Edit Markdown';
+        } else {
+          btn.innerHTML = '<svg class="icon icon-sm"><use href="#i-eye"/></svg> Preview';
+        }
+      });
 
       function resetCmsForm() {
         document.getElementById("cms-id").value = "";
-        document.getElementById("cms-form-title").textContent = "New Writeup (Blog or Changelog)";
+        document.getElementById("cms-form-title").textContent = "New Writeup";
         document.getElementById("cms-title").value = "";
         document.getElementById("cms-slug").value = "";
         document.getElementById("cms-version").value = "";
@@ -326,6 +988,7 @@
         document.getElementById("cms-body").value = "";
         document.getElementById("cms-status").value = "published";
         document.getElementById("cms-status-msg").textContent = "";
+        if (previewMode) document.getElementById("btn-cms-preview").click();
       }
       document.getElementById("btn-cms-reset").addEventListener("click", resetCmsForm);
 
@@ -342,41 +1005,57 @@
           summary: document.getElementById("cms-summary").value.trim(),
           bodyMarkdown: document.getElementById("cms-body").value,
         };
+        if (!payload.title) {
+          toast("Title is required.", "error");
+          return;
+        }
         msg.textContent = "Saving...";
         try {
           if (id) {
             await api(`/api/v1/admin/cms/posts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) });
-            msg.textContent = "Updated.";
+            msg.textContent = "Saved.";
+            toast("Writeup updated.", "ok");
           } else {
             await api("/api/v1/admin/cms/posts", { method: "POST", body: JSON.stringify(payload) });
-            msg.textContent = "Created.";
+            msg.textContent = "Published.";
+            toast("Writeup created.", "ok");
             resetCmsForm();
           }
           loadAll();
         } catch (err) {
-          msg.textContent = `Error: ${err.message}`;
+          msg.textContent = err.message;
+          toast(err.message, "error");
         }
       });
 
       function renderCmsTable() {
         const filter = document.getElementById("cms-filter").value;
-        const rows = filter ? cachedPosts.filter((p) => p.kind === filter) : cachedPosts;
+        const q = document.getElementById("cms-search").value.trim().toLowerCase();
+        let rows = filter ? cachedPosts.filter((p) => p.kind === filter) : cachedPosts;
+        if (q) rows = rows.filter((p) => (p.title || "").toLowerCase().includes(q) || (p.slug || "").toLowerCase().includes(q));
         const tbody = document.getElementById("cms-tbody");
         if (!rows.length) {
-          tbody.innerHTML = '<tr><td colspan="4" class="muted">No writeups yet. Create one on the left.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="4" class="muted">No matching writeups. Create one on the left.</td></tr>';
           return;
         }
         tbody.innerHTML = rows
           .map((p) => {
-            const liveUrl = p.kind === "blog" ? `https://ugadocs.dev/blog/${encodeURIComponent(p.slug)}` : `https://ugadocs.dev/changelog#${encodeURIComponent(p.slug)}`;
+            const liveUrl = p.kind === "blog"
+              ? `https://ugadocs.dev/blog/${encodeURIComponent(p.slug)}`
+              : `https://ugadocs.dev/changelog#${encodeURIComponent(p.slug)}`;
             return `<tr>
-              <td><strong>${esc(p.title)}</strong><div class="muted"><code>${esc(p.slug)}</code> ${p.version_tag ? `<span class="pill">${esc(p.version_tag)}</span>` : ""}</div></td>
-              <td><span class="pill ${p.kind === "blog" ? "" : "warn"}">${esc(p.kind)}</span></td>
-              <td><span class="pill ${p.status === "published" ? "" : "warn"}">${esc(p.status)}</span></td>
-              <td class="row-inline">
-                <button class="btn sm" data-edit-post="${esc(p.id)}">Edit</button>
-                ${p.status === "published" ? `<a class="btn sm" href="${liveUrl}" target="_blank" rel="noopener">View</a>` : ""}
-                <button class="btn sm danger" data-del-post="${esc(p.id)}">Delete</button>
+              <td>
+                <strong>${esc(p.title)}</strong>
+                <div class="muted" style="margin-top:2px;"><code>${esc(p.slug)}</code> ${p.version_tag ? `<span class="pill blue">${esc(p.version_tag)}</span>` : ""}</div>
+              </td>
+              <td><span class="pill ${p.kind === "blog" ? "blue" : "warn"}">${esc(p.kind)}</span></td>
+              <td><span class="pill ${p.status === "published" ? "" : "neutral"}">${esc(p.status)}</span></td>
+              <td>
+                <div class="row-inline">
+                  <button class="btn sm" data-edit-post="${esc(p.id)}" title="Edit"><svg class="icon icon-sm"><use href="#i-edit"/></svg> Edit</button>
+                  ${p.status === "published" ? `<a class="btn sm" href="${liveUrl}" target="_blank" rel="noopener" title="Open live"><svg class="icon icon-sm"><use href="#i-external"/></svg></a>` : ""}
+                  <button class="btn sm danger" data-del-post="${esc(p.id)}" title="Delete"><svg class="icon icon-sm"><use href="#i-trash"/></svg></button>
+                </div>
               </td>
             </tr>`;
           })
@@ -396,23 +1075,35 @@
             document.getElementById("cms-category").value = p.category || "";
             document.getElementById("cms-summary").value = p.summary || "";
             document.getElementById("cms-body").value = p.body_markdown || "";
+            if (previewMode) document.getElementById("btn-cms-preview").click();
           });
         });
 
         tbody.querySelectorAll("[data-del-post]").forEach((btn) => {
           btn.addEventListener("click", async () => {
             if (!confirm("Delete this CMS post permanently?")) return;
-            await api(`/api/v1/admin/cms/posts/${encodeURIComponent(btn.dataset.delPost)}`, { method: "DELETE" });
-            loadAll();
+            try {
+              await api(`/api/v1/admin/cms/posts/${encodeURIComponent(btn.dataset.delPost)}`, { method: "DELETE" });
+              toast("Post deleted.", "ok");
+              loadAll();
+            } catch (err) {
+              toast(err.message, "error");
+            }
           });
         });
       }
       document.getElementById("cms-filter").addEventListener("change", renderCmsTable);
+      document.getElementById("cms-search").addEventListener("input", renderCmsTable);
 
       function renderUsers(filter = "") {
         const tbody = document.getElementById("users-tbody");
         const q = filter.trim().toLowerCase();
-        const rows = q ? cachedUsers.filter((u) => u.email.toLowerCase().includes(q) || u.name.toLowerCase().includes(q)) : cachedUsers;
+        const rows = q
+          ? cachedUsers.filter((u) =>
+              (u.email || "").toLowerCase().includes(q) ||
+              (u.name || "").toLowerCase().includes(q) ||
+              (u.platformRole || "").toLowerCase().includes(q))
+          : cachedUsers;
         if (!rows.length) {
           tbody.innerHTML = '<tr><td colspan="5" class="muted">No matching users.</td></tr>';
           return;
@@ -420,9 +1111,12 @@
         tbody.innerHTML = rows
           .map(
             (u) => `<tr>
-              <td><strong>${esc(u.name)}</strong><div class="muted">${esc(u.email)}</div></td>
               <td>
-                <select data-role-user="${esc(u.id)}">
+                <strong>${esc(u.name)}</strong>
+                <div class="muted">${esc(u.email)}</div>
+              </td>
+              <td>
+                <select data-role-user="${esc(u.id)}" style="width:auto;min-width:130px;">
                   <option value="user" ${u.platformRole === "user" ? "selected" : ""}>user</option>
                   <option value="admin" ${u.platformRole === "admin" ? "selected" : ""}>admin</option>
                   <option value="superadmin" ${u.platformRole === "superadmin" ? "selected" : ""}>superadmin</option>
@@ -438,6 +1132,7 @@
             </tr>`,
           )
           .join("");
+
         tbody.querySelectorAll("[data-role-user]").forEach((sel) => {
           sel.addEventListener("change", async () => {
             try {
@@ -445,13 +1140,15 @@
                 method: "PATCH",
                 body: JSON.stringify({ platformRole: sel.value }),
               });
+              toast(`Role updated to ${sel.value}.`, "ok");
               loadAll();
             } catch (err) {
-              alert(err.message);
+              toast(err.message, "error");
               loadAll();
             }
           });
         });
+
         tbody.querySelectorAll("[data-toggle-user]").forEach((btn) => {
           btn.addEventListener("click", async () => {
             try {
@@ -459,25 +1156,111 @@
                 method: "PATCH",
                 body: JSON.stringify({ status: btn.dataset.nextStatus }),
               });
+              toast(`User status set to ${btn.dataset.nextStatus}.`, "ok");
               loadAll();
             } catch (err) {
-              alert(err.message);
+              toast(err.message, "error");
             }
           });
         });
       }
       document.getElementById("user-search").addEventListener("input", (e) => renderUsers(e.target.value));
 
-      async function loadAll() {
-        const banner = document.getElementById("auth-banner");
+      function renderWorkspaces(filter = "") {
+        const wsTbody = document.getElementById("workspaces-tbody");
+        const q = filter.trim().toLowerCase();
+        const rows = q
+          ? cachedWorkspaces.filter((w) => (w.name || "").toLowerCase().includes(q) || (w.slug || w.id || "").toLowerCase().includes(q))
+          : cachedWorkspaces;
+        if (!rows.length) {
+          wsTbody.innerHTML = '<tr><td colspan="7" class="muted">No matching workspaces.</td></tr>';
+          return;
+        }
+        wsTbody.innerHTML = rows
+          .map(
+            (w) => `<tr>
+              <td><strong>${esc(w.name)}</strong><div class="muted"><code>${esc(w.slug || w.id)}</code></div></td>
+              <td><span class="pill ${w.kind === "team" ? "blue" : "neutral"}">${esc(w.kind)}</span></td>
+              <td>${w.members}</td>
+              <td>
+                ${w.orgAiConfigured ? '<span class="pill">Org AI</span>' : '<span class="pill neutral">BYOK</span>'}
+                ${w.mailConfigured ? '<span class="pill blue">Mail</span>' : ""}
+              </td>
+              <td>${w.storageTarget ? `<code>${esc(w.storageTarget.kind)}</code><div class="muted">${esc(w.storageTarget.bucketOrSchema)}</div>` : '<span class="muted">Default R2</span>'}</td>
+              <td class="muted">${w.storageTarget?.lastSyncStatus ? `<span class="pill ${w.storageTarget.lastSyncStatus === "ok" ? "" : "warn"}">${esc(w.storageTarget.lastSyncStatus)}</span><div style="margin-top:2px;">${esc((w.storageTarget.lastSyncAt || "").slice(0, 19).replace("T", " "))}</div>` : "-"}</td>
+              <td>
+                <button class="btn sm" data-sync-ws="${esc(w.id)}" ${w.storageTarget?.enabled ? "" : "disabled"}>
+                  <svg class="icon icon-sm"><use href="#i-refresh"/></svg> Sync Now
+                </button>
+              </td>
+            </tr>`,
+          )
+          .join("");
+
+        wsTbody.querySelectorAll("[data-sync-ws]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            toast("Syncing workspace documents...");
+            try {
+              const res = await api(`/api/v1/admin/workspaces/${encodeURIComponent(btn.dataset.syncWs)}/sync`, { method: "POST" });
+              toast(`Synced ${res.synced}/${res.totalDocuments} documents (${res.failed} failed).`, res.failed ? "error" : "ok");
+              loadAll();
+            } catch (err) {
+              toast(`Sync error: ${err.message}`, "error");
+              btn.disabled = false;
+            }
+          });
+        });
+      }
+      document.getElementById("ws-search").addEventListener("input", (e) => renderWorkspaces(e.target.value));
+
+      function renderAudit(filter = "") {
+        const auditTbody = document.getElementById("audit-tbody");
+        const q = filter.trim().toLowerCase();
+        const rows = q
+          ? cachedAudit.filter((e) =>
+              (e.actorLabel || "").toLowerCase().includes(q) ||
+              (e.action || "").toLowerCase().includes(q) ||
+              (e.workspaceId || "").toLowerCase().includes(q))
+          : cachedAudit;
+        auditTbody.innerHTML = rows.length
+          ? rows
+              .map(
+                (e) => `<tr>
+                  <td class="muted" style="white-space:nowrap;">${esc((e.createdAt || "").slice(0, 19).replace("T", " "))}</td>
+                  <td><strong>${esc(e.actorLabel)}</strong></td>
+                  <td><code>${esc(e.action)}</code></td>
+                  <td class="muted">${e.workspaceId ? `<code>${esc(e.workspaceId)}</code>` : ""} ${e.documentId ? `<code>${esc(e.documentId)}</code>` : ""}</td>
+                  <td><code>${esc(JSON.stringify(e.detail || {}).slice(0, 120))}</code></td>
+                </tr>`,
+              )
+              .join("")
+          : '<tr><td colspan="5" class="muted">No matching audit events.</td></tr>';
+      }
+      document.getElementById("audit-search").addEventListener("input", (e) => renderAudit(e.target.value));
+
+      async function loadAll(notify = false) {
+        const gate = document.getElementById("auth-gate");
+        const body = document.getElementById("dashboard-body");
         const idEl = document.getElementById("admin-identity");
         const subEl = document.getElementById("admin-sub");
-        banner.classList.remove("error");
+        const avEl = document.getElementById("admin-avatar");
+        const signOutBtn = document.getElementById("btn-signout");
+
         try {
           const me = await api("/api/auth/me");
           const p = me.principal;
-          idEl.textContent = `${p.name} (${p.platformRole || p.kind})`;
-          subEl.textContent = "Superadmin session active on isolated admin worker.";
+          const isSuper = p.kind === "api-key" || p.platformRole === "superadmin" || p.platformRole === "admin";
+          if (!isSuper) {
+            throw new Error("Account does not hold superadmin privileges.");
+          }
+
+          gate.hidden = true;
+          body.hidden = false;
+          signOutBtn.style.display = "inline-flex";
+          idEl.textContent = p.name || "Superadmin";
+          subEl.textContent = `${p.platformRole || p.kind} · Active session`;
+          avEl.textContent = (p.name || "SA").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "SA";
 
           const [usersRes, wsRes, auditRes, migRes, cmsRes] = await Promise.all([
             api("/api/v1/admin/users"),
@@ -489,72 +1272,64 @@
 
           cachedUsers = usersRes.users || [];
           cachedPosts = cmsRes.posts || [];
+          cachedWorkspaces = wsRes.workspaces || [];
+          cachedAudit = auditRes.events || [];
+
           renderUsers(document.getElementById("user-search").value);
           renderCmsTable();
+          renderWorkspaces(document.getElementById("ws-search").value);
+          renderAudit(document.getElementById("audit-search").value);
 
-          const workspaces = wsRes.workspaces || [];
           const docCount = (migRes.counts || []).find((c) => c.table === "documents")?.count ?? 0;
-          const syncCount = workspaces.filter((w) => w.storageTarget && w.storageTarget.enabled).length;
+          const syncCount = cachedWorkspaces.filter((w) => w.storageTarget && w.storageTarget.enabled).length;
+          const activeUsers = cachedUsers.filter((u) => u.status === "active").length;
+          const publishedPosts = cachedPosts.filter((p) => p.status === "published").length;
 
           document.getElementById("kpi-users").textContent = String(cachedUsers.length);
-          document.getElementById("kpi-workspaces").textContent = String(workspaces.length);
+          document.getElementById("kpi-users-sub").textContent = `${activeUsers} active`;
+          document.getElementById("kpi-workspaces").textContent = String(cachedWorkspaces.length);
+          document.getElementById("kpi-ws-sub").textContent = `${cachedWorkspaces.filter((w) => w.kind === "team").length} team`;
           document.getElementById("kpi-docs").textContent = String(docCount);
           document.getElementById("kpi-cms").textContent = String(cachedPosts.length);
+          document.getElementById("kpi-cms-sub").textContent = `${publishedPosts} published`;
           document.getElementById("kpi-sync").textContent = String(syncCount);
-          document.getElementById("kpi-integrity").textContent = migRes.integrity?.ok ? "OK" : "Check";
+          document.getElementById("kpi-integrity").textContent = migRes.integrity?.ok ? "Healthy" : "Check";
 
-          const wsTbody = document.getElementById("workspaces-tbody");
-          wsTbody.innerHTML = workspaces
+          document.getElementById("nav-count-cms").textContent = String(cachedPosts.length);
+          document.getElementById("nav-count-users").textContent = String(cachedUsers.length);
+          document.getElementById("nav-count-ws").textContent = String(cachedWorkspaces.length);
+          document.getElementById("nav-count-audit").textContent = String(cachedAudit.length);
+          document.getElementById("nav-count-integrity").textContent = migRes.integrity?.ok ? "OK" : "!";
+
+          // Structured integrity cards
+          const intCards = document.getElementById("integrity-cards");
+          intCards.innerHTML = (migRes.counts || [])
             .map(
-              (w) => `<tr>
-                <td><strong>${esc(w.name)}</strong><div class="muted"><code>${esc(w.slug || w.id)}</code></div></td>
-                <td><span class="pill ${w.kind === "team" ? "" : "warn"}">${esc(w.kind)}</span></td>
-                <td>${w.members}</td>
-                <td>${w.orgAiConfigured ? '<span class="pill">Org AI</span>' : '<span class="muted">BYOK</span>'} ${w.mailConfigured ? '<span class="pill">Mail</span>' : ""}</td>
-                <td>${w.storageTarget ? `<code>${esc(w.storageTarget.kind)}</code><div class="muted">${esc(w.storageTarget.bucketOrSchema)}</div>` : '<span class="muted">Default R2</span>'}</td>
-                <td class="muted">${w.storageTarget?.lastSyncStatus ? `${esc(w.storageTarget.lastSyncStatus)}<div>${esc((w.storageTarget.lastSyncAt || "").slice(0, 19).replace("T", " "))}</div>` : "-"}</td>
-                <td><button class="btn sm" data-sync-ws="${esc(w.id)}" ${w.storageTarget?.enabled ? "" : "disabled"}>Sync Now</button></td>
-              </tr>`,
+              (c) => `<div class="kpi">
+                <div>
+                  <div class="kpi-label">${esc(c.table)}</div>
+                  <div class="kpi-value">${esc(c.count)}</div>
+                </div>
+                <div class="kpi-icon"><svg class="icon"><use href="#i-database"/></svg></div>
+              </div>`,
             )
             .join("");
 
-          wsTbody.querySelectorAll("[data-sync-ws]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              const fb = document.getElementById("sync-feedback");
-              btn.disabled = true;
-              fb.textContent = "Syncing workspace documents...";
-              try {
-                const res = await api(`/api/v1/admin/workspaces/${encodeURIComponent(btn.dataset.syncWs)}/sync`, { method: "POST" });
-                fb.textContent = `Synced ${res.synced}/${res.totalDocuments} documents (${res.failed} failed).`;
-                loadAll();
-              } catch (err) {
-                fb.textContent = `Sync error: ${err.message}`;
-                btn.disabled = false;
-              }
-            });
-          });
-
-          const auditTbody = document.getElementById("audit-tbody");
-          const events = auditRes.events || [];
-          auditTbody.innerHTML = events.length
-            ? events
-                .map(
-                  (e) => `<tr>
-                    <td class="muted">${esc((e.createdAt || "").slice(0, 19).replace("T", " "))}</td>
-                    <td>${esc(e.actorLabel)}</td>
-                    <td><code>${esc(e.action)}</code></td>
-                    <td class="muted">${e.workspaceId ? `<code>${esc(e.workspaceId)}</code>` : ""} ${e.documentId ? `<code>${esc(e.documentId)}</code>` : ""}</td>
-                    <td><code>${esc(JSON.stringify(e.detail || {}).slice(0, 120))}</code></td>
-                  </tr>`,
-                )
-                .join("")
-            : '<tr><td colspan="5" class="muted">No audit events recorded yet.</td></tr>';
-
+          const pill = document.getElementById("integrity-pill");
+          pill.textContent = migRes.integrity?.ok ? "Integrity OK" : "Issues Detected";
+          pill.className = `pill ${migRes.integrity?.ok ? "" : "danger"}`;
           document.getElementById("integrity-json").textContent = JSON.stringify(migRes, null, 2);
+
+          if (notify) toast("Dashboard refreshed.", "ok");
         } catch (err) {
-          banner.classList.add("error");
-          idEl.textContent = "Superadmin sign-in required";
-          subEl.textContent = `${err.message}: sign in with your superadmin account or master API key.`;
+          gate.hidden = false;
+          body.hidden = true;
+          signOutBtn.style.display = "none";
+          idEl.textContent = "Not signed in";
+          subEl.textContent = "Superadmin authentication required";
+          if (sessionStorage.getItem(TOKEN_STORE)) {
+            document.getElementById("auth-error").textContent = err.message;
+          }
         }
       }
 
