@@ -1,0 +1,162 @@
+# Cloudflare Worker pipeline for `cloudflare/` (UgaDocs on Workers + D1 + R2 + DOs).
+#
+# Gates, in order:
+#   1. verify   reproducible install, typecheck, unit tests (real SQLite migrations),
+#               migration listing, asset staging, worker bundle dry run.
+#   2. migrate  main only: apply D1 migrations to the production database. This is
+#               the ONLY place `wrangler d1 migrations apply --remote` runs.
+#   3. deploy   main only: publish the Worker after verify and migrate succeed.
+#
+# Secrets (repository or `production` environment): CLOUDFLARE_API_TOKEN,
+# CLOUDFLARE_ACCOUNT_ID. They are passed as env to single steps only, never
+# echoed, never written to artifacts. Pull requests from forks run `verify` only,
+# which needs no secrets.
+#
+# The D1 database is the dedicated UgaDocs database `ugadocs-metadata`
+# (d465cc81-3b2a-47d3-9e8d-bbd500a92da6) configured in `cloudflare/wrangler.jsonc`.
+# Never point this workflow at another project's database.
+
+name: Cloudflare Worker
+
+on:
+  pull_request:
+    paths:
+      - "cloudflare/**"
+      - ".github/workflows/cloudflare.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "cloudflare/**"
+      - ".github/workflows/cloudflare.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    working-directory: cloudflare
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: cloudflare/package-lock.json
+
+      - name: Install dependencies (reproducible)
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run typecheck
+
+      - name: Unit tests (migrations run against real SQLite)
+        run: npm test
+
+      - name: List D1 migrations against a local database
+        run: npx wrangler d1 migrations list ugadocs-metadata --local
+
+      - name: Stage static assets
+        run: npm run stage
+
+      - name: Worker bundle dry run
+        run: npx wrangler deploy --dry-run --outdir dist-dry-run
+
+      - name: Verify the bundle contains no secrets
+        shell: bash
+        run: |
+          # A crude but honest guard: the bundle must not contain a live token, an
+          # API key value, or a .env file's contents. Placeholder words are fine.
+          if grep -rIlE "(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|UGADOCS_API_KEY|GRANT_SIGNING_SECRET)=" dist-dry-run; then
+            echo "::error::secret assignment found in the built bundle"
+            exit 1
+          fi
+          echo "no secret assignments in the bundle"
+
+  migrate:
+    name: d1-migrate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: cloudflare/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Require Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set as secrets (environment: production)."
+            exit 1
+          fi
+          echo "credentials present"
+
+      - name: Show pending D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations list ugadocs-metadata --remote
+
+      - name: Apply D1 migrations (production)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply ugadocs-metadata --remote
+
+  deploy:
+    name: deploy
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [verify, migrate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: cloudflare/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Stage static assets
+        run: npm run stage
+
+      - name: Deploy the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy

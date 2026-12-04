@@ -222,6 +222,8 @@ export class CollaborationRoom extends DurableObject<Env> {
     name: string;
     author: string;
     created_at: string;
+    r2Key: string | null;
+    sizeBytes: number;
   }> {
     const id = randomId("ver");
     const createdAt = new Date().toISOString();
@@ -251,6 +253,44 @@ export class CollaborationRoom extends DurableObject<Env> {
       name: input.name || `Revision ${input.revision}`,
       author: input.author || "Collaborator",
       created_at: createdAt,
+      r2Key: storedValue.startsWith("r2:") ? storedValue.slice(3) : null,
+      sizeBytes: base64ByteLength(input.bytesBase64),
+    };
+  }
+
+  // -----------------------------------------------------------------------
+  // Migration support (Durable Object -> D1 metadata). Read-only.
+  // -----------------------------------------------------------------------
+
+  async exportAll(): Promise<{
+    snapshot: { revision: number; bytesBase64: string } | null;
+    versions: Array<{ id: string; revision: number; name: string; author: string; bytesBase64: string; created_at: string }>;
+    chat: Array<{ id: string; author: string; role: string; body: string; created_at: string }>;
+    journalLength: number;
+    counts: Record<string, number>;
+  }> {
+    const snapshot = await this.getSnapshot(0);
+    const versions = this.ctx.storage.sql
+      .exec<VersionRow>("SELECT * FROM versions ORDER BY created_at ASC LIMIT 5000")
+      .toArray()
+      .map((r) => ({
+        id: r.id,
+        revision: Number(r.revision),
+        name: r.name,
+        author: r.author,
+        bytesBase64: r.bytes_b64,
+        created_at: r.created_at,
+      }));
+    const chat = await this.listChat();
+    const journalLength = Number(
+      this.ctx.storage.sql.exec<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM op_journal").one().cnt,
+    );
+    return {
+      snapshot,
+      versions,
+      chat,
+      journalLength,
+      counts: { versions: versions.length, chat: chat.length, journal: journalLength },
     };
   }
 
@@ -311,4 +351,10 @@ export class CollaborationRoom extends DurableObject<Env> {
     }
     return msg;
   }
+}
+
+function base64ByteLength(b64: string): number {
+  if (!b64) return 0;
+  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((b64.length * 3) / 4) - padding);
 }

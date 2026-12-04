@@ -14918,7 +14918,7 @@ body.phone-mode .plugin-panel { height: 55vh; }
   align-items: center;
   gap: var(--space-1);
   block-size: var(--h-tool);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--r-sm);
   background: var(--accent-soft);
@@ -14926,8 +14926,12 @@ body.phone-mode .plugin-panel { height: 55vh; }
   font: inherit;
   font-size: var(--fs-md);
   font-weight: var(--fw-medium);
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
+/* Avoid stacking a duplicate AI group in the Home ribbon directly beneath the header button. */
+body:has(#aiHeaderBtn:not([hidden])) #homeAiGroup { display: none; }
 .ai-header-btn[hidden] { display: none; }
 .ai-header-btn .ms { font-size: var(--icon-sm); }
 .ai-header-btn:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }

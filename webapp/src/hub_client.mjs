@@ -463,31 +463,14 @@ function bootBrowserHubIntegration() {
   // 2. Install `globalThis.OPENDOC_COLLABORATION`
   globalThis.OPENDOC_COLLABORATION = client.collaborationProvider;
 
-  // 3. Configure `opendoc.ai.provider` in localStorage to point at the self-hosted Hub AI
-  //    proxy if the user has not already configured a custom provider.
-  try {
-    const existingAi = window.localStorage.getItem("opendoc.ai.provider");
-    if (!existingAi) {
-      window.localStorage.setItem(
-        "opendoc.ai.provider",
-        JSON.stringify({
-          enabled: true,
-          preset: "custom",
-          baseUrl: `${origin}/api/ai`,
-          model: "opendoc-local-assistant-v1",
-          editMode: "suggest",
-        }),
-      );
-    }
-  } catch {
-    // Blocked site storage.
-  }
+  // 3. Do NOT auto-inject a synthetic localStorage AI provider: Ugadocs AI accepts
+  //    only an organisationally configured host provider or a user's own personal AI
+  //    configured in Settings.
 
-  // 4. Install `window.opendoc` directory and AI hooks once `window.opendoc` is ready.
+  // 4. Install `window.opendoc` directory and hub hooks once `window.opendoc` is ready.
   const attachOpendocHooks = () => {
     window.opendoc = window.opendoc || {};
     window.opendoc.directory = client.directoryProvider;
-    window.opendoc.aiProvider = client.aiProvider;
     window.opendoc.hub = client;
   };
   attachOpendocHooks();
@@ -516,7 +499,11 @@ function mountHubBar(client, user) {
 
   const userSpan = document.createElement("span");
   userSpan.style.color = "#cbd5e1";
-  userSpan.textContent = user ? `${user.name} (${user.usage.ai_requests}/${user.quotas.max_ai_requests} AI)` : "Guest";
+  userSpan.textContent = user
+    ? user.usage && user.quotas
+      ? `${user.name} (${user.usage.ai_requests}/${user.quotas.max_ai_requests} AI)`
+      : user.name || "Signed in"
+    : "Guest";
 
   const chatBtn = document.createElement("button");
   chatBtn.type = "button";

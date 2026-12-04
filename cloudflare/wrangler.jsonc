@@ -24,6 +24,7 @@
     "directory": "./dist/public",
     "binding": "ASSETS",
     "html_handling": "none",
+    "not_found_handling": "404-page",
     "run_worker_first": [
       "/",
       "/api/*",
@@ -37,11 +38,15 @@
       "/ecosystem/*",
       "/docs",
       "/docs/*",
+      "/blog",
+      "/blog/*",
+      "/changelog",
       "/sdk/ugadocs.mjs",
       "/sdk/opendoc-ecosystem.mjs",
       "/pkg/*.wasm",
       "/pkg-pdf/*.wasm",
       "/health",
+      "/healthz",
       "/.well-known/*"
     ]
   },

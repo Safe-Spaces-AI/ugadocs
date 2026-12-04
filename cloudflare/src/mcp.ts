@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Ugadocs Remote MCP Server (Streamable HTTP) with RBAC and Cloudflare Code Mode.
+//
+// Every tool resolves the caller's role from D1 (workspace membership and the
+// document's own row), exactly like the HTTP API. An MCP client with a scoped
+// agent token cannot reach a workspace or document the token does not cover.
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getAgentByName } from "agents";
 import { createMcpHandler } from "agents/mcp";
 import { z } from "zod";
-import { runAiCompletion, type AiProviderId } from "./ai.ts";
+import { hasOrgAiConfig, orgAiConfigFromEnv, runAiCompletion, type AiProviderId } from "./ai.ts";
+import { roleRank, type Principal } from "./auth/service.ts";
+import { delegableRole, effectiveDocumentRole, resolveWorkspaceByName } from "./authorization.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
-import type { AuthPrincipal } from "./durable-objects/ugadocs-auth.ts";
+import { D1Store } from "./db/d1.ts";
+import { DocumentsService } from "./documents/service.ts";
 import { hasScope } from "./security.ts";
 import { r2ListFiles } from "./storage/r2.ts";
 import type { EmbedRole, FieldDefinition, FieldKind, JsonValue } from "./types.ts";
@@ -29,17 +35,20 @@ const FIELD_KIND_ENUM = z.enum([
 const ROLE_ENUM = z.enum(["viewer", "commenter", "suggester", "editor", "owner"]);
 
 const AI_PROVIDER_ENUM = z.enum([
-  "workers-ai",
+  "org",
   "gemini",
   "openai",
   "anthropic",
   "copilot",
   "self-hosted",
-  "sovereign-builtin",
 ]);
 
-function getWorkspaceAgent(env: Env, workspaceId = "default") {
-  return getAgentByName(env.OPENDOC_AGENT, workspaceId || "default");
+function db(env: Env): D1Store {
+  return new D1Store(env.UGADOCS_DB);
+}
+
+function documents(env: Env): DocumentsService {
+  return new DocumentsService(db(env), env.UGADOCS_R2 ?? null, () => null);
 }
 
 function jsonText(value: unknown) {
@@ -55,10 +64,31 @@ function denied(message: string) {
   };
 }
 
+/** Resolves a document and the caller's role on it, or a refusal message. */
+async function openDocument(
+  env: Env,
+  principal: Principal,
+  documentId: string,
+  requiredRole: EmbedRole,
+): Promise<{ ok: true; doc: NonNullable<Awaited<ReturnType<DocumentsService["getDocument"]>>>; role: EmbedRole } | { ok: false; message: string }> {
+  const store = db(env);
+  const service = documents(env);
+  const doc = await service.getDocument(documentId);
+  if (!doc) return { ok: false, message: `Document "${documentId}" not found.` };
+  const row = await store.getDocumentById(documentId);
+  if (!row) return { ok: false, message: `Document "${documentId}" not found.` };
+  const role = await effectiveDocumentRole(store, principal, row);
+  if (!role) return { ok: false, message: `Document "${documentId}" not found.` };
+  if (roleRank(role) < roleRank(requiredRole)) {
+    return { ok: false, message: `Requires "${requiredRole}" on this document; the caller holds "${role}".` };
+  }
+  return { ok: true, doc, role };
+}
+
 /**
  * Create a fresh per-request Ugadocs MCP server instance with RBAC & Code Mode.
  */
-export function createUgadocsMcpServer(env: Env, origin: string, principal: AuthPrincipal): McpServer {
+export function createUgadocsMcpServer(env: Env, origin: string, principal: Principal): McpServer {
   const server = new McpServer({
     name: "ugadocs-agentic-ecosystem",
     version: env.ECOSYSTEM_VERSION || "2.0.0",
@@ -79,19 +109,24 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
 
   server.tool(
     "codemode_execute",
-    "Execute a multi-step Ugadocs tool pipeline in a single isolated round-trip with $stepId.field bindings and per-step RBAC enforcement.",
+    "Execute a multi-step Ugadocs tool pipeline in a single isolated round-trip with $stepId.field bindings, dryRun validation, and per-step RBAC enforcement.",
     {
       workspaceId: z.string().optional().describe("Default workspace identifier."),
+      dryRun: z.boolean().optional().describe("Validate step IDs, tools, and RBAC scopes without mutating state."),
       steps: z
         .array(
           z.object({
-            id: z.string().min(1).describe("Step identifier referenced by later steps as $id.path."),
+            id: z.string().min(1).describe("Unique step identifier referenced by later steps as $id.path."),
             tool: z.enum([
+              "listWorkspaces",
               "listDocuments",
               "createDocument",
               "getDocument",
               "updateDocument",
+              "deleteDocument",
+              "listVersions",
               "listFields",
+              "extractFields",
               "upsertFields",
               "fillFields",
               "addComment",
@@ -104,23 +139,90 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
         .min(1)
         .max(20),
     },
-    async ({ workspaceId, steps }) => {
+    async ({ workspaceId, dryRun, steps }) => {
       if (!hasScope(principal.scopes, "codemode:exec")) {
         return denied('RBAC denied: token lacks "codemode:exec" scope.');
       }
-      const result = await executeCodeModePlan(
-        env,
-        principal,
-        steps as CodeModeStep[],
-        workspaceId || principal.workspaceId || "default",
-      );
-      return jsonText(result);
+      try {
+        const result = await executeCodeModePlan(
+          env,
+          principal,
+          steps as CodeModeStep[],
+          workspaceId || principal.workspaceId || "default",
+          { dryRun: Boolean(dryRun) },
+        );
+        return jsonText(result);
+      } catch (err) {
+        return denied(err instanceof Error ? err.message : String(err));
+      }
     },
   );
 
   // -------------------------------------------------------------------------
-  // Standard Document, Field, Storage, AI & Embed Tools
+  // Workspace, Document, Field, Storage, AI & Embed Tools
   // -------------------------------------------------------------------------
+
+  server.tool(
+    "list_workspaces",
+    "List the personal and team workspaces the caller can access, including Organisational AI status.",
+    {},
+    async () => {
+      if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
+      const rows =
+        principal.kind === "user"
+          ? await db(env).listWorkspacesForUser(principal.id)
+          : (await db(env).listAllWorkspaces(200)).map((w) => ({ ...w, member_role: "owner" }));
+      return jsonText({
+        workspaces: rows.map((w) => ({
+          id: w.id,
+          name: w.name,
+          slug: w.slug,
+          kind: w.kind || "personal",
+          role: w.member_role || "owner",
+          orgAiConfigured: Boolean(w.org_ai_base_url),
+        })),
+      });
+    },
+  );
+
+  server.tool(
+    "delete_document",
+    "Soft-delete a Ugadocs document (requires owner role on the document).",
+    {
+      documentId: z.string().min(1).describe("Document ID to delete."),
+    },
+    async ({ documentId }) => {
+      if (!hasScope(principal.scopes, "documents:write")) return denied('RBAC denied: requires "documents:write".');
+      const opened = await openDocument(env, principal, documentId, "owner");
+      if (!opened.ok) return denied(opened.message);
+      const { deleted } = await documents(env).deleteDocument(documentId, `mcp:${principal.name}`, principal.id);
+      return jsonText({ deleted, documentId });
+    },
+  );
+
+  server.tool(
+    "list_versions",
+    "List saved version snapshots for a Ugadocs document.",
+    {
+      documentId: z.string().min(1).describe("Document ID."),
+    },
+    async ({ documentId }) => {
+      if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
+      const opened = await openDocument(env, principal, documentId, "viewer");
+      if (!opened.ok) return denied(opened.message);
+      const versions = await db(env).listVersions(documentId);
+      return jsonText({
+        documentId,
+        versions: versions.map((v) => ({
+          id: v.id,
+          revision: v.revision,
+          name: v.name,
+          sizeBytes: v.size_bytes,
+          createdAt: v.created_at,
+        })),
+      });
+    },
+  );
 
   server.tool(
     "list_documents",
@@ -131,12 +233,11 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
     },
     async ({ workspaceId, tag }) => {
       if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
-      const ws = workspaceId || principal.workspaceId || "default";
-      if (principal.workspaceId && ws !== principal.workspaceId) return denied("Workspace isolation denied.");
-      const agent = await getWorkspaceAgent(env, ws);
-      const docs = await agent.listDocuments(tag);
+      const gate = await resolveWorkspaceByName(db(env), principal, workspaceId || "default", "viewer");
+      if (!gate.ok) return denied(gate.message);
+      const docs = await documents(env).listDocuments(gate.context.workspaceId, tag, 0);
       return jsonText({
-        workspaceId: ws,
+        workspaceId: gate.context.workspaceId,
         count: docs.length,
         documents: docs.map((d) => ({
           id: d.id,
@@ -159,19 +260,20 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
       workspaceId: z.string().optional().describe("Workspace identifier (defaults to 'default')."),
       title: z.string().min(1).describe("Document title."),
       content: z.string().optional().describe("Initial Markdown/text content with {{field_key:type|default}} placeholders."),
-      publicRole: ROLE_ENUM.optional().describe("Default embed/collaboration role."),
+      publicRole: ROLE_ENUM.optional().describe("Optional link-sharing role; omitted means restricted."),
       tags: z.array(z.string()).optional().describe("Optional tags."),
     },
     async ({ workspaceId, title, content, publicRole, tags }) => {
       if (!hasScope(principal.scopes, "documents:write")) return denied('RBAC denied: requires "documents:write".');
-      const ws = workspaceId || principal.workspaceId || "default";
-      if (principal.workspaceId && ws !== principal.workspaceId) return denied("Workspace isolation denied.");
-      const agent = await getWorkspaceAgent(env, ws);
-      const doc = await agent.createDocument({
+      const gate = await resolveWorkspaceByName(db(env), principal, workspaceId || "default", "editor");
+      if (!gate.ok) return denied(gate.message);
+      const doc = await documents(env).createDocument({
+        workspaceId: gate.context.workspaceId,
         title,
         content: content ?? "",
-        publicRole: (publicRole as EmbedRole | undefined) ?? "editor",
+        publicRole: (publicRole as EmbedRole | undefined) ?? null,
         tags: tags ?? [],
+        createdBy: principal.id,
         actor: `mcp:${principal.name}`,
       });
       return jsonText({
@@ -187,15 +289,13 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
     "Fetch a Ugadocs document's full content, revision, field schema, and current field values.",
     {
       documentId: z.string().min(1).describe("Document ID."),
-      workspaceId: z.string().optional().describe("Workspace identifier."),
+      workspaceId: z.string().optional().describe("Workspace identifier (resolved from the document)."),
     },
-    async ({ documentId, workspaceId }) => {
+    async ({ documentId }) => {
       if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
-      const ws = workspaceId || principal.workspaceId || "default";
-      const agent = await getWorkspaceAgent(env, ws);
-      const doc = await agent.getDocument(documentId);
-      if (!doc) return denied(`Document "${documentId}" not found.`);
-      return jsonText(doc);
+      const opened = await openDocument(env, principal, documentId, "viewer");
+      if (!opened.ok) return denied(opened.message);
+      return jsonText(opened.doc);
     },
   );
 
@@ -210,17 +310,15 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
       appendContent: z.string().optional(),
       baseRevision: z.number().int().optional(),
     },
-    async ({ documentId, workspaceId, title, content, appendContent, baseRevision }) => {
+    async ({ documentId, title, content, appendContent, baseRevision }) => {
       if (!hasScope(principal.scopes, "documents:write")) return denied('RBAC denied: requires "documents:write".');
-      const ws = workspaceId || principal.workspaceId || "default";
-      const agent = await getWorkspaceAgent(env, ws);
-      const updated = await agent.updateDocument(documentId, {
-        title,
-        content,
-        appendContent,
-        baseRevision,
-        actor: `mcp:${principal.name}`,
-      });
+      const opened = await openDocument(env, principal, documentId, "editor");
+      if (!opened.ok) return denied(opened.message);
+      const updated = await documents(env).updateDocument(
+        documentId,
+        { title, content, appendContent, baseRevision, actor: `mcp:${principal.name}` },
+        { actorUserId: principal.id },
+      );
       return jsonText(updated);
     },
   );
@@ -232,11 +330,11 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
       documentId: z.string().min(1),
       workspaceId: z.string().optional(),
     },
-    async ({ documentId, workspaceId }) => {
+    async ({ documentId }) => {
       if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
-      const agent = await getWorkspaceAgent(env, workspaceId || principal.workspaceId || "default");
-      const fields = await agent.listFields(documentId);
-      return jsonText({ documentId, count: fields.length, fields });
+      const opened = await openDocument(env, principal, documentId, "viewer");
+      if (!opened.ok) return denied(opened.message);
+      return jsonText({ documentId, count: opened.doc.fields.length, fields: opened.doc.fields });
     },
   );
 
@@ -254,11 +352,12 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
       placeholder: z.string().optional(),
       options: z.array(z.object({ display: z.string(), value: z.string() })).optional(),
     },
-    async ({ documentId, workspaceId, key, label, kind, required, defaultValue, placeholder, options }) => {
+    async ({ documentId, key, label, kind, required, defaultValue, placeholder, options }) => {
       if (!hasScope(principal.scopes, "documents:write")) return denied('RBAC denied: requires "documents:write".');
-      const agent = await getWorkspaceAgent(env, workspaceId || principal.workspaceId || "default");
+      const opened = await openDocument(env, principal, documentId, "editor");
+      if (!opened.ok) return denied(opened.message);
       const def: FieldDefinition = { key, label, kind: kind as FieldKind, required, defaultValue, placeholder, options };
-      const updated = await agent.upsertFields(documentId, [def], `mcp:${principal.name}`);
+      const updated = await documents(env).upsertFields(documentId, [def], `mcp:${principal.name}`, principal.id);
       return jsonText({ documentId, revision: updated.revision, fields: updated.fields });
     },
   );
@@ -273,13 +372,15 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
       format: z.enum(["markdown", "html", "text", "opendoc-json"]).optional(),
       persistValues: z.boolean().optional(),
     },
-    async ({ documentId, workspaceId, values, format, persistValues }) => {
+    async ({ documentId, values, format, persistValues }) => {
       if (!hasScope(principal.scopes, "fields:fill")) return denied('RBAC denied: requires "fields:fill".');
-      const agent = await getWorkspaceAgent(env, workspaceId || principal.workspaceId || "default");
-      const result = await agent.fillFields(documentId, values as Record<string, JsonValue>, {
+      const opened = await openDocument(env, principal, documentId, "editor");
+      if (!opened.ok) return denied(opened.message);
+      const result = await documents(env).fillFields(documentId, values as Record<string, JsonValue>, {
         format: format ?? "markdown",
         persistValues: persistValues ?? true,
         actor: `mcp:${principal.name}`,
+        actorUserId: principal.id,
       });
       return jsonText(result);
     },
@@ -293,10 +394,30 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
       workspaceId: z.string().optional(),
       sourceText: z.string().optional(),
     },
-    async ({ documentId, workspaceId, sourceText }) => {
+    async ({ documentId, sourceText }) => {
       if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
-      const agent = await getWorkspaceAgent(env, workspaceId || principal.workspaceId || "default");
-      return jsonText(await agent.extractFields(documentId, sourceText));
+      const opened = await openDocument(env, principal, documentId, "viewer");
+      if (!opened.ok) return denied(opened.message);
+      const result = await documents(env).extractFields(documentId);
+      let aiSuggestions: string | undefined;
+      if (sourceText && sourceText.trim() && hasScope(principal.scopes, "ai:invoke") && hasOrgAiConfig(env)) {
+        const completion = await runAiCompletion(orgAiConfigFromEnv(env), {
+          purpose: "extract_fields",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
+            },
+            {
+              role: "user",
+              content: `Field keys: ${result.fields.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${sourceText.slice(0, 20000)}`,
+            },
+          ],
+        });
+        aiSuggestions = completion.choices[0]?.message.content;
+      }
+      return jsonText({ ...result, aiSuggestions });
     },
   );
 
@@ -311,14 +432,16 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
       fieldKey: z.string().optional(),
       exact: z.string().optional(),
     },
-    async ({ documentId, workspaceId, author, body, fieldKey, exact }) => {
+    async ({ documentId, author, body, fieldKey, exact }) => {
       if (!hasScope(principal.scopes, "documents:write")) return denied('RBAC denied: requires "documents:write".');
-      const agent = await getWorkspaceAgent(env, workspaceId || principal.workspaceId || "default");
-      const comment = await agent.addComment({
+      const opened = await openDocument(env, principal, documentId, "commenter");
+      if (!opened.ok) return denied(opened.message);
+      const comment = await documents(env).addComment({
         documentId,
         author: author || principal.name,
         body,
         anchor: fieldKey || exact ? { fieldKey, exact } : undefined,
+        authorUserId: principal.id,
       });
       return jsonText(comment);
     },
@@ -338,37 +461,45 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
 
   server.tool(
     "ai_document_assist",
-    "Run Ugadocs AI (Cloudflare Workers AI, BYOK Gemini/OpenAI/Claude/Copilot/Self-Hosted, or Sovereign Built-in).",
+    "Run Ugadocs AI using Organisational AI or a Personal BYOK provider (OpenAI, Anthropic, Gemini, Copilot, Self-Hosted HTTPS).",
     {
       purpose: z.enum(["draft", "summarize", "proofread", "review", "translate", "extract_fields", "chat"]),
       instruction: z.string().min(1),
       documentText: z.string().optional(),
       provider: AI_PROVIDER_ENUM.optional(),
       model: z.string().optional(),
+      apiKey: z.string().optional(),
+      baseUrl: z.string().optional(),
     },
-    async ({ purpose, instruction, documentText, provider, model }) => {
+    async ({ purpose, instruction, documentText, provider, model, apiKey, baseUrl }) => {
       if (!hasScope(principal.scopes, "ai:invoke")) return denied('RBAC denied: requires "ai:invoke".');
-      const completion = await runAiCompletion(env.AI, env.AI_DEFAULT_MODEL, {
-        purpose,
-        provider: provider as AiProviderId | undefined,
-        model,
-        messages: [
-          {
-            role: "system",
-            content: `You are Ugadocs AI Assistant. Mode: ${purpose}. Preserve {{field}} placeholders when editing templates.`,
-          },
-          {
-            role: "user",
-            content: documentText ? `Instruction: ${instruction}\n\nDocument:\n${documentText}` : instruction,
-          },
-        ],
-      });
-      return jsonText({
-        provider: completion.provider,
-        model: completion.model,
-        reply: completion.choices[0]?.message.content ?? "",
-        usage: completion.usage,
-      });
+      try {
+        const completion = await runAiCompletion(orgAiConfigFromEnv(env), {
+          purpose,
+          provider: provider as AiProviderId | undefined,
+          model,
+          apiKey,
+          baseUrl,
+          messages: [
+            {
+              role: "system",
+              content: `You are Ugadocs AI Assistant. Mode: ${purpose}. Preserve {{field}} placeholders when editing templates.`,
+            },
+            {
+              role: "user",
+              content: documentText ? `Instruction: ${instruction}\n\nDocument:\n${documentText}` : instruction,
+            },
+          ],
+        });
+        return jsonText({
+          provider: completion.provider,
+          model: completion.model,
+          reply: completion.choices[0]?.message.content ?? "",
+          usage: completion.usage,
+        });
+      } catch (err) {
+        return denied(err instanceof Error ? err.message : String(err));
+      }
     },
   );
 
@@ -380,20 +511,19 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Auth
       workspaceId: z.string().optional(),
       role: ROLE_ENUM.optional(),
     },
-    async ({ documentId, workspaceId, role }) => {
-      const ws = workspaceId || principal.workspaceId || "default";
-      const agent = await getWorkspaceAgent(env, ws);
-      const doc = await agent.getDocument(documentId);
-      if (!doc) return denied(`Document "${documentId}" not found.`);
-      const effectiveRole = role ?? doc.publicRole ?? "editor";
-      const editorUrl = `${origin}/editor.html?room=${encodeURIComponent(doc.roomId)}&document=${encodeURIComponent(doc.id)}&role=${encodeURIComponent(effectiveRole)}&aiTools=webmcp`;
+    async ({ documentId, role }) => {
+      if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
+      const opened = await openDocument(env, principal, documentId, "viewer");
+      if (!opened.ok) return denied(opened.message);
+      const effectiveRole = delegableRole(role, opened.role);
+      const editorUrl = `${origin}/editor.html?room=${encodeURIComponent(opened.doc.roomId)}&document=${encodeURIComponent(opened.doc.id)}&role=${encodeURIComponent(effectiveRole)}&aiTools=webmcp`;
       return jsonText({
-        documentId: doc.id,
-        roomId: doc.roomId,
+        documentId: opened.doc.id,
+        roomId: opened.doc.roomId,
         role: effectiveRole,
         editorUrl,
         iframeHtml: `<iframe src="${editorUrl}" style="width:100%;height:760px;border:1px solid #dadce0;border-radius:12px;" allow="clipboard-read; clipboard-write"></iframe>`,
-        jsSdkSnippet: `import { UgadocsEcosystem } from "${origin}/sdk/ugadocs.mjs";\n\nconst ugadocs = new UgadocsEcosystem({ baseUrl: "${origin}", workspaceId: "${doc.workspaceId}" });\nawait ugadocs.embed.mount(document.getElementById("editor"), {\n  documentId: "${doc.id}",\n  role: "${effectiveRole}",\n});`,
+        jsSdkSnippet: `import { UgadocsEcosystem } from "${origin}/sdk/ugadocs.mjs";\n\nconst ugadocs = new UgadocsEcosystem({ baseUrl: "${origin}", workspaceId: "${opened.doc.workspaceId}" });\nawait ugadocs.embed.mount(document.getElementById("editor"), {\n  documentId: "${opened.doc.id}",\n  role: "${effectiveRole}",\n});`,
       });
     },
   );
@@ -405,7 +535,7 @@ export function handleMcpRequest(
   request: Request,
   env: Env,
   ctx: ExecutionContext,
-  principal: AuthPrincipal,
+  principal: Principal,
 ): Promise<Response> {
   const origin = new URL(request.url).origin;
   const server = createUgadocsMcpServer(env, origin, principal);

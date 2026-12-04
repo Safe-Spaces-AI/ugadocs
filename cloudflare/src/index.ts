@@ -1,13 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
 // Ugadocs Cloudflare Agentic Development Ecosystem — Main Worker Entrypoint (`https://ugadocs.dev`)
+//
+// Data plane after the D1 cutover:
+//   D1 (UGADOCS_DB)          authoritative metadata: users, sessions, workspaces,
+//                            membership, documents, versions, object metadata,
+//                            agent tokens, audit events, comments.
+//   R2 (UGADOCS_R2)          authoritative payloads: document content per revision,
+//                            version payloads, uploads, WASM assets.
+//   Durable Objects          coordination only: real-time WebSocket fan-out and the
+//                            operation journal (CollaborationRoom), agent sessions
+//                            (OpenDocAgent), and the legacy auth store read-only
+//                            during migration (UgadocsAuth).
+//
+// Authorization is resolved per document (see `authorization.ts`), never from a
+// client-supplied workspace id alone.
 
 import { getAgentByName, routeAgentRequest } from "agents";
 import { Hono } from "hono";
-import { AI_PROVIDER_CATALOG, runAiCompletion, type AiProviderId } from "./ai.ts";
+import {
+  AI_PROVIDER_CATALOG,
+  hasOrgAiConfig,
+  isSafeHttpsEndpoint,
+  orgAiConfigFromEnv,
+  runAiCompletion,
+  type AiProviderId,
+  type OrgAiConfig,
+} from "./ai.ts";
+import { AuthService, SESSION_TTL_MS, isAdministrator, type LegacyAuthStore, type PlatformRole, type Principal } from "./auth/service.ts";
+import {
+  clampRole,
+  delegableRole,
+  effectiveDocumentRole,
+  effectiveWorkspaceRole,
+  resolveRoomAccess,
+} from "./authorization.ts";
+import { renderBlogIndexPage, renderBlogPostPage, renderChangelogPage } from "./cms.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
+import { decryptSecret, encryptSecret } from "./crypto.ts";
+import { D1Store, type DocumentRow } from "./db/d1.ts";
 import { CollaborationRoom } from "./durable-objects/collab-room.ts";
 import { OpenDocAgent } from "./durable-objects/opendoc-agent.ts";
-import { UgadocsAuth, type AuthPrincipal } from "./durable-objects/ugadocs-auth.ts";
+import { UgadocsAuth } from "./durable-objects/ugadocs-auth.ts";
+import { DocumentsService, type LegacyDocumentStore } from "./documents/service.ts";
+import { buildError, classifyAiError } from "./errors.ts";
+import { sendMail, validateMailConfig, type MailProviderKind } from "./mail.ts";
+import { dispatchDocumentSync, processSyncJob, type SyncJobMessage } from "./sync.ts";
 import { handleMcpRequest } from "./mcp.ts";
 import { buildOpenApiSpec } from "./openapi.ts";
 import {
@@ -17,6 +54,7 @@ import {
   hasScope,
   randomId,
   resolveCorsOrigin,
+  sha256Hex,
   signJwtGrant,
   verifyJwtGrant,
   type AgentScope,
@@ -32,19 +70,28 @@ import type { AiCompletionRequest, EmbedRole, FieldDefinition, JsonValue } from 
 
 export { CollaborationRoom, OpenDocAgent, UgadocsAuth };
 
-const app = new Hono<{ Bindings: Env; Variables: { principal: AuthPrincipal } }>();
+const app = new Hono<{ Bindings: Env; Variables: { principal: Principal } }>();
 
 app.onError((err, c) => {
+  const requestId = randomId("req", 8);
   console.error(
     JSON.stringify({
       message: "ugadocs_unhandled_error",
+      requestId,
       method: c.req.method,
       path: new URL(c.req.url).pathname,
       error: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack?.split("\n").slice(0, 4).join(" | ") : undefined,
     }),
   );
   return c.json(
-    { error: { code: "internal_error", message: err instanceof Error ? err.message : "Internal error" } },
+    {
+      error: {
+        code: "internal_error",
+        message: "An internal error occurred. Quote the request id when reporting it.",
+        requestId,
+      },
+    },
     500,
   );
 });
@@ -74,22 +121,51 @@ app.use("*", async (c, next) => {
   c.header("Vary", "Origin");
 });
 
-function workspaceIdFrom(c: {
-  req: { query: (k: string) => string | undefined; header: (k: string) => string | undefined };
-}): string {
-  return c.req.query("workspaceId") || c.req.header("X-Workspace-Id") || "default";
-}
+// ---------------------------------------------------------------------------
+// Service wiring
+// ---------------------------------------------------------------------------
 
-function getWorkspaceAgent(env: Env, workspaceId = "default") {
-  return getAgentByName(env.OPENDOC_AGENT, workspaceId || "default");
-}
-
-function getRoomStub(env: Env, roomId: string) {
-  return env.COLLAB_ROOM.get(env.COLLAB_ROOM.idFromName(roomId));
+function store(env: Env): D1Store {
+  return new D1Store(env.UGADOCS_DB);
 }
 
 function getAuthStub(env: Env) {
   return env.UGADOCS_AUTH.get(env.UGADOCS_AUTH.idFromName("global"));
+}
+
+function legacyAuth(env: Env): LegacyAuthStore {
+  const stub = getAuthStub(env);
+  return {
+    resolveToken: (token) => stub.resolveToken(token),
+    findUserByEmail: (email) => stub.findUserByEmail(email),
+    listUsers: (limit?: number) => stub.listUsers(limit),
+    listSessions: (limit?: number) => stub.listSessions(limit),
+    listAgentTokens: async (limit?: number) => (await stub.listAgentTokensRaw(limit)) as unknown as Array<Record<string, unknown>>,
+    // The legacy store is read-only during migration; imports flow the other way.
+    importUser: async () => undefined,
+    purgeExpired: (nowIso) => stub.purgeExpired(nowIso),
+  };
+}
+
+function authService(env: Env): AuthService {
+  return new AuthService(store(env), legacyAuth(env), { sessionTtlMs: SESSION_TTL_MS });
+}
+
+function documentsService(env: Env): DocumentsService {
+  return new DocumentsService(store(env), env.UGADOCS_R2 ?? null, (workspaceId) => legacyAgent(env, workspaceId));
+}
+
+function legacyAgent(env: Env, workspaceId: string): LegacyDocumentStore | null {
+  try {
+    const stub = getAgentByName(env.OPENDOC_AGENT, workspaceId || "default");
+    return stub as unknown as LegacyDocumentStore;
+  } catch {
+    return null;
+  }
+}
+
+function getRoomStub(env: Env, roomId: string) {
+  return env.COLLAB_ROOM.get(env.COLLAB_ROOM.idFromName(roomId));
 }
 
 function grantSecret(env: Env): string {
@@ -105,20 +181,33 @@ function clientIp(request: Request): string {
 
 function isAuthRequired(env: Env): boolean {
   // Authentication is the secure default. Explicit false is intended only for local development.
-  return String(env.REQUIRE_AUTH).toLowerCase() !== "false" ||
-    Boolean(env.UGADOCS_API_KEY || env.OPENDOC_API_KEY);
+  return String(env.REQUIRE_AUTH).toLowerCase() !== "false" || Boolean(env.UGADOCS_API_KEY || env.OPENDOC_API_KEY);
 }
 
-async function resolvePrincipal(request: Request, env: Env): Promise<AuthPrincipal> {
+function workspaceNameFrom(c: {
+  req: { query: (k: string) => string | undefined; header: (k: string) => string | undefined };
+}): string {
+  return (c.req.query("workspaceId") || c.req.header("X-Workspace-Id") || "default").trim().slice(0, 100) || "default";
+}
+
+async function resolvePrincipal(request: Request, env: Env): Promise<Principal> {
   const token = extractBearerToken(request);
   const masterKey = env.UGADOCS_API_KEY || env.OPENDOC_API_KEY;
 
   if (token && masterKey && (await constantTimeEqual(token, masterKey))) {
-    return { kind: "api-key", id: "master-api-key", name: "Ugadocs API Key", role: "owner", scopes: ["*"], workspaceId: null };
+    return {
+      kind: "api-key",
+      id: "master-api-key",
+      name: "Ugadocs API Key",
+      role: "owner",
+      scopes: ["*"],
+      workspaceId: null,
+      platformRole: "superadmin",
+    };
   }
 
   if (token) {
-    const resolved = await getAuthStub(env).resolveToken(token);
+    const resolved = await authService(env).resolveToken(token);
     if (resolved) return resolved;
   }
 
@@ -142,8 +231,7 @@ async function authorize(
   env: Env,
   requiredScope: AgentScope,
   tier: "api" | "ai" | "mcp" | "codemode" | "auth",
-  targetWorkspace?: string,
-): Promise<{ ok: true; principal: AuthPrincipal; rateHeaders: Record<string, string> } | { ok: false; response: Response }> {
+): Promise<{ ok: true; principal: Principal; rateHeaders: Record<string, string> } | { ok: false; response: Response }> {
   const principal = await resolvePrincipal(request, env);
   const rl = checkRateLimit(principal.id, tier, principal.rateLimitPerMin);
   const rateHeaders = {
@@ -181,17 +269,162 @@ async function authorize(
     };
   }
 
-  if (targetWorkspace && principal.workspaceId && principal.workspaceId !== targetWorkspace) {
-    return {
-      ok: false,
-      response: Response.json(
-        { error: { code: "workspace_forbidden", message: `Token is scoped to workspace "${principal.workspaceId}".` } },
-        { status: 403, headers: rateHeaders },
-      ),
-    };
+  if (principal.workspaceId && requiredScope !== "admin:tokens") {
+    // Agent tokens are workspace capabilities; enforced again per document below.
+    const membership = await effectiveWorkspaceRole(store(env), principal, principal.workspaceId);
+    if (!membership) {
+      return {
+        ok: false,
+        response: Response.json(
+          { error: { code: "workspace_forbidden", message: "Token workspace is no longer available." } },
+          { status: 403, headers: rateHeaders },
+        ),
+      };
+    }
   }
 
   return { ok: true, principal, rateHeaders };
+}
+
+/** Auth-only gate for endpoints whose authorization is finer-grained than a scope. */
+async function requireIdentity(
+  request: Request,
+  env: Env,
+  tier: "api" | "ai" | "mcp" | "codemode" | "auth" = "api",
+): Promise<{ ok: true; principal: Principal; rateHeaders: Record<string, string> } | { ok: false; response: Response }> {
+  const principal = await resolvePrincipal(request, env);
+  if (principal.kind === "anonymous") {
+    return {
+      ok: false,
+      response: Response.json(
+        { error: { code: "unauthorized", message: "Authentication required. Sign in at /api/auth/login or pass a Bearer token." } },
+        { status: 401 },
+      ),
+    };
+  }
+  const rl = checkRateLimit(principal.id, tier, principal.rateLimitPerMin);
+  const rateHeaders = {
+    "X-RateLimit-Limit": String(rl.limit),
+    "X-RateLimit-Remaining": String(rl.remaining),
+    "X-RateLimit-Reset": String(Math.floor(rl.resetAt / 1000)),
+  };
+  if (!rl.allowed) {
+    return {
+      ok: false,
+      response: Response.json(
+        { error: { code: "rate_limited", message: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` } },
+        { status: 429, headers: { ...rateHeaders, "Retry-After": String(rl.retryAfterSec) } },
+      ),
+    };
+  }
+  return { ok: true, principal, rateHeaders };
+}
+
+interface WorkspaceGate {
+  workspace: { id: string; name: string; slug: string | null; owner_user_id: string };
+  role: EmbedRole;
+}
+
+/**
+ * Resolves the workspace a request targets and proves the principal may use it.
+ * The `default` workspace keeps the product's historical behaviour: an existing
+ * authenticated account that predates D1 joins it as an editor on first touch.
+ */
+async function resolveWorkspaceGate(
+  env: Env,
+  principal: Principal,
+  requestedName: string,
+  requiredRole: EmbedRole,
+): Promise<{ ok: true; gate: WorkspaceGate } | { ok: false; response: Response }> {
+  const db = store(env);
+  let workspace = (await db.getWorkspaceBySlug(requestedName)) ?? (await db.getWorkspaceById(requestedName));
+  if (!workspace && requestedName === "default" && (principal.kind === "api-key" || isAdministrator(principal))) {
+    workspace = await db.createWorkspace({
+      name: "Default Workspace",
+      slug: "default",
+      ownerUserId: principal.id,
+    });
+  }
+  if (!workspace) {
+    return { ok: false, response: Response.json({ error: { code: "workspace_not_found", message: "Workspace not found." } }, { status: 404 }) };
+  }
+  let role = await effectiveWorkspaceRole(db, principal, workspace.id);
+  if (!role && workspace.slug === "default" && principal.kind === "user") {
+    await db.upsertMember(workspace.id, principal.id, "editor");
+    role = "editor";
+  }
+  if (!role) {
+    return { ok: false, response: Response.json({ error: { code: "workspace_forbidden", message: "No access to this workspace." } }, { status: 403 }) };
+  }
+  if (roleRank(role) < roleRank(requiredRole)) {
+    return {
+      ok: false,
+      response: Response.json(
+        { error: { code: "forbidden", message: `Requires "${requiredRole}" in this workspace; you hold "${role}".` } },
+        { status: 403 },
+      ),
+    };
+  }
+  return { ok: true, gate: { workspace, role } };
+}
+
+function roleRank(role: string): number {
+  const ranks: Record<string, number> = { viewer: 1, commenter: 2, suggester: 3, editor: 4, owner: 5 };
+  return ranks[role] ?? 0;
+}
+
+/**
+ * Resolves a document by id and the caller's role on it. Document-scoped routes
+ * never trust a client-supplied workspace: the document's own row decides.
+ */
+async function resolveDocumentGate(
+  env: Env,
+  principal: Principal,
+  documentId: string,
+  requiredRole: EmbedRole,
+): Promise<
+  | { ok: true; document: DocumentRow; role: EmbedRole }
+  | { ok: false; response: Response }
+> {
+  const db = store(env);
+  const document = await db.getDocumentById(documentId);
+  if (!document) {
+    // One read-through import attempt keeps pre-cutover links working.
+    const imported = await documentsService(env).getDocument(documentId);
+    if (!imported) {
+      return { ok: false, response: Response.json({ error: { code: "not_found", message: "Document not found." } }, { status: 404 }) };
+    }
+    const row = await db.getDocumentById(documentId);
+    if (!row) {
+      return { ok: false, response: Response.json({ error: { code: "not_found", message: "Document not found." } }, { status: 404 }) };
+    }
+    const role = await effectiveDocumentRole(db, principal, row);
+    if (!role) {
+      return { ok: false, response: Response.json({ error: { code: "not_found", message: "Document not found." } }, { status: 404 }) };
+    }
+    if (roleRank(role) < roleRank(requiredRole)) {
+      return { ok: false, response: Response.json({ error: { code: "forbidden", message: `Requires "${requiredRole}".` } }, { status: 403 }) };
+    }
+    return { ok: true, document: row, role };
+  }
+  const role = await effectiveDocumentRole(db, principal, document);
+  if (!role) {
+    return { ok: false, response: Response.json({ error: { code: "not_found", message: "Document not found." } }, { status: 404 }) };
+  }
+  if (roleRank(role) < roleRank(requiredRole)) {
+    return {
+      ok: false,
+      response: Response.json({ error: { code: "forbidden", message: `Requires "${requiredRole}"; you hold "${role}".` } }, { status: 403 }),
+    };
+  }
+  return { ok: true, document, role };
+}
+
+function setSessionCookie(c: { header: (k: string, v: string) => void }, token: string): void {
+  c.header(
+    "Set-Cookie",
+    `ugadocs_session=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +435,58 @@ app.get("/", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.
 app.get("/ecosystem", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/hub", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
+
+// ---------------------------------------------------------------------------
+// Public Blog (`/blog`, `/blog/:slug`) & Changelog (`/changelog`) CMS pages
+// ---------------------------------------------------------------------------
+
+app.get("/blog", async (c) => {
+  const posts = await store(c.env).listCmsPosts({ kind: "blog", status: "published", limit: 50 });
+  return c.html(renderBlogIndexPage(posts));
+});
+
+app.get("/blog/:slug", async (c) => {
+  const post = await store(c.env).getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post || post.kind !== "blog") {
+    const notFoundPage = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
+    return new Response(notFoundPage.body, {
+      status: 404,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+  return c.html(renderBlogPostPage(post));
+});
+
+app.get("/changelog", async (c) => {
+  const entries = await store(c.env).listCmsPosts({ kind: "changelog", status: "published", limit: 100 });
+  return c.html(renderChangelogPage(entries));
+});
+
+app.get("/api/v1/cms/posts", async (c) => {
+  const kindParam = c.req.query("kind");
+  const kind = kindParam === "blog" || kindParam === "changelog" ? kindParam : undefined;
+  const posts = await store(c.env).listCmsPosts({ kind, status: "published", limit: 100 });
+  return c.json({
+    posts: posts.map((p) => ({
+      id: p.id,
+      kind: p.kind,
+      slug: p.slug,
+      title: p.title,
+      summary: p.summary,
+      versionTag: p.version_tag,
+      category: p.category,
+      authorName: p.author_name,
+      publishedAt: p.published_at,
+      updatedAt: p.updated_at,
+    })),
+  });
+});
+
+app.get("/api/v1/cms/posts/:slug", async (c) => {
+  const post = await store(c.env).getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post) return c.json(buildError("cms_post_not_found", "document", "Post not found."), 404);
+  return c.json({ post });
+});
 
 app.get("/health", (c) => {
   const origin = new URL(c.req.url).origin;
@@ -233,18 +518,32 @@ app.get("/health", (c) => {
       rateLimitingEnabled: true,
     },
     storage: {
+      metadata: "cloudflare-d1",
+      d1Configured: Boolean(c.env.UGADOCS_DB),
       primary: "cloudflare-r2",
       r2Configured: Boolean(c.env.UGADOCS_R2),
       durableObjects: true,
     },
     ai: {
-      workersAi: Boolean(c.env.AI),
+      mode: "org-or-personal",
+      orgConfigured: hasOrgAiConfig(c.env),
       byokProviders: AI_PROVIDER_CATALOG.map((p) => p.id),
     },
   });
 });
 
 app.get("/api/v1/health", (c) => c.redirect("/health", 307));
+
+// Compatibility health endpoint used by `/workspace.html`
+app.get("/healthz", (c) =>
+  c.json({
+    ok: true,
+    status: "ok",
+    service: "ugadocs-hub",
+    name: c.env.ECOSYSTEM_NAME || "Ugadocs Agentic Ecosystem",
+    version: c.env.ECOSYSTEM_VERSION || "2.0.0",
+  }),
+);
 
 app.get("/api/v1/openapi.json", (c) => {
   const origin = new URL(c.req.url).origin;
@@ -264,9 +563,60 @@ app.get("/.well-known/mcp.json", (c) => {
       types: `${origin}/api/v1/codemode/types`,
       execute: `${origin}/api/v1/codemode/execute`,
     },
-    capabilities: ["documents", "fields", "files", "collaboration", "embed", "ai-byok", "codemode", "rbac"],
+    capabilities: ["documents", "fields", "files", "collaboration", "embed", "ai-org-byok", "codemode", "rbac", "teams"],
+    oauthProtectedResource: `${origin}/.well-known/oauth-protected-resource`,
   });
 });
+
+// RFC 9728 OAuth 2.0 Protected Resource Metadata for MCP clients (Claude, Cursor, Windsurf).
+app.get("/.well-known/oauth-protected-resource", (c) => {
+  const origin = new URL(c.req.url).origin;
+  return c.json({
+    resource: `${origin}/mcp`,
+    bearer_methods_supported: ["header"],
+    scopes_supported: [
+      "documents:read",
+      "documents:write",
+      "fields:fill",
+      "files:read",
+      "files:write",
+      "ai:invoke",
+      "mcp:call",
+      "codemode:exec",
+    ],
+    resource_documentation: `${origin}/docs`,
+    resource_name: "Ugadocs MCP Server",
+  });
+});
+
+function serializeWorkspace(w: {
+  id: string;
+  name: string;
+  slug: string | null;
+  kind?: string;
+  owner_user_id: string;
+  org_ai_base_url?: string | null;
+  org_ai_model?: string | null;
+  org_ai_api_key?: string | null;
+  created_at: string;
+  updated_at: string;
+  member_role?: string;
+}) {
+  return {
+    id: w.id,
+    name: w.name,
+    slug: w.slug,
+    kind: w.kind || "personal",
+    ownerUserId: w.owner_user_id,
+    role: w.member_role || "owner",
+    orgAiConfigured: Boolean(w.org_ai_base_url),
+    orgAiBaseUrl: w.org_ai_base_url || null,
+    orgAiModel: w.org_ai_model || null,
+    orgAiHasKey: Boolean(w.org_ai_api_key),
+    createdAt: w.created_at,
+    updatedAt: w.updated_at,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Authentication, Sessions & Scoped AI Agent Tokens (RBAC)
@@ -275,18 +625,44 @@ app.get("/.well-known/mcp.json", (c) => {
 app.post("/api/auth/register", async (c) => {
   const rl = checkRateLimit(clientIp(c.req.raw), "auth");
   if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many auth attempts." } }, 429);
-  const body = (await c.req.json().catch(() => ({}))) as { email?: string; password?: string; name?: string; display_name?: string };
+  const body = (await c.req.json().catch(() => ({}))) as {
+    email?: string;
+    password?: string;
+    name?: string;
+    display_name?: string;
+    accountType?: "individual" | "team";
+    teamName?: string;
+    inviteToken?: string;
+  };
   try {
-    const res = await getAuthStub(c.env).register({
+    const res = await authService(c.env).register({
       email: body.email || "",
       password: body.password || "",
       name: body.name || body.display_name,
+      accountType: body.accountType,
+      teamName: body.teamName,
+      inviteToken: body.inviteToken,
     });
-    c.header(
-      "Set-Cookie",
-      `ugadocs_session=${encodeURIComponent(res.token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`,
+    setSessionCookie(c, res.token);
+    await store(c.env)
+      .recordAudit({
+        workspaceId: res.workspace.id,
+        actorUserId: res.user.id,
+        actorLabel: res.user.name,
+        action: "auth.registered",
+        detail: { email: res.user.email, accountType: body.accountType || "individual", workspaceId: res.workspace.id },
+        ip: clientIp(c.req.raw),
+      })
+      .catch(() => undefined);
+    return c.json(
+      {
+        user: res.user,
+        token: res.token,
+        workspace: serializeWorkspace(res.workspace),
+        workspaces: res.workspaces.map(serializeWorkspace),
+      },
+      201,
     );
-    return c.json(res, 201);
   } catch (err) {
     return c.json({ error: { code: "register_failed", message: err instanceof Error ? err.message : String(err) } }, 400);
   }
@@ -297,38 +673,671 @@ app.post("/api/auth/login", async (c) => {
   if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many auth attempts." } }, 429);
   const body = (await c.req.json().catch(() => ({}))) as { email?: string; password?: string };
   try {
-    const res = await getAuthStub(c.env).login({ email: body.email || "", password: body.password || "" });
-    c.header(
-      "Set-Cookie",
-      `ugadocs_session=${encodeURIComponent(res.token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`,
-    );
+    const res = await authService(c.env).login({ email: body.email || "", password: body.password || "" });
+    setSessionCookie(c, res.token);
     return c.json(res);
   } catch (err) {
-    return c.json({ error: { code: "invalid_credentials", message: err instanceof Error ? err.message : String(err) } }, 401);
+    const message = err instanceof Error ? err.message : String(err);
+    const status = message.startsWith("This account is not active") ? 403 : 401;
+    return c.json({ error: { code: "invalid_credentials", message } }, status);
   }
 });
 
 app.post("/api/auth/logout", async (c) => {
   const token = extractBearerToken(c.req.raw);
-  if (token) await getAuthStub(c.env).logout(token);
+  if (token) await authService(c.env).logout(token);
   c.header("Set-Cookie", "ugadocs_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
   return c.json({ ok: true });
 });
 
 app.get("/api/auth/me", async (c) => {
   const principal = await resolvePrincipal(c.req.raw, c.env);
-  return c.json({ principal });
+  const db = store(c.env);
+  const user = principal.kind === "user" ? await db.getUserById(principal.id) : null;
+  const workspaces = principal.kind === "user" ? (await db.listWorkspacesForUser(principal.id)).map(serializeWorkspace) : [];
+  return c.json({
+    principal,
+    user: user
+      ? {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          initials: user.initials,
+          color: user.color,
+          role: user.role,
+          platformRole: user.platform_role,
+          status: user.status,
+          createdAt: user.created_at,
+        }
+      : null,
+    workspaces,
+  });
 });
 
-app.get("/api/v1/agent-tokens", async (c) => {
-  const gate = await authorize(c.req.raw, c.env, "admin:tokens", "api");
+// ---------------------------------------------------------------------------
+// Workspaces, Teams, Invitations & Organisational AI Settings
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/workspaces", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const tokens = await getAuthStub(c.env).listAgentTokens();
+  const db = store(c.env);
+  const rows =
+    gate.principal.kind === "user"
+      ? await db.listWorkspacesForUser(gate.principal.id)
+      : (await db.listAllWorkspaces(200)).map((w) => ({ ...w, member_role: "owner" }));
+  return c.json({ workspaces: rows.map(serializeWorkspace) });
+});
+
+app.post("/api/v1/workspaces", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  if (gate.principal.kind !== "user") {
+    return c.json({ error: { code: "forbidden", message: "Sign in as a user account to create a team workspace." } }, 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as { name?: string; slug?: string };
+  try {
+    const workspace = await authService(c.env).createTeamWorkspace(gate.principal, body.name || "", body.slug);
+    await store(c.env)
+      .recordAudit({
+        workspaceId: workspace.id,
+        actorUserId: gate.principal.id,
+        actorLabel: gate.principal.name,
+        action: "workspace.created",
+        detail: { name: workspace.name, slug: workspace.slug, kind: workspace.kind },
+        ip: clientIp(c.req.raw),
+      })
+      .catch(() => undefined);
+    return c.json({ workspace: serializeWorkspace({ ...workspace, member_role: "owner" }) }, 201);
+  } catch (err) {
+    return c.json({ error: { code: "invalid_request", message: err instanceof Error ? err.message : String(err) } }, 400);
+  }
+});
+
+app.post("/api/v1/workspaces/invites/accept", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "auth");
+  if (!gate.ok) return gate.response;
+  if (gate.principal.kind !== "user") {
+    return c.json({ error: { code: "forbidden", message: "Sign in as a user account to accept an invitation." } }, 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as { token?: string };
+  if (!body.token?.trim()) {
+    return c.json({ error: { code: "invalid_request", message: "Invitation `token` is required." } }, 400);
+  }
+  const user = await store(c.env).getUserById(gate.principal.id);
+  if (!user) return c.json({ error: { code: "unauthorized", message: "User not found." } }, 401);
+  try {
+    const joined = await authService(c.env).acceptWorkspaceInvite(user, body.token);
+    return c.json({
+      accepted: true,
+      role: joined.role,
+      workspace: serializeWorkspace({ ...joined.workspace, member_role: joined.role }),
+    });
+  } catch (err) {
+    return c.json({ error: { code: "invite_failed", message: err instanceof Error ? err.message : String(err) } }, 400);
+  }
+});
+
+app.get("/api/v1/workspaces/:id/members", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json({ error: { code: "not_found", message: "Workspace not found." } }, 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (!role) return c.json({ error: { code: "forbidden", message: "No access to this workspace." } }, 403);
+  const members = await db.listMembers(ws.id);
+  const invites = role === "owner" ? await db.listWorkspaceInvites(ws.id) : [];
+  return c.json({
+    workspace: serializeWorkspace({ ...ws, member_role: role }),
+    members: members.map((m) => ({ userId: m.user_id, email: m.email, name: m.name, role: m.role, joinedAt: m.created_at })),
+    invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, expiresAt: i.expires_at, createdAt: i.created_at })),
+  });
+});
+
+app.post("/api/v1/workspaces/:id/invites", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json({ error: { code: "not_found", message: "Workspace not found." } }, 404);
+  if (ws.kind !== "team") {
+    return c.json({ error: { code: "invalid_request", message: "Invitations are only supported on team workspaces. Create a team workspace first." } }, 400);
+  }
+  const callerRole = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (callerRole !== "owner") {
+    return c.json({ error: { code: "forbidden", message: "Only workspace owners can invite team members." } }, 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as { email?: string; role?: EmbedRole; expiresInDays?: number };
+  const email = (body.email || "").trim().toLowerCase();
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return c.json(
+      buildError("invite_email_invalid", "validation", "A valid teammate email address is required.", {
+        field: "email",
+        action: "Provide a valid email address such as name@company.com.",
+      }),
+      400,
+    );
+  }
+  // Enforce workspace domain guardrails if configured.
+  const policy = await db.getWorkspacePolicy(ws.id);
+  if (policy) {
+    const allowedDomains = JSON.parse(policy.allowed_email_domains_json || "[]") as string[];
+    const emailDomain = email.split("@")[1] || "";
+    if (allowedDomains.length > 0 && !allowedDomains.includes(emailDomain)) {
+      return c.json(
+        buildError(
+          "domain_guardrail_blocked",
+          "policy",
+          `Invitations for "${ws.name}" are restricted to: ${allowedDomains.join(", ")}.`,
+          { field: "email", action: "Invite a teammate using an approved organisational email domain or update workspace domain guardrails." },
+        ),
+        403,
+      );
+    }
+  }
+  const invitedRole = delegableRole(body.role || "editor", "owner");
+  const rawToken = randomId("ugdoc_inv", 24);
+  const tokenHash = await sha256Hex(rawToken);
+  const ttlDays = Math.max(1, Math.min(30, Number(body.expiresInDays) || 7));
+  const expiresAt = new Date(Date.now() + ttlDays * 86_400_000).toISOString();
+  const invite = await db.createWorkspaceInvite({
+    workspaceId: ws.id,
+    email,
+    role: invitedRole,
+    tokenHash,
+    invitedBy: gate.principal.id,
+    expiresAt,
+  });
+  const origin = new URL(c.req.url).origin;
+  return c.json(
+    {
+      invite: { id: invite.id, workspaceId: ws.id, email: invite.email, role: invite.role, expiresAt: invite.expires_at },
+      inviteToken: rawToken,
+      inviteUrl: `${origin}/?invite=${encodeURIComponent(rawToken)}`,
+    },
+    201,
+  );
+});
+
+app.delete("/api/v1/workspaces/:id/invites/:inviteId", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json({ error: { code: "not_found", message: "Workspace not found." } }, 404);
+  const callerRole = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (callerRole !== "owner") {
+    return c.json({ error: { code: "forbidden", message: "Only workspace owners can revoke invitations." } }, 403);
+  }
+  const revoked = await db.revokeWorkspaceInvite(ws.id, c.req.param("inviteId"));
+  return c.json({ revoked }, revoked ? 200 : 404);
+});
+
+app.delete("/api/v1/workspaces/:id/members/:userId", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json({ error: { code: "not_found", message: "Workspace not found." } }, 404);
+  const callerRole = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (callerRole !== "owner") {
+    return c.json({ error: { code: "forbidden", message: "Only workspace owners can remove members." } }, 403);
+  }
+  const targetUserId = c.req.param("userId");
+  if (targetUserId === ws.owner_user_id) {
+    return c.json({ error: { code: "invalid_request", message: "Cannot remove the workspace owner." } }, 400);
+  }
+  const removed = await db.removeMember(ws.id, targetUserId);
+  return c.json({ removed }, removed ? 200 : 404);
+});
+
+app.put("/api/v1/workspaces/:id/ai", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json({ error: { code: "not_found", message: "Workspace not found." } }, 404);
+  const callerRole = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (callerRole !== "owner") {
+    return c.json({ error: { code: "forbidden", message: "Only workspace owners can configure Organisational AI." } }, 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    baseUrl?: string | null;
+    model?: string | null;
+    apiKey?: string | null;
+  };
+  const baseUrl = body.baseUrl ? body.baseUrl.trim() : null;
+  const model = body.model ? body.model.trim() : null;
+  if (baseUrl && !isSafeHttpsEndpoint(baseUrl)) {
+    return c.json(
+      { error: { code: "invalid_request", message: "Organisational AI `baseUrl` must be a public HTTPS URL (private/loopback addresses are blocked)." } },
+      400,
+    );
+  }
+  if (baseUrl && !model) {
+    return c.json({ error: { code: "invalid_request", message: "Organisational AI `model` is required when `baseUrl` is set." } }, 400);
+  }
+  let encryptedKey: string | null | undefined;
+  if (!baseUrl) {
+    encryptedKey = null;
+  } else if (body.apiKey === undefined) {
+    encryptedKey = undefined;
+  } else if (!body.apiKey || !body.apiKey.trim()) {
+    encryptedKey = null;
+  } else {
+    encryptedKey = c.env.GRANT_SIGNING_SECRET
+      ? await encryptSecret(body.apiKey.trim(), c.env.GRANT_SIGNING_SECRET, "org-ai")
+      : body.apiKey.trim();
+  }
+  const updated = await db.updateWorkspaceOrgAi(ws.id, {
+    baseUrl,
+    model: baseUrl ? model : null,
+    apiKey: encryptedKey,
+  });
+  return c.json({ workspace: updated ? serializeWorkspace({ ...updated, member_role: callerRole }) : null });
+});
+
+// ---------------------------------------------------------------------------
+// Workspace Mail Settings, Domain Guardrails & External Storage/DB Targets
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/workspaces/:id/mail", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can view mail settings."), 403);
+  }
+  const mail = await db.getWorkspaceMail(ws.id);
+  return c.json({
+    configured: Boolean(mail),
+    mail: mail
+      ? {
+          provider: mail.provider,
+          fromEmail: mail.from_email,
+          fromName: mail.from_name,
+          endpointUrl: mail.endpoint_url,
+          hasApiKey: Boolean(mail.api_key_enc),
+          enabled: Boolean(mail.enabled),
+          updatedAt: mail.updated_at,
+        }
+      : null,
+  });
+});
+
+app.put("/api/v1/workspaces/:id/mail", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can configure mail settings."), 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    provider?: MailProviderKind;
+    fromEmail?: string;
+    fromName?: string | null;
+    endpointUrl?: string | null;
+    apiKey?: string | null;
+    enabled?: boolean;
+  };
+  const existing = await db.getWorkspaceMail(ws.id);
+  const effectiveKey = body.apiKey === undefined ? (existing?.api_key_enc ? "existing" : "") : body.apiKey || "";
+  const validationErr = validateMailConfig({
+    provider: body.provider,
+    fromEmail: body.fromEmail,
+    fromName: body.fromName,
+    endpointUrl: body.endpointUrl,
+    apiKey: effectiveKey,
+  });
+  if (validationErr) {
+    return c.json(buildError("mail_config_invalid", "mail", validationErr, { action: "Fix the mail provider fields and save again." }), 400);
+  }
+  let apiKeyEnc: string | null | undefined = undefined;
+  if (body.apiKey !== undefined) {
+    apiKeyEnc = body.apiKey?.trim()
+      ? c.env.GRANT_SIGNING_SECRET
+        ? await encryptSecret(body.apiKey.trim(), c.env.GRANT_SIGNING_SECRET, "mail")
+        : body.apiKey.trim()
+      : null;
+  }
+  const saved = await db.upsertWorkspaceMail({
+    workspaceId: ws.id,
+    provider: body.provider!,
+    fromEmail: body.fromEmail!,
+    fromName: body.fromName ?? null,
+    endpointUrl: body.endpointUrl ?? null,
+    apiKeyEnc,
+    enabled: body.enabled !== false,
+    updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
+  });
+  return c.json({
+    mail: {
+      provider: saved.provider,
+      fromEmail: saved.from_email,
+      fromName: saved.from_name,
+      endpointUrl: saved.endpoint_url,
+      hasApiKey: Boolean(saved.api_key_enc),
+      enabled: Boolean(saved.enabled),
+      updatedAt: saved.updated_at,
+    },
+  });
+});
+
+app.post("/api/v1/workspaces/:id/mail/test", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can test mail delivery."), 403);
+  }
+  const mail = await db.getWorkspaceMail(ws.id);
+  if (!mail || !mail.enabled) {
+    return c.json(
+      buildError("mail_not_configured", "mail", "Transactional mail is not configured or is disabled for this workspace.", {
+        action: "Save mail provider settings via PUT /api/v1/workspaces/:id/mail first.",
+      }),
+      400,
+    );
+  }
+  const body = (await c.req.json().catch(() => ({}))) as { to?: string };
+  const to = (body.to || "").trim();
+  if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
+    return c.json(buildError("mail_recipient_invalid", "validation", "A valid `to` email address is required.", { field: "to" }), 400);
+  }
+  const apiKey = await decryptSecret(mail.api_key_enc, c.env.GRANT_SIGNING_SECRET, "mail");
+  const result = await sendMail(
+    { provider: mail.provider, fromEmail: mail.from_email, fromName: mail.from_name, endpointUrl: mail.endpoint_url, apiKey },
+    {
+      to: [to],
+      subject: `Ugadocs Mail Test — ${ws.name}`,
+      text: `Transactional mail delivery is working for workspace "${ws.name}" on Ugadocs.`,
+    },
+  );
+  return c.json(result, result.delivered ? 200 : 502);
+});
+
+app.get("/api/v1/workspaces/:id/policies", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (!role) return c.json(buildError("workspace_access_denied", "authorization", "No access to this workspace."), 403);
+  const p = await db.getWorkspacePolicy(ws.id);
+  return c.json({
+    policies: p
+      ? {
+          allowedEmailDomains: JSON.parse(p.allowed_email_domains_json || "[]"),
+          allowPublicLinks: Boolean(p.allow_public_links),
+          allowPersonalByok: Boolean(p.allow_personal_byok),
+          requireEncryption: Boolean(p.require_encryption),
+          syncRetentionDays: p.sync_retention_days,
+          updatedAt: p.updated_at,
+        }
+      : {
+          allowedEmailDomains: [],
+          allowPublicLinks: true,
+          allowPersonalByok: true,
+          requireEncryption: false,
+          syncRetentionDays: 90,
+          updatedAt: null,
+        },
+  });
+});
+
+app.put("/api/v1/workspaces/:id/policies", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can update guardrails and policies."), 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    allowedEmailDomains?: string[];
+    allowPublicLinks?: boolean;
+    allowPersonalByok?: boolean;
+    requireEncryption?: boolean;
+    syncRetentionDays?: number;
+  };
+  const saved = await db.upsertWorkspacePolicy({
+    workspaceId: ws.id,
+    allowedEmailDomains: Array.isArray(body.allowedEmailDomains) ? body.allowedEmailDomains : [],
+    allowPublicLinks: body.allowPublicLinks !== false,
+    allowPersonalByok: body.allowPersonalByok !== false,
+    requireEncryption: body.requireEncryption === true,
+    syncRetentionDays: Number(body.syncRetentionDays || 90),
+    updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
+  });
+  return c.json({
+    policies: {
+      allowedEmailDomains: JSON.parse(saved.allowed_email_domains_json || "[]"),
+      allowPublicLinks: Boolean(saved.allow_public_links),
+      allowPersonalByok: Boolean(saved.allow_personal_byok),
+      requireEncryption: Boolean(saved.require_encryption),
+      syncRetentionDays: saved.sync_retention_days,
+      updatedAt: saved.updated_at,
+    },
+  });
+});
+
+app.get("/api/v1/workspaces/:id/storage-target", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can inspect external storage targets."), 403);
+  }
+  const target = await db.getWorkspaceStorageTarget(ws.id);
+  return c.json({
+    configured: Boolean(target),
+    storageTarget: target
+      ? {
+          kind: target.kind,
+          endpointUrl: target.endpoint_url,
+          bucketOrSchema: target.bucket_or_schema,
+          region: target.region,
+          syncMode: target.sync_mode,
+          hasCredentials: Boolean(target.credentials_enc),
+          enabled: Boolean(target.enabled),
+          lastSyncAt: target.last_sync_at,
+          lastSyncStatus: target.last_sync_status,
+          updatedAt: target.updated_at,
+        }
+      : null,
+  });
+});
+
+app.put("/api/v1/workspaces/:id/storage-target", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can configure external database or storage targets."), 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    kind?: "s3-compatible" | "r2-external" | "postgres-http" | "webhook-sync";
+    endpointUrl?: string;
+    bucketOrSchema?: string;
+    region?: string | null;
+    credentials?: string | null;
+    syncMode?: "mirror" | "archive" | "primary-external";
+    enabled?: boolean;
+  };
+  const validKinds = ["s3-compatible", "r2-external", "postgres-http", "webhook-sync"] as const;
+  if (!body.kind || !validKinds.includes(body.kind)) {
+    return c.json(
+      buildError("storage_target_invalid", "storage", `\`kind\` must be one of: ${validKinds.join(", ")}.`, { field: "kind" }),
+      400,
+    );
+  }
+  if (!body.endpointUrl || !isSafeHttpsEndpoint(body.endpointUrl)) {
+    return c.json(
+      buildError("storage_endpoint_blocked", "policy", "External storage/database `endpointUrl` must be a public HTTPS URL (SSRF private/loopback addresses are blocked).", {
+        field: "endpointUrl",
+      }),
+      400,
+    );
+  }
+  if (!body.bucketOrSchema?.trim()) {
+    return c.json(buildError("storage_target_invalid", "validation", "`bucketOrSchema` is required.", { field: "bucketOrSchema" }), 400);
+  }
+  let credentialsEnc: string | null | undefined = undefined;
+  if (body.credentials !== undefined) {
+    credentialsEnc = body.credentials?.trim()
+      ? c.env.GRANT_SIGNING_SECRET
+        ? await encryptSecret(body.credentials.trim(), c.env.GRANT_SIGNING_SECRET, "storage-target")
+        : body.credentials.trim()
+      : null;
+  }
+  const saved = await db.upsertWorkspaceStorageTarget({
+    workspaceId: ws.id,
+    kind: body.kind,
+    endpointUrl: body.endpointUrl,
+    bucketOrSchema: body.bucketOrSchema,
+    region: body.region ?? null,
+    credentialsEnc,
+    syncMode: body.syncMode ?? "mirror",
+    enabled: body.enabled !== false,
+    updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
+  });
+  return c.json({
+    storageTarget: {
+      kind: saved.kind,
+      endpointUrl: saved.endpoint_url,
+      bucketOrSchema: saved.bucket_or_schema,
+      region: saved.region,
+      syncMode: saved.sync_mode,
+      hasCredentials: Boolean(saved.credentials_enc),
+      enabled: Boolean(saved.enabled),
+      updatedAt: saved.updated_at,
+    },
+  });
+});
+
+app.post("/api/v1/documents/:id/deliver", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!docGate.ok) return docGate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    recipients?: string[];
+    subject?: string;
+    message?: string;
+  };
+  const recipients = (Array.isArray(body.recipients) ? body.recipients : [])
+    .map((r) => String(r).trim().toLowerCase())
+    .filter((r) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
+  if (recipients.length === 0) {
+    return c.json(
+      buildError("delivery_recipients_required", "validation", "Provide at least one valid recipient email in `recipients`.", {
+        field: "recipients",
+      }),
+      400,
+    );
+  }
+  const db = store(c.env);
+  const mail = await db.getWorkspaceMail(docGate.document.workspace_id);
+  const origin = new URL(c.req.url).origin;
+  const docUrl = `${origin}/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}`;
+  const subject = (body.subject || `Document shared: ${docGate.document.title}`).trim().slice(0, 200);
+  const text = [
+    body.message?.trim() || `${gate.principal.name} delivered "${docGate.document.title}" via Ugadocs.`,
+    "",
+    `Open document: ${docUrl}`,
+  ].join("\n");
+
+  if (!mail || !mail.enabled) {
+    const logged = await db.recordDocumentDelivery({
+      documentId: docGate.document.id,
+      workspaceId: docGate.document.workspace_id,
+      senderUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      recipients,
+      subject,
+      channel: "link",
+      status: "queued",
+      errorMessage: "Workspace mail is not configured; share the direct link or configure workspace mail settings.",
+    });
+    return c.json(
+      {
+        delivery: logged,
+        documentUrl: docUrl,
+        notice: "Workspace mail is not configured; delivery recorded as queued with shareable link.",
+      },
+      202,
+    );
+  }
+
+  const apiKey = await decryptSecret(mail.api_key_enc, c.env.GRANT_SIGNING_SECRET, "mail");
+  const sent = await sendMail(
+    { provider: mail.provider, fromEmail: mail.from_email, fromName: mail.from_name, endpointUrl: mail.endpoint_url, apiKey },
+    { to: recipients, subject, text },
+  );
+  const logged = await db.recordDocumentDelivery({
+    documentId: docGate.document.id,
+    workspaceId: docGate.document.workspace_id,
+    senderUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+    recipients,
+    subject,
+    channel: "mail",
+    status: sent.delivered ? "sent" : "failed",
+    providerMessageId: sent.messageId ?? null,
+    errorMessage: sent.error ?? null,
+  });
+  await db
+    .recordAudit({
+      workspaceId: docGate.document.workspace_id,
+      documentId: docGate.document.id,
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "document.delivered",
+      detail: { deliveryId: logged.id, recipients, status: logged.status },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+  return c.json({ delivery: logged, documentUrl: docUrl }, sent.delivered ? 200 : 502);
+});
+
+app.get("/api/v1/documents/:id/deliveries", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
+  const deliveries = await store(c.env).listDocumentDeliveries(docGate.document.id, 50);
+  return c.json({ documentId: docGate.document.id, deliveries });
+});
+
+// Agent tokens: any authenticated principal may manage ITS OWN tokens; platform
+// administrators and the master key see the whole instance. Creation is bounded by
+// the caller's own role and scopes inside AuthService.
+app.get("/api/v1/agent-tokens", async (c) => {
+  const gate = await requireIdentity(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const tokens = await authService(c.env).listAgentTokens(gate.principal);
   return c.json({ tokens });
 });
 
 app.post("/api/v1/agent-tokens", async (c) => {
-  const gate = await authorize(c.req.raw, c.env, "admin:tokens", "api");
+  const gate = await requireIdentity(c.req.raw, c.env);
   if (!gate.ok) return gate.response;
   const body = (await c.req.json().catch(() => ({}))) as {
     name?: string;
@@ -338,23 +1347,34 @@ app.post("/api/v1/agent-tokens", async (c) => {
     rateLimitPerMin?: number;
     expiresInDays?: number;
   };
-  const defaultScopes: AgentScope[] = ["documents:read", "documents:write", "fields:fill", "mcp:call", "codemode:exec", "ai:invoke"];
-  const created = await getAuthStub(c.env).createAgentToken({
-    name: body.name || "AI Agent",
-    ownerUserId: gate.principal.id,
-    role: body.role || "suggester",
-    scopes: Array.isArray(body.scopes) && body.scopes.length > 0 ? body.scopes : defaultScopes,
-    workspaceId: body.workspaceId ?? null,
-    rateLimitPerMin: body.rateLimitPerMin ?? 60,
-    expiresInDays: body.expiresInDays ?? 30,
-  });
-  return c.json(created, 201);
+  try {
+    const created = await authService(c.env).createAgentToken(gate.principal, {
+      name: body.name || "AI Agent",
+      role: body.role,
+      scopes: body.scopes,
+      workspaceId: body.workspaceId ?? null,
+      rateLimitPerMin: body.rateLimitPerMin,
+      expiresInDays: body.expiresInDays ?? 30,
+    });
+    await store(c.env)
+      .recordAudit({
+        actorUserId: gate.principal.id,
+        actorLabel: gate.principal.name,
+        action: "agent_token.created",
+        detail: { tokenId: created.meta.id, scopes: created.meta.scopes as string[] },
+        ip: clientIp(c.req.raw),
+      })
+      .catch(() => undefined);
+    return c.json(created, 201);
+  } catch (err) {
+    return c.json({ error: { code: "agent_token_refused", message: err instanceof Error ? err.message : String(err) } }, 403);
+  }
 });
 
 app.delete("/api/v1/agent-tokens/:id", async (c) => {
-  const gate = await authorize(c.req.raw, c.env, "admin:tokens", "api");
+  const gate = await requireIdentity(c.req.raw, c.env);
   if (!gate.ok) return gate.response;
-  const result = await getAuthStub(c.env).revokeAgentToken(c.req.param("id"));
+  const result = await authService(c.env).revokeAgentToken(gate.principal, c.req.param("id"));
   return c.json(result);
 });
 
@@ -369,12 +1389,16 @@ app.get("/api/v1/codemode/types", (c) => {
 });
 
 app.post("/api/v1/codemode/execute", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "codemode:exec", "codemode", ws);
+  const ws = workspaceNameFrom(c);
+  const gate = await authorize(c.req.raw, c.env, "codemode:exec", "codemode");
   if (!gate.ok) return gate.response;
-  const body = (await c.req.json().catch(() => ({}))) as { steps?: CodeModeStep[]; workspaceId?: string };
+  const wsGate = await resolveWorkspaceGate(c.env, gate.principal, ws, "viewer");
+  if (!wsGate.ok) return wsGate.response;
+  const body = (await c.req.json().catch(() => ({}))) as { steps?: CodeModeStep[]; workspaceId?: string; dryRun?: boolean };
   try {
-    const result = await executeCodeModePlan(c.env, gate.principal, body.steps || [], body.workspaceId || ws);
+    const result = await executeCodeModePlan(c.env, gate.principal, body.steps || [], body.workspaceId || ws, {
+      dryRun: Boolean(body.dryRun),
+    });
     return c.json(result, result.ok ? 200 : 400);
   } catch (err) {
     return c.json({ error: { code: "codemode_error", message: err instanceof Error ? err.message : String(err) } }, 400);
@@ -383,13 +1407,34 @@ app.post("/api/v1/codemode/execute", async (c) => {
 
 // ---------------------------------------------------------------------------
 // Native Cloudflare R2 file storage (`/api/v1/files/*`)
-// Objects are isolated by authenticated principal; IDs are never raw R2 keys.
+// Objects are isolated by authenticated principal; ids are never raw R2 keys.
 // ---------------------------------------------------------------------------
 
 app.get("/api/v1/files", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "files:read", "api");
   if (!gate.ok) return gate.response;
-  const res = await r2ListFiles(c.env, gate.principal.id);
+  const db = store(c.env);
+  const cursor = c.req.query("cursor") || null;
+  const limit = Number(c.req.query("limit") || 100);
+  const records = await db.listObjects(gate.principal.id, limit, cursor);
+  if (records.length > 0) {
+    return c.json({
+      files: records.map((r) => ({
+        id: r.id,
+        name: r.filename,
+        size: Number(r.size_bytes),
+        mimeType: r.content_type,
+        createdAt: r.created_at,
+        etag: r.r2_etag,
+        checksum: r.checksum_sha256,
+      })),
+      truncated: records.length === Math.min(limit, 200),
+      cursor: records.length > 0 ? records[records.length - 1].created_at : null,
+      source: "d1",
+    });
+  }
+  // First read after cutover: objects uploaded before D1 existed are only in R2.
+  const res = await r2ListFiles(c.env, gate.principal.id, cursor, limit);
   return c.json(res.data as Record<string, unknown>, res.status as 200);
 });
 
@@ -415,20 +1460,51 @@ app.post("/api/v1/files", async (c) => {
     mime = contentType || "application/octet-stream";
   }
   if (bytes.byteLength === 0) return c.json({ error: { code: "empty_file", message: "Request body is empty." } }, 400);
+
+  const wsName = workspaceNameFrom(c);
+  const wsGate = await resolveWorkspaceGate(c.env, gate.principal, wsName, "editor");
   const res = await r2UploadFile(c.env, gate.principal.id, bytes, filename, mime);
-  return c.json(res.data as Record<string, unknown>, (res.ok ? 201 : res.status) as 201);
+  if (!res.ok || !res.data.r2Key) {
+    return c.json(res.data as Record<string, unknown>, res.status as 400);
+  }
+  try {
+    const record = await store(c.env).recordObject({
+      id: res.data.id,
+      workspaceId: wsGate.ok ? wsGate.gate.workspace.id : "default",
+      ownerUserId: gate.principal.id,
+      r2Key: res.data.r2Key,
+      filename: res.data.name || filename,
+      contentType: res.data.mimeType || mime,
+      sizeBytes: res.data.size ?? bytes.byteLength,
+      checksum: res.data.checksum ?? null,
+      r2Etag: res.data.etag ?? null,
+    });
+    return c.json({ ...res.data, id: record.id }, 201);
+  } catch (err) {
+    // Metadata failed: remove the object so no orphan is left behind.
+    await c.env.UGADOCS_R2?.delete(res.data.r2Key).catch(() => undefined);
+    throw err;
+  }
 });
 
 app.get("/api/v1/files/:id/download", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "files:read", "api");
   if (!gate.ok) return gate.response;
-  return r2DownloadFile(c.env, gate.principal.id, c.req.param("id"));
+  const record = await store(c.env).getObject(c.req.param("id"), gate.principal.id);
+  if (!record) {
+    // Legacy object with no D1 row: R2 ownership metadata still decides.
+    return r2DownloadFile(c.env, gate.principal.id, c.req.param("id"));
+  }
+  return r2DownloadFile(c.env, gate.principal.id, record.id);
 });
 
 app.delete("/api/v1/files/:id", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "files:write", "api");
   if (!gate.ok) return gate.response;
   const res = await r2DeleteFile(c.env, gate.principal.id, c.req.param("id"));
+  if (res.ok) {
+    await store(c.env).softDeleteObject(c.req.param("id"), gate.principal.id).catch(() => false);
+  }
   return c.json(res.data as Record<string, unknown>, res.status as 200);
 });
 
@@ -447,18 +1523,24 @@ app.all("/agents/*", async (c) => {
 // ---------------------------------------------------------------------------
 
 app.get("/api/v1/documents", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "api", ws);
+  const ws = workspaceNameFrom(c);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
+  const wsGate = await resolveWorkspaceGate(c.env, gate.principal, ws, "viewer");
+  if (!wsGate.ok) return wsGate.response;
   const tag = c.req.query("tag");
-  const docs = await (await getWorkspaceAgent(c.env, ws)).listDocuments(tag);
-  return c.json({ workspaceId: ws, count: docs.length, documents: docs });
+  // Content is included for the first 50 documents (the previous contract) and
+  // omitted beyond that so a large workspace cannot turn a list into 1,000 R2 reads.
+  const docs = await documentsService(c.env).listDocuments(wsGate.gate.workspace.id, tag, 50);
+  return c.json({ workspaceId: wsGate.gate.workspace.id, count: docs.length, documents: docs });
 });
 
 app.post("/api/v1/documents", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:write", "api", ws);
+  const ws = workspaceNameFrom(c);
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
+  const wsGate = await resolveWorkspaceGate(c.env, gate.principal, ws, "editor");
+  if (!wsGate.ok) return wsGate.response;
   const body = (await c.req.json().catch(() => ({}))) as {
     title?: string;
     content?: string;
@@ -468,16 +1550,31 @@ app.post("/api/v1/documents", async (c) => {
     fields?: FieldDefinition[];
     metadata?: Record<string, JsonValue>;
   };
-  const doc = await (await getWorkspaceAgent(c.env, ws)).createDocument({
+  const doc = await documentsService(c.env).createDocument({
+    workspaceId: wsGate.gate.workspace.id,
     title: body.title || "Untitled Document",
     content: body.content ?? "",
     format: body.format ?? "markdown",
-    publicRole: body.publicRole ?? "editor",
+    // Restricted by default: link sharing is an explicit act, never a side effect.
+    publicRole: body.publicRole ?? null,
     tags: body.tags ?? [],
     fields: body.fields ?? [],
     metadata: body.metadata ?? {},
+    createdBy: gate.principal.id,
     actor: gate.principal.name,
   });
+  await broadcastBestEffort(c.env, wsGate.gate.workspace.id, { type: "document.created", document: doc });
+  await dispatchDocumentSync(
+    c.env,
+    {
+      workspaceId: wsGate.gate.workspace.id,
+      documentId: doc.id,
+      revision: doc.revision,
+      action: "upsert",
+      enqueuedAt: new Date().toISOString(),
+    },
+    c.executionCtx,
+  );
   const origin = new URL(c.req.url).origin;
   return c.json(
     {
@@ -489,30 +1586,48 @@ app.post("/api/v1/documents", async (c) => {
 });
 
 app.get("/api/v1/documents/:id", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const doc = await (await getWorkspaceAgent(c.env, ws)).getDocument(c.req.param("id"));
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
+  const doc = await documentsService(c.env).getDocument(c.req.param("id"), docGate.document.workspace_id);
   if (!doc) return c.json({ error: { code: "not_found", message: "Document not found." } }, 404);
   return c.json({ document: doc });
 });
 
 app.patch("/api/v1/documents/:id", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:write", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   try {
-    const doc = await (await getWorkspaceAgent(c.env, ws)).updateDocument(c.req.param("id"), {
-      title: typeof body.title === "string" ? body.title : undefined,
-      content: typeof body.content === "string" ? body.content : undefined,
-      appendContent: typeof body.appendContent === "string" ? body.appendContent : undefined,
-      publicRole: body.publicRole as EmbedRole | null | undefined,
-      tags: Array.isArray(body.tags) ? (body.tags as string[]) : undefined,
-      metadata: typeof body.metadata === "object" && body.metadata ? (body.metadata as Record<string, JsonValue>) : undefined,
-      baseRevision: typeof body.baseRevision === "number" ? body.baseRevision : undefined,
-      actor: gate.principal.name,
-    });
+    const doc = await documentsService(c.env).updateDocument(
+      c.req.param("id"),
+      {
+        title: typeof body.title === "string" ? body.title : undefined,
+        content: typeof body.content === "string" ? body.content : undefined,
+        appendContent: typeof body.appendContent === "string" ? body.appendContent : undefined,
+        publicRole: body.publicRole === undefined ? undefined : (body.publicRole as EmbedRole | null),
+        tags: Array.isArray(body.tags) ? (body.tags as string[]) : undefined,
+        metadata: typeof body.metadata === "object" && body.metadata ? (body.metadata as Record<string, JsonValue>) : undefined,
+        baseRevision: typeof body.baseRevision === "number" ? body.baseRevision : undefined,
+        actor: gate.principal.name,
+      },
+      { workspaceId: docGate.document.workspace_id, actorUserId: gate.principal.id },
+    );
+    await broadcastBestEffort(c.env, docGate.document.workspace_id, { type: "document.updated", document: doc });
+    await dispatchDocumentSync(
+      c.env,
+      {
+        workspaceId: docGate.document.workspace_id,
+        documentId: doc.id,
+        revision: doc.revision,
+        action: "upsert",
+        enqueuedAt: new Date().toISOString(),
+      },
+      c.executionCtx,
+    );
     return c.json({ document: doc });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -522,19 +1637,33 @@ app.patch("/api/v1/documents/:id", async (c) => {
 });
 
 app.delete("/api/v1/documents/:id", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:write", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
-  const result = await (await getWorkspaceAgent(c.env, ws)).deleteDocument(c.req.param("id"), gate.principal.name);
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!docGate.ok) return docGate.response;
+  const result = await documentsService(c.env).deleteDocument(c.req.param("id"), gate.principal.name, gate.principal.id);
+  await broadcastBestEffort(c.env, docGate.document.workspace_id, { type: "document.deleted", documentId: c.req.param("id") });
+  await dispatchDocumentSync(
+    c.env,
+    {
+      workspaceId: docGate.document.workspace_id,
+      documentId: c.req.param("id"),
+      revision: docGate.document.revision,
+      action: "delete",
+      enqueuedAt: new Date().toISOString(),
+    },
+    c.executionCtx,
+  );
   return c.json(result);
 });
 
 app.get("/api/v1/documents/:id/fields", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
   try {
-    const fields = await (await getWorkspaceAgent(c.env, ws)).listFields(c.req.param("id"));
+    const fields = await documentsService(c.env).listFields(c.req.param("id"), docGate.document.workspace_id);
     return c.json({ documentId: c.req.param("id"), count: fields.length, fields });
   } catch (err) {
     return c.json({ error: { code: "not_found", message: err instanceof Error ? err.message : String(err) } }, 404);
@@ -542,35 +1671,39 @@ app.get("/api/v1/documents/:id/fields", async (c) => {
 });
 
 app.put("/api/v1/documents/:id/fields", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:write", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as { fields?: FieldDefinition[] };
   if (!Array.isArray(body.fields)) {
     return c.json({ error: { code: "invalid_payload", message: "Body must include a `fields` array." } }, 400);
   }
   try {
-    const doc = await (await getWorkspaceAgent(c.env, ws)).upsertFields(c.req.param("id"), body.fields, gate.principal.name);
+    const doc = await documentsService(c.env).upsertFields(c.req.param("id"), body.fields, gate.principal.name, gate.principal.id);
     return c.json({ documentId: doc.id, revision: doc.revision, fields: doc.fields });
   } catch (err) {
-    return c.json({ error: { code: "not_found", message: err instanceof Error ? err.message : String(err) } }, 404);
+    const msg = err instanceof Error ? err.message : String(err);
+    return c.json({ error: { code: "not_found", message: msg } }, msg.includes("Revision conflict") ? 409 : 404);
   }
 });
 
 app.post("/api/v1/documents/:id/fields/fill", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "fields:fill", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "fields:fill", "api");
   if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as {
     values?: Record<string, JsonValue>;
     format?: "markdown" | "html" | "text" | "opendoc-json";
     persistValues?: boolean;
   };
   try {
-    const result = await (await getWorkspaceAgent(c.env, ws)).fillFields(c.req.param("id"), body.values ?? {}, {
+    const result = await documentsService(c.env).fillFields(c.req.param("id"), body.values ?? {}, {
       format: body.format ?? "markdown",
       persistValues: body.persistValues ?? true,
       actor: gate.principal.name,
+      actorUserId: gate.principal.id,
     });
     return c.json(result, result.valid ? 200 : 422);
   } catch (err) {
@@ -579,31 +1712,52 @@ app.post("/api/v1/documents/:id/fields/fill", async (c) => {
 });
 
 app.post("/api/v1/documents/:id/fields/extract", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "ai", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as { sourceText?: string };
   try {
-    const result = await (await getWorkspaceAgent(c.env, ws)).extractFields(c.req.param("id"), body.sourceText);
-    return c.json(result);
+    const result = await documentsService(c.env).extractFields(c.req.param("id"), docGate.document.workspace_id);
+    let aiSuggestions: string | undefined;
+    if (body.sourceText && body.sourceText.trim() && hasScope(gate.principal.scopes, "ai:invoke") && hasOrgAiConfig(c.env)) {
+      const completion = await runAiCompletion(orgAiConfigFromEnv(c.env), {
+        purpose: "extract_fields",
+        messages: [
+          {
+            role: "system",
+            content:
+              "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
+          },
+          {
+            role: "user",
+            content: `Field keys: ${result.fields.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${body.sourceText.slice(0, 20000)}`,
+          },
+        ],
+      });
+      aiSuggestions = completion.choices[0]?.message.content;
+    }
+    return c.json({ ...result, aiSuggestions });
   } catch (err) {
     return c.json({ error: { code: "not_found", message: err instanceof Error ? err.message : String(err) } }, 404);
   }
 });
 
 app.post("/api/v1/documents/:id/render", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as {
     values?: Record<string, JsonValue>;
     format?: "markdown" | "html" | "text" | "opendoc-json";
   };
   try {
-    const result = await (await getWorkspaceAgent(c.env, ws)).fillFields(c.req.param("id"), body.values ?? {}, {
+    const result = await documentsService(c.env).fillFields(c.req.param("id"), body.values ?? {}, {
       format: body.format ?? "html",
       persistValues: false,
       actor: gate.principal.name,
+      actorUserId: gate.principal.id,
     });
     if (body.format === "html") {
       return new Response(result.rendered, { headers: { "Content-Type": "text/html; charset=utf-8" } });
@@ -615,43 +1769,46 @@ app.post("/api/v1/documents/:id/render", async (c) => {
 });
 
 app.get("/api/v1/documents/:id/embed", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const doc = await (await getWorkspaceAgent(c.env, ws)).getDocument(c.req.param("id"));
-  if (!doc) return c.json({ error: { code: "not_found", message: "Document not found." } }, 404);
-
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
+  const doc = docGate.document;
   const origin = new URL(c.req.url).origin;
-  const role = (c.req.query("role") as EmbedRole | undefined) || doc.publicRole || "editor";
+  // Clamp the requested role to what the caller actually holds; owner is never
+  // delegable through an embed.
+  const role = delegableRole(c.req.query("role"), docGate.role);
   const token = await signJwtGrant(
-    { sub: gate.principal.id, aud: doc.roomId, role, exp: Math.floor(Date.now() / 1000) + 3600 },
+    { sub: gate.principal.id, aud: doc.room_id, role, exp: Math.floor(Date.now() / 1000) + 3600 },
     grantSecret(c.env),
   );
-  const editorUrl = `${origin}/editor.html?room=${encodeURIComponent(doc.roomId)}&document=${encodeURIComponent(doc.id)}&role=${encodeURIComponent(role)}&aiTools=webmcp`;
+  const editorUrl = `${origin}/editor.html?room=${encodeURIComponent(doc.room_id)}&document=${encodeURIComponent(doc.id)}&role=${encodeURIComponent(role)}&aiTools=webmcp`;
   return c.json({
     documentId: doc.id,
-    roomId: doc.roomId,
+    roomId: doc.room_id,
     role,
     grant: token,
     editorUrl,
-    wsUrl: `${origin.replace(/^http/, "ws")}/ws/rooms/${encodeURIComponent(doc.roomId)}?grant=${encodeURIComponent(token)}`,
+    wsUrl: `${origin.replace(/^http/, "ws")}/ws/rooms/${encodeURIComponent(doc.room_id)}?grant=${encodeURIComponent(token)}`,
     iframeHtml: `<iframe src="${editorUrl}" style="width:100%;height:760px;border:1px solid #dadce0;border-radius:12px;" allow="clipboard-read; clipboard-write"></iframe>`,
     sdkUrl: `${origin}/sdk/ugadocs.mjs`,
   });
 });
 
 app.get("/api/v1/documents/:id/comments", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const comments = await (await getWorkspaceAgent(c.env, ws)).listComments(c.req.param("id"));
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
+  const comments = await documentsService(c.env).listComments(c.req.param("id"));
   return c.json({ documentId: c.req.param("id"), comments });
 });
 
 app.post("/api/v1/documents/:id/comments", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:write", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "commenter");
+  if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as {
     author?: string;
     body?: string;
@@ -660,33 +1817,38 @@ app.post("/api/v1/documents/:id/comments", async (c) => {
   if (!body.body?.trim()) {
     return c.json({ error: { code: "invalid_payload", message: "Comment `body` is required." } }, 400);
   }
-  const comment = await (await getWorkspaceAgent(c.env, ws)).addComment({
+  const comment = await documentsService(c.env).addComment({
     documentId: c.req.param("id"),
-    author: body.author || gate.principal.name,
-    body: body.body.trim(),
+    author: gate.principal.name,
+    body: body.body.trim().slice(0, 10000),
     anchor: body.anchor,
+    authorUserId: gate.principal.id,
   });
   return c.json({ comment }, 201);
 });
 
 app.get("/api/v1/documents/:id/audit", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "api", ws);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
   const limit = Number(c.req.query("limit") || 50);
-  const events = await (await getWorkspaceAgent(c.env, ws)).listAuditEvents(c.req.param("id"), limit);
+  const events = await documentsService(c.env).listAuditEvents(c.req.param("id"), limit);
   return c.json({ documentId: c.req.param("id"), events });
 });
 
 // ---------------------------------------------------------------------------
 // Ugadocs Hub Compatibility Layer (`/api/documents`, `/api/rooms/*`, `/ws/rooms/*`)
+// Every room route resolves the room's document and the caller's role on it.
 // ---------------------------------------------------------------------------
 
 app.get("/api/documents", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:read", "api", ws);
+  const ws = workspaceNameFrom(c);
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const docs = await (await getWorkspaceAgent(c.env, ws)).listDocuments();
+  const wsGate = await resolveWorkspaceGate(c.env, gate.principal, ws, "viewer");
+  if (!wsGate.ok) return wsGate.response;
+  const docs = await documentsService(c.env).listDocuments(wsGate.gate.workspace.id);
   return c.json({ documents: docs });
 });
 
@@ -697,12 +1859,16 @@ app.post("/api/documents", async (c) => {
     public_role?: EmbedRole | null;
     snapshot_base64?: string;
   };
-  const ws = body.workspace_id || workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:write", "api", ws);
+  const ws = (body.workspace_id || workspaceNameFrom(c)).trim().slice(0, 100) || "default";
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
-  const doc = await (await getWorkspaceAgent(c.env, ws)).createDocument({
+  const wsGate = await resolveWorkspaceGate(c.env, gate.principal, ws, "editor");
+  if (!wsGate.ok) return wsGate.response;
+  const doc = await documentsService(c.env).createDocument({
+    workspaceId: wsGate.gate.workspace.id,
     title: body.title || "Untitled Document",
-    publicRole: body.public_role ?? "editor",
+    publicRole: body.public_role ?? null,
+    createdBy: gate.principal.id,
     actor: gate.principal.name,
   });
   if (body.snapshot_base64) {
@@ -712,59 +1878,69 @@ app.post("/api/documents", async (c) => {
 });
 
 app.post("/api/rooms/share", async (c) => {
-  const ws = workspaceIdFrom(c);
-  const gate = await authorize(c.req.raw, c.env, "documents:write", "api", ws);
+  const ws = workspaceNameFrom(c);
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
+  const wsGate = await resolveWorkspaceGate(c.env, gate.principal, ws, "editor");
+  if (!wsGate.ok) return wsGate.response;
   const body = (await c.req.json().catch(() => ({}))) as {
     title?: string;
     snapshot_base64?: string;
     link_access?: EmbedRole;
   };
-  const doc = await (await getWorkspaceAgent(c.env, ws)).createDocument({
+  const doc = await documentsService(c.env).createDocument({
+    workspaceId: wsGate.gate.workspace.id,
     title: body.title || "Shared Document",
-    publicRole: body.link_access || "editor",
+    publicRole: body.link_access ?? null,
+    createdBy: gate.principal.id,
     actor: gate.principal.name,
   });
   if (body.snapshot_base64) {
     await getRoomStub(c.env, doc.roomId).putSnapshot(0, body.snapshot_base64);
   }
-  return c.json({ room_id: doc.roomId, document_id: doc.id, revision: 0 }, 201);
+  return c.json({ room_id: doc.roomId, document_id: doc.id, revision: doc.revision }, 201);
 });
 
 app.post("/api/rooms/:roomId/grant", async (c) => {
   const roomId = c.req.param("roomId");
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
+  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
+  if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
+  const requested = (await c.req.json().catch(() => ({}))) as { role?: EmbedRole };
+  const role = clampRole(requested.role, access.role);
+  const initials = gate.principal.name.slice(0, 2).toUpperCase();
   const token = await signJwtGrant(
     {
       sub: gate.principal.id,
       aud: roomId,
-      role: gate.principal.role,
+      role,
       name: gate.principal.name,
-      initials: gate.principal.name.slice(0, 2).toUpperCase(),
+      initials,
       color: "#1a73e8",
       exp: Math.floor(Date.now() / 1000) + 3600,
     },
     grantSecret(c.env),
   );
-  return c.json({
-    token,
-    user: { id: gate.principal.id, name: gate.principal.name, initials: gate.principal.name.slice(0, 2).toUpperCase(), color: "#1a73e8" },
-  });
+  return c.json({ token, user: { id: gate.principal.id, name: gate.principal.name, initials, color: "#1a73e8" } });
 });
 
 app.get("/api/rooms/:roomId/snapshot", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
   const roomId = c.req.param("roomId");
+  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
+  if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
   const minRev = Number(c.req.query("min_revision") || 0);
   const snap = await getRoomStub(c.env, roomId).getSnapshot(minRev);
   if (!snap || !snap.bytesBase64) return new Response(null, { status: 204 });
-  const binary = atob(snap.bytesBase64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const bytes = base64ToBytes(snap.bytesBase64);
   return new Response(bytes, {
-    headers: { "Content-Type": "application/octet-stream", "X-OpenDoc-Revision": String(snap.revision), "X-Ugadocs-Revision": String(snap.revision) },
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "X-OpenDoc-Revision": String(snap.revision),
+      "X-Ugadocs-Revision": String(snap.revision),
+    },
   });
 });
 
@@ -772,51 +1948,91 @@ app.put("/api/rooms/:roomId/snapshot", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
   const roomId = c.req.param("roomId");
+  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "editor");
+  if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
   const revision = Number(c.req.query("revision") || 0);
   const buf = new Uint8Array(await c.req.arrayBuffer());
-  let binary = "";
-  for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
-  const res = await getRoomStub(c.env, roomId).putSnapshot(revision, btoa(binary));
+  if (buf.byteLength > 32 * 1024 * 1024) {
+    return c.json({ error: { code: "snapshot_too_large", message: "Snapshots are limited to 32 MiB." } }, 413);
+  }
+  const res = await getRoomStub(c.env, roomId).putSnapshot(revision, bytesToBase64(buf));
   return c.json({ ok: true, revision: res.revision });
 });
 
 app.get("/api/rooms/:roomId/versions", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const versions = await getRoomStub(c.env, c.req.param("roomId")).listVersions(Number(c.req.query("limit") || 25));
-  return c.json({ versions, more: false });
+  const roomId = c.req.param("roomId");
+  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
+  if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
+  const versions = await store(c.env).listVersions(access.document.id, Number(c.req.query("limit") || 25));
+  if (versions.length > 0) {
+    return c.json({
+      versions: versions.map((v) => ({ id: v.id, revision: Number(v.revision), name: v.name, author: v.author_user_id ?? "Collaborator", created_at: v.created_at })),
+      more: false,
+      source: "d1",
+    });
+  }
+  const legacy = await getRoomStub(c.env, roomId).listVersions(Number(c.req.query("limit") || 25));
+  return c.json({ versions: legacy, more: false, source: "room" });
 });
 
 app.post("/api/rooms/:roomId/versions", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
+  const roomId = c.req.param("roomId");
+  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "editor");
+  if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
   const body = (await c.req.json().catch(() => ({}))) as { revision?: number; name?: string; snapshot_base64?: string };
-  const version = await getRoomStub(c.env, c.req.param("roomId")).saveVersion({
+  const version = await getRoomStub(c.env, roomId).saveVersion({
     revision: Number(body.revision) || 0,
     name: body.name || "",
     author: gate.principal.name,
     bytesBase64: body.snapshot_base64 || "",
   });
+  // D1 becomes the authoritative version ledger whenever the DO wrote real bytes.
+  if (version.r2Key) {
+    await store(c.env)
+      .createVersion({
+        id: version.id,
+        documentId: access.document.id,
+        revision: Number(version.revision),
+        name: version.name,
+        authorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+        r2Key: version.r2Key,
+        sizeBytes: version.sizeBytes,
+        createdAt: version.created_at,
+      })
+      .catch(() => undefined);
+  }
   return c.json({ version }, 201);
 });
 
 app.get("/api/rooms/:roomId/versions/:versionId", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const ver = await getRoomStub(c.env, c.req.param("roomId")).getVersion(c.req.param("versionId"));
+  const roomId = c.req.param("roomId");
+  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
+  if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
+  const ver = await getRoomStub(c.env, roomId).getVersion(c.req.param("versionId"));
   if (!ver) return c.json({ error: { code: "not_found", message: "Version not found." } }, 404);
-  const binary = atob(ver.bytesBase64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const bytes = base64ToBytes(ver.bytesBase64);
   return new Response(bytes, {
-    headers: { "Content-Type": "application/octet-stream", "X-OpenDoc-Revision": String(ver.revision), "X-Ugadocs-Revision": String(ver.revision) },
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "X-OpenDoc-Revision": String(ver.revision),
+      "X-Ugadocs-Revision": String(ver.revision),
+    },
   });
 });
 
 app.get("/api/rooms/:roomId/chat", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const messages = await getRoomStub(c.env, c.req.param("roomId")).listChat();
+  const roomId = c.req.param("roomId");
+  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
+  if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
+  const messages = await getRoomStub(c.env, roomId).listChat();
   return c.json({ messages });
 });
 
@@ -824,23 +2040,26 @@ app.post("/api/rooms/:roomId/chat", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
   const roomId = c.req.param("roomId");
+  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "commenter");
+  if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
   const body = (await c.req.json().catch(() => ({}))) as {
     body?: string;
     author?: string;
     invoke_ai?: boolean;
     document_excerpt?: string;
   };
+  const text = (body.body || "").slice(0, 20000);
   const stub = getRoomStub(c.env, roomId);
-  const userMsg = await stub.postChat(body.author || gate.principal.name, body.body || "", "user");
+  const userMsg = await stub.postChat(gate.principal.name, text, "user");
   let aiMsg = null;
-  if (body.invoke_ai || (body.body || "").toLowerCase().includes("@ai")) {
-    const completion = await runAiCompletion(c.env.AI, c.env.AI_DEFAULT_MODEL, {
+  if ((body.invoke_ai || text.toLowerCase().includes("@ai")) && hasScope(gate.principal.scopes, "ai:invoke") && hasOrgAiConfig(c.env)) {
+    const completion = await runAiCompletion(orgAiConfigFromEnv(c.env), {
       purpose: "chat",
       messages: [
         { role: "system", content: "You are Ugadocs AI Co-Editor inside a collaborative room." },
         {
           role: "user",
-          content: body.document_excerpt ? `${body.body}\n\nDocument excerpt:\n${body.document_excerpt}` : body.body || "",
+          content: body.document_excerpt ? `${text}\n\nDocument excerpt:\n${body.document_excerpt.slice(0, 20000)}` : text,
         },
       ],
     });
@@ -862,8 +2081,490 @@ app.get("/ws/rooms/:roomId", async (c) => {
   if (!verified.valid) {
     return c.json({ error: { code: "forbidden", message: `Invalid room grant: ${verified.reason}` } }, 403);
   }
+  const db = store(c.env);
+  const document = await db.getDocumentByRoom(roomId);
+  if (!document) return c.json({ error: { code: "not_found", message: "Room not found." } }, 404);
+
+  // A grant is a capability with an expiry, but it must not outlive the
+  // principal's actual access: re-check the subject's current role.
+  const sub = String(verified.claims.sub || "");
+  const grantRole = String(verified.claims.role || "viewer") as EmbedRole;
+  if (!sub.startsWith("anon:")) {
+    const subject = sub === "master-api-key" ? null : await db.getUserById(sub);
+    if (subject) {
+      const current = await effectiveDocumentRole(db, { kind: "user", id: subject.id, name: subject.name, role: "viewer", scopes: [], workspaceId: null, platformRole: subject.platform_role as PlatformRole }, document);
+      if (!current || roleRank(current) < roleRank(grantRole)) {
+        return c.json({ error: { code: "forbidden", message: "Grant no longer matches your access." } }, 403);
+      }
+    }
+  }
   return getRoomStub(c.env, roomId).fetch(c.req.raw);
 });
+
+// ---------------------------------------------------------------------------
+// Administration (platform admin + superadmin)
+// ---------------------------------------------------------------------------
+
+async function requireAdmin(
+  request: Request,
+  env: Env,
+): Promise<{ ok: true; principal: Principal } | { ok: false; response: Response }> {
+  const principal = await resolvePrincipal(request, env);
+  if (principal.kind === "anonymous") {
+    return { ok: false, response: Response.json({ error: { code: "unauthorized", message: "Authentication required." } }, { status: 401 }) };
+  }
+  if (!isAdministrator(principal)) {
+    return { ok: false, response: Response.json({ error: { code: "forbidden", message: "Platform administrator required." } }, { status: 403 }) };
+  }
+  return { ok: true, principal };
+}
+
+app.get("/api/v1/admin/users", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const users = await store(c.env).listUsers(500);
+  return c.json({
+    users: users.map((u) => ({
+      id: u.id,
+      email: u.email,
+      name: u.name,
+      role: u.role,
+      platformRole: u.platform_role,
+      status: u.status,
+      createdAt: u.created_at,
+      lastLoginAt: u.last_login_at,
+    })),
+  });
+});
+
+app.patch("/api/v1/admin/users/:id", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as { platformRole?: PlatformRole; status?: "active" | "suspended" | "disabled" };
+  const db = store(c.env);
+  const target = await db.getUserById(c.req.param("id"));
+  if (!target) return c.json({ error: { code: "not_found", message: "User not found." } }, 404);
+
+  if (body.platformRole) {
+    if (gate.principal.platformRole !== "superadmin" && gate.principal.kind !== "api-key") {
+      return c.json({ error: { code: "forbidden", message: "Only a superadmin may change platform roles." } }, 403);
+    }
+    if (target.platform_role === "superadmin" && body.platformRole !== "superadmin") {
+      const admins = await db.countPlatformAdmins();
+      if (admins <= 1) {
+        return c.json({ error: { code: "last_admin", message: "Refusing to demote the last active administrator." } }, 409);
+      }
+    }
+    await db.setPlatformRole(target.id, body.platformRole);
+  }
+  if (body.status) {
+    if (target.id === gate.principal.id && body.status !== "active") {
+      return c.json({ error: { code: "self_lockout", message: "Refusing to suspend your own account." } }, 409);
+    }
+    await db.setStatus(target.id, body.status);
+    if (body.status !== "active") await db.revokeUserSessions(target.id);
+  }
+  await db
+    .recordAudit({
+      actorUserId: gate.principal.id,
+      actorLabel: gate.principal.name,
+      action: "admin.user_updated",
+      detail: { targetUserId: target.id, ...body },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+  const updated = await db.getUserById(target.id);
+  return c.json({ user: updated ? { id: updated.id, email: updated.email, platformRole: updated.platform_role, status: updated.status } : null });
+});
+
+app.get("/api/v1/admin/workspaces", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const workspaces = await db.listAllWorkspaces(500);
+  const rows = await Promise.all(
+    workspaces.map(async (w) => {
+      const [members, storage, mail] = await Promise.all([
+        db.countWorkspaceMembers(w.id),
+        db.getWorkspaceStorageTarget(w.id),
+        db.getWorkspaceMail(w.id),
+      ]);
+      return {
+        id: w.id,
+        name: w.name,
+        slug: w.slug,
+        kind: w.kind || "personal",
+        ownerUserId: w.owner_user_id,
+        members,
+        orgAiConfigured: Boolean(w.org_ai_base_url),
+        mailConfigured: Boolean(mail && mail.enabled),
+        storageTarget: storage
+          ? {
+              kind: storage.kind,
+              endpointUrl: storage.endpoint_url,
+              bucketOrSchema: storage.bucket_or_schema,
+              syncMode: storage.sync_mode,
+              enabled: Boolean(storage.enabled),
+              lastSyncAt: storage.last_sync_at,
+              lastSyncStatus: storage.last_sync_status,
+            }
+          : null,
+        createdAt: w.created_at,
+      };
+    }),
+  );
+  return c.json({ workspaces: rows });
+});
+
+app.get("/api/v1/admin/audit", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const limit = Number(c.req.query("limit") || 100);
+  const events = await store(c.env).listRecentAuditEvents(limit);
+  return c.json({
+    events: events.map((e) => ({
+      id: e.id,
+      workspaceId: e.workspace_id,
+      documentId: e.document_id,
+      actorUserId: e.actor_user_id,
+      actorLabel: e.actor_label,
+      action: e.action,
+      detail: (() => {
+        try {
+          return JSON.parse(e.detail_json || "{}");
+        } catch {
+          return {};
+        }
+      })(),
+      ip: e.ip,
+      createdAt: e.created_at,
+    })),
+  });
+});
+
+app.post("/api/v1/admin/workspaces/:id/sync", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const target = await db.getWorkspaceStorageTarget(ws.id);
+  if (!target || !target.enabled) {
+    return c.json(
+      buildError("storage_target_not_configured", "storage", "No enabled external storage or database target is configured for this workspace.", {
+        action: "Configure a storage target via PUT /api/v1/workspaces/:id/storage-target first.",
+      }),
+      400,
+    );
+  }
+  const docs = await db.listDocuments(ws.id, undefined, 100);
+  const results = [];
+  for (const d of docs) {
+    const res = await processSyncJob(c.env, {
+      workspaceId: ws.id,
+      documentId: d.id,
+      revision: d.revision,
+      action: "upsert",
+      enqueuedAt: new Date().toISOString(),
+    });
+    results.push({ documentId: d.id, revision: d.revision, ...res });
+  }
+  return c.json({
+    workspaceId: ws.id,
+    totalDocuments: docs.length,
+    synced: results.filter((r) => r.synced).length,
+    failed: results.filter((r) => !r.synced && !r.skipped).length,
+    results,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Superadmin CMS Management APIs (`/api/v1/admin/cms/posts`)
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/admin/cms/posts", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const kindParam = c.req.query("kind");
+  const kind = kindParam === "blog" || kindParam === "changelog" ? kindParam : undefined;
+  const posts = await store(c.env).listCmsPosts({ kind, limit: 200 });
+  return c.json({ posts });
+});
+
+app.post("/api/v1/admin/cms/posts", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    kind?: "blog" | "changelog";
+    title?: string;
+    slug?: string;
+    summary?: string;
+    bodyMarkdown?: string;
+    versionTag?: string | null;
+    category?: string | null;
+    status?: "draft" | "published";
+  };
+  const kind = body.kind === "changelog" ? "changelog" : "blog";
+  if (!body.title?.trim() || !body.bodyMarkdown?.trim()) {
+    return c.json(
+      buildError("cms_post_invalid", "validation", "`title` and `bodyMarkdown` are required.", {
+        field: !body.title?.trim() ? "title" : "bodyMarkdown",
+      }),
+      400,
+    );
+  }
+  const cleanText = (s: string) => s.replace(/\s*\u2014\s*/g, ": ").replace(/\u2014/g, "-");
+  const post = await store(c.env).createCmsPost({
+    kind,
+    title: cleanText(body.title),
+    slug: body.slug,
+    summary: body.summary ? cleanText(body.summary) : "",
+    bodyMarkdown: cleanText(body.bodyMarkdown),
+    versionTag: body.versionTag ?? null,
+    category: body.category ?? null,
+    status: body.status === "published" ? "published" : "draft",
+    authorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+    authorName: gate.principal.name,
+  });
+  await store(c.env)
+    .recordAudit({
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "cms.post_created",
+      detail: { postId: post.id, kind: post.kind, slug: post.slug, status: post.status },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+  return c.json({ post }, 201);
+});
+
+app.patch("/api/v1/admin/cms/posts/:id", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    title?: string;
+    slug?: string;
+    summary?: string;
+    bodyMarkdown?: string;
+    versionTag?: string | null;
+    category?: string | null;
+    status?: "draft" | "published";
+  };
+  const cleanText = (s: string) => s.replace(/\s*\u2014\s*/g, ": ").replace(/\u2014/g, "-");
+  const updated = await store(c.env).updateCmsPost(c.req.param("id"), {
+    title: body.title !== undefined ? cleanText(body.title) : undefined,
+    slug: body.slug,
+    summary: body.summary !== undefined ? cleanText(body.summary) : undefined,
+    bodyMarkdown: body.bodyMarkdown !== undefined ? cleanText(body.bodyMarkdown) : undefined,
+    versionTag: body.versionTag,
+    category: body.category,
+    status: body.status,
+  });
+  if (!updated) return c.json(buildError("cms_post_not_found", "document", "CMS post not found."), 404);
+  return c.json({ post: updated });
+});
+
+app.delete("/api/v1/admin/cms/posts/:id", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const deleted = await store(c.env).deleteCmsPost(c.req.param("id"));
+  return c.json({ deleted }, deleted ? 200 : 404);
+});
+
+// ---------------------------------------------------------------------------
+// Migration endpoints (Durable Object -> D1). Admin only, non-destructive.
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/admin/migration/status", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const [counts, integrity, runs] = await Promise.all([db.tableCounts(), db.integrityReport(), db.listMigrationRuns(20)]);
+  return c.json({ counts, integrity, runs });
+});
+
+app.get("/api/v1/admin/migration/export", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const which = (c.req.query("store") || "auth").toLowerCase();
+  if (which === "auth") {
+    const payload = await getAuthStub(c.env).exportAll();
+    return c.json({ store: "auth", exportedAt: new Date().toISOString(), counts: payload.counts, payload });
+  }
+  if (which === "workspace") {
+    const workspaceId = (c.req.query("workspaceId") || "default").trim();
+    const agent = getAgentByName(c.env.OPENDOC_AGENT, workspaceId);
+    const payload = await (agent as unknown as { exportAll(): Promise<Record<string, unknown>> }).exportAll();
+    return c.json({ store: "workspace", workspaceId, exportedAt: new Date().toISOString(), payload });
+  }
+  if (which === "room") {
+    const roomId = (c.req.query("roomId") || "").trim();
+    if (!roomId) return c.json({ error: { code: "invalid_request", message: "roomId is required." } }, 400);
+    const payload = await getRoomStub(c.env, roomId).exportAll();
+    return c.json({ store: "room", roomId, exportedAt: new Date().toISOString(), payload });
+  }
+  return c.json({ error: { code: "invalid_request", message: "store must be auth, workspace or room." } }, 400);
+});
+
+app.post("/api/v1/admin/migration/import", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    store?: string;
+    workspaceId?: string;
+    roomId?: string;
+    payload?: Record<string, unknown>;
+  };
+  const db = store(c.env);
+  const which = (body.store || "").toLowerCase();
+  const runId = await db.startMigrationRun(which || "unknown", "durable-object-export");
+  try {
+    if (which === "auth") {
+      const payload = (body.payload || {}) as {
+        users?: Array<Record<string, unknown>>;
+        sessions?: Array<Record<string, unknown>>;
+        agentTokens?: Array<Record<string, unknown>>;
+      };
+      const counts: Record<string, number> = { users: 0, sessions: 0, agentTokens: 0, skipped: 0 };
+      for (const u of payload.users ?? []) {
+        const imported = await db.importUser({
+          id: String(u.id),
+          email: String(u.email),
+          name: String(u.name ?? "UgaDocs User"),
+          initials: String(u.initials ?? "UG"),
+          color: String(u.color ?? "#1a73e8"),
+          role: String(u.role ?? "editor"),
+          // Platform roles are never inferred from the legacy document role.
+          platform_role: "user",
+          status: "active",
+          password_hash: String(u.password_hash),
+          password_salt: String(u.password_salt),
+          password_scheme: "pbkdf2-sha256-100000",
+          created_at: String(u.created_at ?? new Date().toISOString()),
+        });
+        imported ? counts.users++ : counts.skipped++;
+      }
+      for (const s of payload.sessions ?? []) {
+        importedCheck(await db.importSession({
+          token_hash: String(s.token_hash),
+          user_id: String(s.user_id),
+          expires_at: String(s.expires_at),
+          created_at: String(s.created_at ?? new Date().toISOString()),
+        }), counts, "sessions");
+      }
+      // Keep the historical single-workspace product behaviour: every imported
+      // account is a member of the default workspace, with the legacy "owner"
+      // mapped to owner and everything else to editor.
+      const defaultWorkspace = await db.getWorkspaceBySlug("default");
+      if (defaultWorkspace) {
+        for (const u of payload.users ?? []) {
+          const legacyRole = String(u.role ?? "editor");
+          await db.upsertMember(defaultWorkspace.id, String(u.id), legacyRole === "owner" ? "owner" : "editor");
+        }
+        counts.memberships = Number((await db.countWorkspaceMembers(defaultWorkspace.id)) ?? 0);
+      }
+      for (const t of payload.agentTokens ?? []) {
+        // Agent tokens stored a workspace NAME; D1 rows are keyed by id.
+        const rawWorkspace = (t.workspace_id as string | null) ?? null;
+        const mappedWorkspace = rawWorkspace
+          ? ((await db.getWorkspaceById(rawWorkspace)) ?? (await db.getWorkspaceBySlug(rawWorkspace)))?.id ?? null
+          : null;
+        importedCheck(
+          await db.importAgentToken({
+            id: String(t.id),
+            name: String(t.name ?? "AI Agent"),
+            owner_user_id: String(t.owner_user_id),
+            token_hash: String(t.token_hash),
+            role: String(t.role ?? "suggester"),
+            scopes_json: String(t.scopes_json ?? "[]"),
+            workspace_id: mappedWorkspace,
+            rate_limit_per_min: Number(t.rate_limit_per_min ?? 60),
+            expires_at: (t.expires_at as string | null) ?? null,
+            revoked: Number(t.revoked ?? 0),
+            created_at: String(t.created_at ?? new Date().toISOString()),
+            last_used_at: (t.last_used_at as string | null) ?? null,
+            created_by: (t.created_by as string | null) ?? null,
+            revoked_at: (t.revoked_at as string | null) ?? null,
+          }),
+          counts,
+          "agentTokens",
+        );
+      }
+      await db.finishMigrationRun(runId, "completed", counts);
+      return c.json({ runId, store: "auth", counts });
+    }
+    if (which === "workspace") {
+      const workspaceId = (body.workspaceId || "default").trim();
+      const payload = (body.payload || {}) as {
+        documents?: Array<Record<string, unknown>>;
+        comments?: Array<Record<string, unknown>>;
+        auditEvents?: Array<Record<string, unknown>>;
+      };
+      const counts: Record<string, number> = { documents: 0, comments: 0, auditEvents: 0, skipped: 0 };
+      for (const d of payload.documents ?? []) {
+        const doc = await documentsService(c.env).importLegacyDocument(workspaceId, d);
+        doc ? counts.documents++ : counts.skipped++;
+      }
+      await db.finishMigrationRun(runId, "completed", counts);
+      return c.json({ runId, store: "workspace", workspaceId, counts });
+    }
+    if (which === "room") {
+      const roomId = (body.roomId || "").trim();
+      const payload = (body.payload || {}) as { versions?: Array<Record<string, unknown>> };
+      const document = roomId ? await db.getDocumentByRoom(roomId) : null;
+      const counts: Record<string, number> = { versions: 0, skipped: 0 };
+      if (document) {
+        for (const v of payload.versions ?? []) {
+          const r2Key = typeof v.bytesBase64 === "string" && v.bytesBase64.startsWith("r2:")
+            ? v.bytesBase64.slice(3)
+            : null;
+          if (!r2Key) {
+            counts.skipped++;
+            continue;
+          }
+          await db.createVersion({
+            id: String(v.id),
+            documentId: document.id,
+            revision: Number(v.revision ?? 0),
+            name: String(v.name ?? ""),
+            authorUserId: null,
+            r2Key,
+            sizeBytes: Math.floor((String(v.bytesBase64 ?? "").length * 3) / 4),
+            createdAt: String(v.created_at ?? new Date().toISOString()),
+          });
+          counts.versions++;
+        }
+      }
+      await db.finishMigrationRun(runId, "completed", counts);
+      return c.json({ runId, store: "room", roomId, counts });
+    }
+    await db.finishMigrationRun(runId, "failed", {}, "unknown store");
+    return c.json({ error: { code: "invalid_request", message: "store must be auth, workspace or room." } }, 400);
+  } catch (err) {
+    await db.finishMigrationRun(runId, "failed", {}, err instanceof Error ? err.message : String(err));
+    return c.json({ error: { code: "import_failed", message: err instanceof Error ? err.message : String(err) } }, 500);
+  }
+});
+
+app.get("/api/v1/admin/migration/verify", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const [counts, integrity] = await Promise.all([db.tableCounts(), db.integrityReport()]);
+  const ok =
+    integrity.foreignKeyViolations.length === 0 &&
+    integrity.orphanDocuments === 0 &&
+    integrity.orphanVersions === 0 &&
+    integrity.orphanComments === 0 &&
+    integrity.duplicateEmails === 0 &&
+    integrity.documentsWithoutRoom === 0;
+  return c.json({ ok, counts, integrity, checkedAt: new Date().toISOString() });
+});
+
+function importedCheck(inserted: boolean, counts: Record<string, number>, key: string): void {
+  if (inserted) counts[key] = (counts[key] ?? 0) + 1;
+  else counts.skipped = (counts.skipped ?? 0) + 1;
+}
 
 // ---------------------------------------------------------------------------
 // Ugadocs Multi-Provider & BYOK AI Endpoints
@@ -871,27 +2572,71 @@ app.get("/ws/rooms/:roomId", async (c) => {
 
 app.get("/api/v1/ai/providers", (c) => {
   return c.json({
-    defaultProvider: "workers-ai",
+    defaultProvider: hasOrgAiConfig(c.env) ? "org" : null,
+    orgConfigured: hasOrgAiConfig(c.env),
     providers: AI_PROVIDER_CATALOG,
     usageNote:
-      "Pass `provider` ('workers-ai' | 'gemini' | 'openai' | 'anthropic' | 'copilot' | 'self-hosted' | 'sovereign-builtin') and optional BYOK key in `X-Provider-Api-Key` header (never logged or persisted).",
+      "Ugadocs AI accepts only Organisational AI ('org' / 'self-hosted') or Personal BYOK ('openai' | 'anthropic' | 'gemini' | 'copilot') with your key in `X-Provider-Api-Key` (never logged or persisted).",
   });
 });
 
-app.post("/api/ai/completions", async (c) => {
+async function handleAiCompletion(c: {
+  req: {
+    raw: Request;
+    json: () => Promise<unknown>;
+    header: (name: string) => string | undefined;
+  };
+  env: Env;
+  json: (data: unknown, status?: number) => Response;
+}) {
   const gate = await authorize(c.req.raw, c.env, "ai:invoke", "ai");
   if (!gate.ok) return gate.response;
   const body = (await c.req.json().catch(() => ({}))) as Partial<AiCompletionRequest> & {
     provider?: AiProviderId;
     apiKey?: string;
     baseUrl?: string;
+    workspaceId?: string;
   };
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
     return c.json({ error: { code: "invalid_request", message: "`messages` array is required." } }, 400);
   }
   const providerApiKey = c.req.header("X-Provider-Api-Key") || body.apiKey;
+
+  // Resolve Organisational AI: check caller's workspace org-AI config first, then deployment env.
+  let orgAi: OrgAiConfig = orgAiConfigFromEnv(c.env);
+  const requestedWs = body.workspaceId || c.req.header("X-Workspace-Id");
+  if (requestedWs) {
+    const db = store(c.env);
+    const ws = (await db.getWorkspaceById(requestedWs)) ?? (await db.getWorkspaceBySlug(requestedWs));
+    if (ws && (await effectiveWorkspaceRole(db, gate.principal, ws.id))) {
+      // Enforce workspace policy if personal BYOK is disabled by the organisation.
+      const policy = await db.getWorkspacePolicy(ws.id);
+      if (policy && !policy.allow_personal_byok && body.provider && body.provider !== "org") {
+        return c.json(
+          buildError(
+            "policy_personal_byok_disabled",
+            "policy",
+            `Workspace "${ws.name}" restricts AI usage to Organisational AI only.`,
+            { field: "provider", action: "Use provider 'org' or contact your workspace administrator." },
+          ),
+          403,
+        );
+      }
+      if (ws.org_ai_base_url) {
+        const decryptedOrgKey = await decryptSecret(ws.org_ai_api_key, c.env.GRANT_SIGNING_SECRET, "org-ai").catch(
+          () => ws.org_ai_api_key,
+        );
+        orgAi = {
+          baseUrl: ws.org_ai_base_url,
+          model: ws.org_ai_model || undefined,
+          apiKey: decryptedOrgKey || undefined,
+        };
+      }
+    }
+  }
+
   try {
-    const completion = await runAiCompletion(c.env.AI, c.env.AI_DEFAULT_MODEL, {
+    const completion = await runAiCompletion(orgAi, {
       provider: body.provider,
       apiKey: providerApiKey,
       baseUrl: body.baseUrl,
@@ -903,25 +2648,74 @@ app.post("/api/ai/completions", async (c) => {
     });
     return c.json(completion);
   } catch (err) {
+    const classified = classifyAiError(err);
     return c.json(
-      { error: { code: "ai_provider_error", message: err instanceof Error ? err.message : String(err) } },
-      502,
+      buildError(classified.code, classified.category, classified.message, {
+        action: classified.action,
+        retryable: classified.retryable,
+      }),
+      classified.status,
     );
   }
-});
+}
+
+app.post("/api/ai/completions", (c) => handleAiCompletion(c as never));
+app.post("/api/ai/chat/completions", (c) => handleAiCompletion(c as never));
 
 // ---------------------------------------------------------------------------
 // Large WASM Delivery from the dedicated UgaDocs R2 bucket
 // ---------------------------------------------------------------------------
 
-app.get("/pkg/:file{.+\\.wasm$}", (c) =>
-  serveWasmFromR2(c.req.raw, c.env, `pkg/${c.req.param("file")}`),
-);
-app.get("/pkg-pdf/:file{.+\\.wasm$}", (c) =>
-  serveWasmFromR2(c.req.raw, c.env, `pkg-pdf/${c.req.param("file")}`),
-);
+app.get("/pkg/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env, `pkg/${c.req.param("file")}`));
+app.get("/pkg-pdf/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env, `pkg-pdf/${c.req.param("file")}`));
 
-app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+app.all("*", async (c) => {
+  const resp = await c.env.ASSETS.fetch(c.req.raw);
+  if (resp.status === 404 && c.req.method === "GET") {
+    const accept = c.req.header("Accept") || "";
+    const pathname = new URL(c.req.url).pathname;
+    const isAssetFile = /\.(js|mjs|css|wasm|json|png|jpg|jpeg|webp|svg|ico|woff2|ttf|otf|map|xml|txt)$/i.test(pathname);
+    if (!isAssetFile && !pathname.startsWith("/api/") && (accept.includes("text/html") || accept === "*/*" || !accept)) {
+      const notFound = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
+      if (notFound.ok) {
+        return new Response(notFound.body, {
+          status: 404,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+    }
+  }
+  return resp;
+});
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+async function broadcastBestEffort(env: Env, workspaceId: string, payload: unknown): Promise<void> {
+  try {
+    const agent = getAgentByName(env.OPENDOC_AGENT, workspaceId || "default");
+    await (agent as unknown as { broadcastEvent(payload: string): Promise<void> }).broadcastEvent(JSON.stringify(payload));
+  } catch {
+    // A disconnected agent never fails a write.
+  }
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -953,4 +2747,31 @@ export default {
     }
     return app.fetch(request, env, ctx);
   },
-} satisfies ExportedHandler<Env>;
+
+  /**
+   * Cloudflare Queues consumer for asynchronous external storage / database sync.
+   * Each message syncs one document revision to the workspace's configured target
+   * (S3-compatible, external R2, Postgres HTTP, or Webhook) with per-message ack/retry.
+   */
+  async queue(batch: MessageBatch<SyncJobMessage>, env: Env): Promise<void> {
+    for (const msg of batch.messages) {
+      try {
+        const result = await processSyncJob(env, msg.body);
+        if (result.synced || result.skipped || result.reason === "blocked_unsafe_endpoint") {
+          msg.ack();
+        } else {
+          msg.retry();
+        }
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            message: "ugadocs_sync_queue_error",
+            documentId: msg.body?.documentId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+        msg.retry();
+      }
+    }
+  },
+} satisfies ExportedHandler<Env, SyncJobMessage>;

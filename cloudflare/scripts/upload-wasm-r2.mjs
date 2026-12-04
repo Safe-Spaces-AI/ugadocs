@@ -24,9 +24,10 @@ for (const art of artifacts) {
   }
   const sizeMb = (fs.statSync(art.local).size / (1024 * 1024)).toFixed(2);
   console.log(`Uploading ${art.key} (${sizeMb} MiB) to r2://${bucket}/${art.key}...`);
+  const wranglerBin = path.join(cfRoot, "node_modules", "wrangler", "bin", "wrangler.js");
   execFileSync(
-    process.platform === "win32" ? "npx.cmd" : "npx",
-    ["wrangler", "r2", "object", "put", `${bucket}/${art.key}`, "--file", art.local, "--content-type", "application/wasm", "--remote"],
+    process.execPath,
+    [wranglerBin, "r2", "object", "put", `${bucket}/${art.key}`, "--file", art.local, "--content-type", "application/wasm", "--remote"],
     { cwd: cfRoot, stdio: "inherit" },
   );
 }

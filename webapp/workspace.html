@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#f5f6f2" />
-  <title>UgaDocs — your document workspace</title>
+  <title>Ugadocs: Your Document Workspace</title>
   <meta name="description" content="Create a document, open a Word file, or continue in your UgaDocs team workspace." />
   <link rel="canonical" href="https://ugadocs.dev/" />
   <link rel="stylesheet" href="/src/fonts.css" />
@@ -172,10 +172,13 @@
           throw new Error("The address responded, but it is not the UgaDocs Hub service.");
         }
         panel.dataset.state = "online";
-        const me = await fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin" });
+        const token = (() => { try { return localStorage.getItem("opendoc.hub.token") || ""; } catch { return ""; } })();
+        const meHeaders = token ? { Authorization: "Bearer " + token } : {};
+        const me = await fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin", headers: meHeaders });
         if (me.ok) {
           const account = await me.json();
-          const name = account?.user?.name || account?.user?.display_name;
+          const principal = account?.principal;
+          const name = (principal && principal.kind === "user" ? principal.name : null) || account?.user?.name || account?.user?.display_name;
           title.textContent = name ? "Your team workspace is connected" : "UgaDocs team workspace is online";
           detail.textContent = name ? "You are signed in as " + name + ". Open the team workspace to continue." : "The team service is online. Open the workspace to see your documents.";
         } else if (me.status === 401) {
