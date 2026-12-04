@@ -68,9 +68,13 @@ describe("Worker WASM routing and static asset staging", () => {
       // Throws SyntaxError if ESM syntax like `export {};` is present.
       expect(() => new vm.Script(stagedAnalytics, { filename: "analytics.js" })).not.toThrow();
 
-      // studio.html, admin.html, and _headers (CORS for sandboxed plugin iframe fonts) must be staged.
+      // studio.html and _headers must be staged; admin.html must NOT be exposed on the public ugadocs.dev site.
       expect(fs.existsSync(path.join(tmpOut, "studio.html"))).toBe(true);
-      expect(fs.existsSync(path.join(tmpOut, "admin.html"))).toBe(true);
+      expect(fs.existsSync(path.join(tmpOut, "admin.html"))).toBe(false);
+      // Product descriptions & HTML pages must contain zero em-dashes.
+      for (const htmlFile of ["index.html", "ecosystem.html", "studio.html", "workspace.html"]) {
+        expect(fs.readFileSync(path.join(tmpOut, htmlFile), "utf8")).not.toContain("\u2014");
+      }
       const headersFile = fs.readFileSync(path.join(tmpOut, "_headers"), "utf8");
       expect(headersFile).toContain("/assets/fonts/*");
       expect(headersFile).toContain("Access-Control-Allow-Origin: *");

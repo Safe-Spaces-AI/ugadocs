@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ugadocs: Superadmin and CMS Console</title>
+    <meta name="description" content="Ugadocs Superadmin Console: users, workspaces, external storage sync, blog and changelog CMS, audit log, and database integrity." />
+    <style>
+      :root {
+        --bg: #f6f8fa;
+        --surface: #ffffff;
+        --surface-2: #f1f3f5;
+        --ink: #17221d;
+        --muted: #5b6660;
+        --line: #dce2de;
+        --accent: #176b45;
+        --accent-hover: #105337;
+        --accent-soft: #e9f5ef;
+        --danger: #c73532;
+        --danger-soft: #fdecec;
+        --warn: #b4690e;
+        --warn-soft: #fef6e7;
+        --radius: 12px;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--ink); line-height: 1.5; }
+      .ug-ribbon { height: 4px; background: linear-gradient(90deg, #000000 0 33.3%, #fcdc04 33.3% 66.6%, #d90000 66.6% 100%); }
+      header {
+        background: var(--surface); border-bottom: 1px solid var(--line);
+        padding: 14px 24px; display: flex; align-items: center; justify-content: space-between;
+        gap: 16px; flex-wrap: wrap; position: sticky; top: 0; z-index: 20;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; text-decoration: none; color: inherit; }
+      .pill { font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+      .pill.warn { background: var(--warn-soft); color: var(--warn); }
+      .pill.danger { background: var(--danger-soft); color: var(--danger); }
+      .nav { display: flex; gap: 8px; flex-wrap: wrap; }
+      .btn {
+        border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+        padding: 7px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600;
+        cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+      }
+      .btn:hover:not(:disabled) { background: var(--surface-2); }
+      .btn:disabled { opacity: 0.5; cursor: default; }
+      .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+      .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+      .btn.danger { color: var(--danger); border-color: #f3c2c1; }
+      .btn.sm { padding: 4px 10px; font-size: 0.78rem; }
+      main { max-width: 1340px; margin: 0 auto; padding: 24px; }
+      .banner { padding: 14px 18px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .banner.error { border-color: #f3c2c1; background: var(--danger-soft); color: var(--danger); }
+      .kpis { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 22px; }
+      .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+      .kpi-label { font-size: 0.76rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+      .kpi-value { font-size: 1.7rem; font-weight: 750; margin-top: 4px; }
+      .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 18px; flex-wrap: wrap; }
+      .tab { padding: 10px 16px; border: 0; background: transparent; font-size: 0.9rem; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+      .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+      .panel { display: none; }
+      .panel.active { display: block; }
+      .grid-2 { display: grid; gap: 18px; grid-template-columns: minmax(340px, 1fr) minmax(360px, 1.15fr); }
+      @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+      .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; overflow-x: auto; }
+      .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+      .card-head h2 { margin: 0; font-size: 1.02rem; }
+      label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--muted); margin: 10px 0 4px; }
+      input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 0.86rem; background: var(--surface); }
+      textarea { font-family: var(--mono); min-height: 220px; resize: vertical; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+      th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+      th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--surface-2); }
+      code { font-family: var(--mono); font-size: 0.78rem; background: var(--surface-2); padding: 2px 6px; border-radius: 4px; }
+      pre { background: #171c19; color: #e6ece8; padding: 14px; border-radius: 8px; overflow-x: auto; font-family: var(--mono); font-size: 0.8rem; }
+      .muted { color: var(--muted); font-size: 0.84rem; }
+      .row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .row-inline input, .row-inline select { width: auto; }
+    </style>
+  </head>
+  <body>
+    <div class="ug-ribbon"></div>
+    <header>
+      <div class="brand">
+        <span>Ugadocs</span>
+        <span class="pill">Isolated Admin Worker</span>
+      </div>
+      <div class="nav">
+        <a class="btn" href="https://ugadocs.dev/" target="_blank" rel="noopener">Public Site</a>
+        <a class="btn" href="https://ugadocs.dev/blog" target="_blank" rel="noopener">Live Blog</a>
+        <a class="btn" href="https://ugadocs.dev/changelog" target="_blank" rel="noopener">Live Changelog</a>
+        <button class="btn primary" id="btn-refresh">Refresh All</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="banner" id="auth-banner">
+        <div>
+          <strong id="admin-identity">Sign in as a Superadmin</strong>
+          <div class="muted" id="admin-sub">Isolated admin worker proxying authenticated requests to ugadocs.dev.</div>
+        </div>
+        <div class="row-inline">
+          <input id="login-email" type="email" placeholder="superadmin email" style="width:180px;" />
+          <input id="login-pass" type="password" placeholder="password" style="width:150px;" />
+          <button class="btn primary" id="btn-login">Sign In</button>
+          <input id="admin-key-input" type="password" placeholder="or master API key" style="width:170px;" />
+          <button class="btn" id="btn-use-key">Use Key</button>
+          <button class="btn" id="btn-signout">Sign Out</button>
+        </div>
+      </div>
+
+      <section class="kpis">
+        <div class="kpi"><div class="kpi-label">Users</div><div class="kpi-value" id="kpi-users">-</div></div>
+        <div class="kpi"><div class="kpi-label">Workspaces</div><div class="kpi-value" id="kpi-workspaces">-</div></div>
+        <div class="kpi"><div class="kpi-label">Documents</div><div class="kpi-value" id="kpi-docs">-</div></div>
+        <div class="kpi"><div class="kpi-label">CMS Posts</div><div class="kpi-value" id="kpi-cms">-</div></div>
+        <div class="kpi"><div class="kpi-label">Sync Targets</div><div class="kpi-value" id="kpi-sync">-</div></div>
+        <div class="kpi"><div class="kpi-label">D1 Integrity</div><div class="kpi-value" id="kpi-integrity">-</div></div>
+      </section>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="cms">Blog &amp; Changelog CMS</button>
+        <button class="tab" data-tab="users">Users &amp; Roles</button>
+        <button class="tab" data-tab="workspaces">Workspaces &amp; Sync</button>
+        <button class="tab" data-tab="audit">Audit Log</button>
+        <button class="tab" data-tab="integrity">D1 Integrity</button>
+      </div>
+
+      <!-- TAB 1: Blog & Changelog CMS -->
+      <section class="panel active" id="panel-cms">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2 id="cms-form-title">New Writeup (Blog or Changelog)</h2>
+              <button class="btn sm" id="btn-cms-reset">New Entry</button>
+            </div>
+            <input type="hidden" id="cms-id" />
+            <div class="row-inline" style="gap:10px;">
+              <div style="flex:1;min-width:130px;">
+                <label for="cms-kind">Type</label>
+                <select id="cms-kind" style="width:100%;">
+                  <option value="blog">Blog Post (/blog)</option>
+                  <option value="changelog">Changelog Release (/changelog)</option>
+                </select>
+              </div>
+              <div style="flex:1;min-width:130px;">
+                <label for="cms-status">Status</label>
+                <select id="cms-status" style="width:100%;">
+                  <option value="published">Published (Live)</option>
+                  <option value="draft">Draft (Hidden)</option>
+                </select>
+              </div>
+            </div>
+            <label for="cms-title">Title</label>
+            <input id="cms-title" placeholder="Clear, direct title without em-dashes" />
+            <div class="row-inline" style="gap:10px;">
+              <div style="flex:1;min-width:140px;">
+                <label for="cms-slug">Slug (optional)</label>
+                <input id="cms-slug" placeholder="auto-generated-from-title" style="width:100%;" />
+              </div>
+              <div style="flex:1;min-width:120px;">
+                <label for="cms-version">Version Tag (Changelog)</label>
+                <input id="cms-version" placeholder="e.g. v2.1.0" style="width:100%;" />
+              </div>
+              <div style="flex:1;min-width:120px;">
+                <label for="cms-category">Category</label>
+                <input id="cms-category" placeholder="Engineering, Release, Security" style="width:100%;" />
+              </div>
+            </div>
+            <label for="cms-summary">Summary (meta description and card excerpt)</label>
+            <input id="cms-summary" placeholder="One clean sentence describing this writeup." />
+            <label for="cms-body">Markdown Body</label>
+            <textarea id="cms-body" placeholder="# Heading&#10;&#10;Write clean Markdown here. Headings, lists, bold, links, and fenced code blocks are supported."></textarea>
+            <div class="row-inline" style="margin-top:12px;">
+              <button class="btn primary" id="btn-cms-save">Save &amp; Publish</button>
+              <span class="muted" id="cms-status-msg"></span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Published &amp; Draft Writeups</h2>
+              <select id="cms-filter" style="width:auto;">
+                <option value="">All types</option>
+                <option value="blog">Blog only</option>
+                <option value="changelog">Changelog only</option>
+              </select>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="cms-tbody"><tr><td colspan="4" class="muted">Sign in to manage posts.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Users -->
+      <section class="panel" id="panel-users">
+        <div class="card">
+          <div class="card-head">
+            <h2>Platform Users</h2>
+            <input id="user-search" type="search" placeholder="Filter by name or email..." style="width:260px;" />
+          </div>
+          <table>
+            <thead>
+              <tr><th>User</th><th>Platform Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="users-tbody"><tr><td colspan="5" class="muted">Sign in to view users.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: Workspaces & Sync -->
+      <section class="panel" id="panel-workspaces">
+        <div class="card">
+          <div class="card-head">
+            <h2>Workspaces, Organisational AI &amp; External Storage Sync</h2>
+            <span class="muted" id="sync-feedback"></span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Workspace</th><th>Kind</th><th>Members</th><th>Org AI / Mail</th><th>Sync Target</th><th>Last Sync</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="workspaces-tbody"><tr><td colspan="7" class="muted">Sign in to view workspaces.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: Audit Log -->
+      <section class="panel" id="panel-audit">
+        <div class="card">
+          <div class="card-head"><h2>Platform Audit Log (Latest 100 Events)</h2></div>
+          <table>
+            <thead>
+              <tr><th>Time</th><th>Actor</th><th>Action</th><th>Scope</th><th>Detail</th></tr>
+            </thead>
+            <tbody id="audit-tbody"><tr><td colspan="5" class="muted">Sign in to view audit events.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 5: D1 Integrity -->
+      <section class="panel" id="panel-integrity">
+        <div class="card">
+          <div class="card-head"><h2>D1 Table Counts &amp; Integrity Report</h2></div>
+          <pre id="integrity-json">Sign in to inspect database integrity.</pre>
+        </div>
+      </section>
+    </main>
+
+    <script type="module">
+      const TOKEN_STORE = "ugadocs.admin.token";
+      let cachedUsers = [];
+      let cachedPosts = [];
+
+      function authHeaders() {
+        const key = sessionStorage.getItem(TOKEN_STORE) || "";
+        return key ? { Authorization: `Bearer ${key}` } : {};
+      }
+
+      async function api(path, opts = {}) {
+        const res = await fetch(path, {
+          ...opts,
+          headers: { "Content-Type": "application/json", ...authHeaders(), ...(opts.headers || {}) },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        return data;
+      }
+
+      function esc(s) {
+        return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      document.querySelectorAll(".tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+        });
+      });
+
+      document.getElementById("btn-login").addEventListener("click", async () => {
+        const email = document.getElementById("login-email").value.trim();
+        const password = document.getElementById("login-pass").value;
+        try {
+          const res = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+          sessionStorage.setItem(TOKEN_STORE, res.token);
+          document.getElementById("login-pass").value = "";
+          loadAll();
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+
+      document.getElementById("btn-use-key").addEventListener("click", () => {
+        const v = document.getElementById("admin-key-input").value.trim();
+        if (v) sessionStorage.setItem(TOKEN_STORE, v);
+        document.getElementById("admin-key-input").value = "";
+        loadAll();
+      });
+
+      document.getElementById("btn-signout").addEventListener("click", () => {
+        sessionStorage.removeItem(TOKEN_STORE);
+        loadAll();
+      });
+
+      document.getElementById("btn-refresh").addEventListener("click", loadAll);
+
+      function resetCmsForm() {
+        document.getElementById("cms-id").value = "";
+        document.getElementById("cms-form-title").textContent = "New Writeup (Blog or Changelog)";
+        document.getElementById("cms-title").value = "";
+        document.getElementById("cms-slug").value = "";
+        document.getElementById("cms-version").value = "";
+        document.getElementById("cms-category").value = "";
+        document.getElementById("cms-summary").value = "";
+        document.getElementById("cms-body").value = "";
+        document.getElementById("cms-status").value = "published";
+        document.getElementById("cms-status-msg").textContent = "";
+      }
+      document.getElementById("btn-cms-reset").addEventListener("click", resetCmsForm);
+
+      document.getElementById("btn-cms-save").addEventListener("click", async () => {
+        const msg = document.getElementById("cms-status-msg");
+        const id = document.getElementById("cms-id").value.trim();
+        const payload = {
+          kind: document.getElementById("cms-kind").value,
+          status: document.getElementById("cms-status").value,
+          title: document.getElementById("cms-title").value.trim(),
+          slug: document.getElementById("cms-slug").value.trim() || undefined,
+          versionTag: document.getElementById("cms-version").value.trim() || null,
+          category: document.getElementById("cms-category").value.trim() || null,
+          summary: document.getElementById("cms-summary").value.trim(),
+          bodyMarkdown: document.getElementById("cms-body").value,
+        };
+        msg.textContent = "Saving...";
+        try {
+          if (id) {
+            await api(`/api/v1/admin/cms/posts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) });
+            msg.textContent = "Updated.";
+          } else {
+            await api("/api/v1/admin/cms/posts", { method: "POST", body: JSON.stringify(payload) });
+            msg.textContent = "Created.";
+            resetCmsForm();
+          }
+          loadAll();
+        } catch (err) {
+          msg.textContent = `Error: ${err.message}`;
+        }
+      });
+
+      function renderCmsTable() {
+        const filter = document.getElementById("cms-filter").value;
+        const rows = filter ? cachedPosts.filter((p) => p.kind === filter) : cachedPosts;
+        const tbody = document.getElementById("cms-tbody");
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="4" class="muted">No writeups yet. Create one on the left.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows
+          .map((p) => {
+            const liveUrl = p.kind === "blog" ? `https://ugadocs.dev/blog/${encodeURIComponent(p.slug)}` : `https://ugadocs.dev/changelog#${encodeURIComponent(p.slug)}`;
+            return `<tr>
+              <td><strong>${esc(p.title)}</strong><div class="muted"><code>${esc(p.slug)}</code> ${p.version_tag ? `<span class="pill">${esc(p.version_tag)}</span>` : ""}</div></td>
+              <td><span class="pill ${p.kind === "blog" ? "" : "warn"}">${esc(p.kind)}</span></td>
+              <td><span class="pill ${p.status === "published" ? "" : "warn"}">${esc(p.status)}</span></td>
+              <td class="row-inline">
+                <button class="btn sm" data-edit-post="${esc(p.id)}">Edit</button>
+                ${p.status === "published" ? `<a class="btn sm" href="${liveUrl}" target="_blank" rel="noopener">View</a>` : ""}
+                <button class="btn sm danger" data-del-post="${esc(p.id)}">Delete</button>
+              </td>
+            </tr>`;
+          })
+          .join("");
+
+        tbody.querySelectorAll("[data-edit-post]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const p = cachedPosts.find((item) => item.id === btn.dataset.editPost);
+            if (!p) return;
+            document.getElementById("cms-id").value = p.id;
+            document.getElementById("cms-form-title").textContent = `Editing: ${p.title}`;
+            document.getElementById("cms-kind").value = p.kind;
+            document.getElementById("cms-status").value = p.status;
+            document.getElementById("cms-title").value = p.title;
+            document.getElementById("cms-slug").value = p.slug;
+            document.getElementById("cms-version").value = p.version_tag || "";
+            document.getElementById("cms-category").value = p.category || "";
+            document.getElementById("cms-summary").value = p.summary || "";
+            document.getElementById("cms-body").value = p.body_markdown || "";
+          });
+        });
+
+        tbody.querySelectorAll("[data-del-post]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            if (!confirm("Delete this CMS post permanently?")) return;
+            await api(`/api/v1/admin/cms/posts/${encodeURIComponent(btn.dataset.delPost)}`, { method: "DELETE" });
+            loadAll();
+          });
+        });
+      }
+      document.getElementById("cms-filter").addEventListener("change", renderCmsTable);
+
+      function renderUsers(filter = "") {
+        const tbody = document.getElementById("users-tbody");
+        const q = filter.trim().toLowerCase();
+        const rows = q ? cachedUsers.filter((u) => u.email.toLowerCase().includes(q) || u.name.toLowerCase().includes(q)) : cachedUsers;
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="muted">No matching users.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows
+          .map(
+            (u) => `<tr>
+              <td><strong>${esc(u.name)}</strong><div class="muted">${esc(u.email)}</div></td>
+              <td>
+                <select data-role-user="${esc(u.id)}">
+                  <option value="user" ${u.platformRole === "user" ? "selected" : ""}>user</option>
+                  <option value="admin" ${u.platformRole === "admin" ? "selected" : ""}>admin</option>
+                  <option value="superadmin" ${u.platformRole === "superadmin" ? "selected" : ""}>superadmin</option>
+                </select>
+              </td>
+              <td><span class="pill ${u.status === "active" ? "" : "danger"}">${esc(u.status)}</span></td>
+              <td class="muted">${u.lastLoginAt ? esc(u.lastLoginAt.slice(0, 19).replace("T", " ")) : "Never"}</td>
+              <td>
+                <button class="btn sm ${u.status === "active" ? "danger" : "primary"}" data-toggle-user="${esc(u.id)}" data-next-status="${u.status === "active" ? "suspended" : "active"}">
+                  ${u.status === "active" ? "Suspend" : "Activate"}
+                </button>
+              </td>
+            </tr>`,
+          )
+          .join("");
+        tbody.querySelectorAll("[data-role-user]").forEach((sel) => {
+          sel.addEventListener("change", async () => {
+            try {
+              await api(`/api/v1/admin/users/${encodeURIComponent(sel.dataset.roleUser)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ platformRole: sel.value }),
+              });
+              loadAll();
+            } catch (err) {
+              alert(err.message);
+              loadAll();
+            }
+          });
+        });
+        tbody.querySelectorAll("[data-toggle-user]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try {
+              await api(`/api/v1/admin/users/${encodeURIComponent(btn.dataset.toggleUser)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: btn.dataset.nextStatus }),
+              });
+              loadAll();
+            } catch (err) {
+              alert(err.message);
+            }
+          });
+        });
+      }
+      document.getElementById("user-search").addEventListener("input", (e) => renderUsers(e.target.value));
+
+      async function loadAll() {
+        const banner = document.getElementById("auth-banner");
+        const idEl = document.getElementById("admin-identity");
+        const subEl = document.getElementById("admin-sub");
+        banner.classList.remove("error");
+        try {
+          const me = await api("/api/auth/me");
+          const p = me.principal;
+          idEl.textContent = `${p.name} (${p.platformRole || p.kind})`;
+          subEl.textContent = "Superadmin session active on isolated admin worker.";
+
+          const [usersRes, wsRes, auditRes, migRes, cmsRes] = await Promise.all([
+            api("/api/v1/admin/users"),
+            api("/api/v1/admin/workspaces"),
+            api("/api/v1/admin/audit?limit=100"),
+            api("/api/v1/admin/migration/status"),
+            api("/api/v1/admin/cms/posts"),
+          ]);
+
+          cachedUsers = usersRes.users || [];
+          cachedPosts = cmsRes.posts || [];
+          renderUsers(document.getElementById("user-search").value);
+          renderCmsTable();
+
+          const workspaces = wsRes.workspaces || [];
+          const docCount = (migRes.counts || []).find((c) => c.table === "documents")?.count ?? 0;
+          const syncCount = workspaces.filter((w) => w.storageTarget && w.storageTarget.enabled).length;
+
+          document.getElementById("kpi-users").textContent = String(cachedUsers.length);
+          document.getElementById("kpi-workspaces").textContent = String(workspaces.length);
+          document.getElementById("kpi-docs").textContent = String(docCount);
+          document.getElementById("kpi-cms").textContent = String(cachedPosts.length);
+          document.getElementById("kpi-sync").textContent = String(syncCount);
+          document.getElementById("kpi-integrity").textContent = migRes.integrity?.ok ? "OK" : "Check";
+
+          const wsTbody = document.getElementById("workspaces-tbody");
+          wsTbody.innerHTML = workspaces
+            .map(
+              (w) => `<tr>
+                <td><strong>${esc(w.name)}</strong><div class="muted"><code>${esc(w.slug || w.id)}</code></div></td>
+                <td><span class="pill ${w.kind === "team" ? "" : "warn"}">${esc(w.kind)}</span></td>
+                <td>${w.members}</td>
+                <td>${w.orgAiConfigured ? '<span class="pill">Org AI</span>' : '<span class="muted">BYOK</span>'} ${w.mailConfigured ? '<span class="pill">Mail</span>' : ""}</td>
+                <td>${w.storageTarget ? `<code>${esc(w.storageTarget.kind)}</code><div class="muted">${esc(w.storageTarget.bucketOrSchema)}</div>` : '<span class="muted">Default R2</span>'}</td>
+                <td class="muted">${w.storageTarget?.lastSyncStatus ? `${esc(w.storageTarget.lastSyncStatus)}<div>${esc((w.storageTarget.lastSyncAt || "").slice(0, 19).replace("T", " "))}</div>` : "-"}</td>
+                <td><button class="btn sm" data-sync-ws="${esc(w.id)}" ${w.storageTarget?.enabled ? "" : "disabled"}>Sync Now</button></td>
+              </tr>`,
+            )
+            .join("");
+
+          wsTbody.querySelectorAll("[data-sync-ws]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const fb = document.getElementById("sync-feedback");
+              btn.disabled = true;
+              fb.textContent = "Syncing workspace documents...";
+              try {
+                const res = await api(`/api/v1/admin/workspaces/${encodeURIComponent(btn.dataset.syncWs)}/sync`, { method: "POST" });
+                fb.textContent = `Synced ${res.synced}/${res.totalDocuments} documents (${res.failed} failed).`;
+                loadAll();
+              } catch (err) {
+                fb.textContent = `Sync error: ${err.message}`;
+                btn.disabled = false;
+              }
+            });
+          });
+
+          const auditTbody = document.getElementById("audit-tbody");
+          const events = auditRes.events || [];
+          auditTbody.innerHTML = events.length
+            ? events
+                .map(
+                  (e) => `<tr>
+                    <td class="muted">${esc((e.createdAt || "").slice(0, 19).replace("T", " "))}</td>
+                    <td>${esc(e.actorLabel)}</td>
+                    <td><code>${esc(e.action)}</code></td>
+                    <td class="muted">${e.workspaceId ? `<code>${esc(e.workspaceId)}</code>` : ""} ${e.documentId ? `<code>${esc(e.documentId)}</code>` : ""}</td>
+                    <td><code>${esc(JSON.stringify(e.detail || {}).slice(0, 120))}</code></td>
+                  </tr>`,
+                )
+                .join("")
+            : '<tr><td colspan="5" class="muted">No audit events recorded yet.</td></tr>';
+
+          document.getElementById("integrity-json").textContent = JSON.stringify(migRes, null, 2);
+        } catch (err) {
+          banner.classList.add("error");
+          idEl.textContent = "Superadmin sign-in required";
+          subEl.textContent = `${err.message}: sign in with your superadmin account or master API key.`;
+        }
+      }
+
+      loadAll();
+    </script>
+  </body>
+</html>

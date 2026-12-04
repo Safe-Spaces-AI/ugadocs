@@ -34,6 +34,7 @@ import {
   effectiveWorkspaceRole,
   resolveRoomAccess,
 } from "./authorization.ts";
+import { renderBlogIndexPage, renderBlogPostPage, renderChangelogPage } from "./cms.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
 import { decryptSecret, encryptSecret } from "./crypto.ts";
 import { D1Store, type DocumentRow } from "./db/d1.ts";
@@ -434,7 +435,54 @@ app.get("/", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.
 app.get("/ecosystem", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/hub", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
-app.get("/admin", (c) => c.env.ASSETS.fetch(new Request(new URL("/admin.html", c.req.url), c.req.raw)));
+
+// ---------------------------------------------------------------------------
+// Public Blog (`/blog`, `/blog/:slug`) & Changelog (`/changelog`) CMS pages
+// ---------------------------------------------------------------------------
+
+app.get("/blog", async (c) => {
+  const posts = await store(c.env).listCmsPosts({ kind: "blog", status: "published", limit: 50 });
+  return c.html(renderBlogIndexPage(posts));
+});
+
+app.get("/blog/:slug", async (c) => {
+  const post = await store(c.env).getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post || post.kind !== "blog") {
+    return c.html(renderBlogIndexPage([]), 404);
+  }
+  return c.html(renderBlogPostPage(post));
+});
+
+app.get("/changelog", async (c) => {
+  const entries = await store(c.env).listCmsPosts({ kind: "changelog", status: "published", limit: 100 });
+  return c.html(renderChangelogPage(entries));
+});
+
+app.get("/api/v1/cms/posts", async (c) => {
+  const kindParam = c.req.query("kind");
+  const kind = kindParam === "blog" || kindParam === "changelog" ? kindParam : undefined;
+  const posts = await store(c.env).listCmsPosts({ kind, status: "published", limit: 100 });
+  return c.json({
+    posts: posts.map((p) => ({
+      id: p.id,
+      kind: p.kind,
+      slug: p.slug,
+      title: p.title,
+      summary: p.summary,
+      versionTag: p.version_tag,
+      category: p.category,
+      authorName: p.author_name,
+      publishedAt: p.published_at,
+      updatedAt: p.updated_at,
+    })),
+  });
+});
+
+app.get("/api/v1/cms/posts/:slug", async (c) => {
+  const post = await store(c.env).getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post) return c.json(buildError("cms_post_not_found", "document", "Post not found."), 404);
+  return c.json({ post });
+});
 
 app.get("/health", (c) => {
   const origin = new URL(c.req.url).origin;
@@ -2224,6 +2272,99 @@ app.post("/api/v1/admin/workspaces/:id/sync", async (c) => {
     failed: results.filter((r) => !r.synced && !r.skipped).length,
     results,
   });
+});
+
+// ---------------------------------------------------------------------------
+// Superadmin CMS Management APIs (`/api/v1/admin/cms/posts`)
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/admin/cms/posts", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const kindParam = c.req.query("kind");
+  const kind = kindParam === "blog" || kindParam === "changelog" ? kindParam : undefined;
+  const posts = await store(c.env).listCmsPosts({ kind, limit: 200 });
+  return c.json({ posts });
+});
+
+app.post("/api/v1/admin/cms/posts", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    kind?: "blog" | "changelog";
+    title?: string;
+    slug?: string;
+    summary?: string;
+    bodyMarkdown?: string;
+    versionTag?: string | null;
+    category?: string | null;
+    status?: "draft" | "published";
+  };
+  const kind = body.kind === "changelog" ? "changelog" : "blog";
+  if (!body.title?.trim() || !body.bodyMarkdown?.trim()) {
+    return c.json(
+      buildError("cms_post_invalid", "validation", "`title` and `bodyMarkdown` are required.", {
+        field: !body.title?.trim() ? "title" : "bodyMarkdown",
+      }),
+      400,
+    );
+  }
+  const cleanText = (s: string) => s.replace(/\s*\u2014\s*/g, ": ").replace(/\u2014/g, "-");
+  const post = await store(c.env).createCmsPost({
+    kind,
+    title: cleanText(body.title),
+    slug: body.slug,
+    summary: body.summary ? cleanText(body.summary) : "",
+    bodyMarkdown: cleanText(body.bodyMarkdown),
+    versionTag: body.versionTag ?? null,
+    category: body.category ?? null,
+    status: body.status === "published" ? "published" : "draft",
+    authorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+    authorName: gate.principal.name,
+  });
+  await store(c.env)
+    .recordAudit({
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "cms.post_created",
+      detail: { postId: post.id, kind: post.kind, slug: post.slug, status: post.status },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+  return c.json({ post }, 201);
+});
+
+app.patch("/api/v1/admin/cms/posts/:id", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    title?: string;
+    slug?: string;
+    summary?: string;
+    bodyMarkdown?: string;
+    versionTag?: string | null;
+    category?: string | null;
+    status?: "draft" | "published";
+  };
+  const cleanText = (s: string) => s.replace(/\s*\u2014\s*/g, ": ").replace(/\u2014/g, "-");
+  const updated = await store(c.env).updateCmsPost(c.req.param("id"), {
+    title: body.title !== undefined ? cleanText(body.title) : undefined,
+    slug: body.slug,
+    summary: body.summary !== undefined ? cleanText(body.summary) : undefined,
+    bodyMarkdown: body.bodyMarkdown !== undefined ? cleanText(body.bodyMarkdown) : undefined,
+    versionTag: body.versionTag,
+    category: body.category,
+    status: body.status,
+  });
+  if (!updated) return c.json(buildError("cms_post_not_found", "document", "CMS post not found."), 404);
+  return c.json({ post: updated });
+});
+
+app.delete("/api/v1/admin/cms/posts/:id", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const deleted = await store(c.env).deleteCmsPost(c.req.param("id"));
+  return c.json({ deleted }, deleted ? 200 : 404);
 });
 
 // ---------------------------------------------------------------------------

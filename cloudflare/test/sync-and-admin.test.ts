@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { AuthService } from "../src/auth/service.ts";
+import { renderBlogIndexPage, renderBlogPostPage, renderChangelogPage, renderMarkdownHtml } from "../src/cms.ts";
 import { encryptSecret } from "../src/crypto.ts";
 import { D1Store } from "../src/db/d1.ts";
 import { DocumentsService } from "../src/documents/service.ts";
@@ -112,5 +113,51 @@ describe("Cloudflare Queue external storage/DB sync worker", () => {
     expect(updatedTarget?.last_sync_status).toMatch(/^ok: r/);
     const audits = await store.listRecentAuditEvents(10);
     expect(audits.some((a) => a.action === "storage.synced")).toBe(true);
+  });
+});
+
+describe("Dedicated Blog and Changelog CMS", () => {
+  it("creates, updates, lists, and renders XSS-safe blog posts and changelog releases with zero em-dashes", async () => {
+    const { store, auth } = makeSyncEnv();
+    const admin = await auth.register({ email: "ceo@ugadocs.dev", password: "strong password 123", name: "Founder" });
+
+    const blog = await store.createCmsPost({
+      kind: "blog",
+      title: "Launching Ugadocs Team Workspaces",
+      summary: "Private personal spaces and shared team workspaces.",
+      bodyMarkdown: "# Overview\n\nBuilt with **D1** and <script>alert(1)</script> safety.\n\n- Isolated workspaces\n- Organisational AI",
+      category: "Engineering",
+      status: "published",
+      authorUserId: admin.user.id,
+      authorName: admin.user.name,
+    });
+    expect(blog.slug).toBe("launching-ugadocs-team-workspaces");
+
+    const change = await store.createCmsPost({
+      kind: "changelog",
+      title: "Release 2.1.0: Teams, Mail and CMS",
+      summary: "Added team workspaces, mail delivery, and dedicated blog CMS.",
+      bodyMarkdown: "- Added isolated personal and team workspaces\n- Added encrypted mail settings",
+      versionTag: "v2.1.0",
+      category: "Release",
+      status: "published",
+      authorUserId: admin.user.id,
+      authorName: admin.user.name,
+    });
+    expect(change.version_tag).toBe("v2.1.0");
+
+    const renderedMd = renderMarkdownHtml(blog.body_markdown);
+    expect(renderedMd).toContain("<strong>D1</strong>");
+    expect(renderedMd).not.toContain("<script>");
+
+    const blogIndex = renderBlogIndexPage(await store.listCmsPosts({ kind: "blog", status: "published" }));
+    const blogPage = renderBlogPostPage(blog);
+    const changelogPage = renderChangelogPage(await store.listCmsPosts({ kind: "changelog", status: "published" }));
+    expect(blogIndex).toContain("Launching Ugadocs Team Workspaces");
+    expect(blogPage).toContain("Isolated workspaces");
+    expect(changelogPage).toContain("v2.1.0");
+    expect(blogIndex).not.toContain("\u2014");
+    expect(blogPage).not.toContain("\u2014");
+    expect(changelogPage).not.toContain("\u2014");
   });
 });

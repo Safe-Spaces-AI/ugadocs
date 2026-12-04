@@ -139,6 +139,23 @@ export interface DocumentDeliveryRow {
   created_at: string;
 }
 
+export interface CmsPostRow {
+  id: string;
+  kind: "blog" | "changelog";
+  slug: string;
+  title: string;
+  summary: string;
+  body_markdown: string;
+  version_tag: string | null;
+  category: string | null;
+  status: "draft" | "published";
+  author_user_id: string | null;
+  author_name: string;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface MemberRow {
   workspace_id: string;
   user_id: string;
@@ -894,6 +911,139 @@ export class D1Store {
       "SELECT * FROM audit_events ORDER BY created_at DESC LIMIT ?",
       Math.max(1, Math.min(500, limit)),
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // Dedicated CMS: Blog (`/blog`) & Changelog (`/changelog`)
+  // -------------------------------------------------------------------------
+
+  listCmsPosts(options: { kind?: "blog" | "changelog"; status?: "draft" | "published"; limit?: number } = {}): Promise<CmsPostRow[]> {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (options.kind) {
+      clauses.push("kind = ?");
+      params.push(options.kind);
+    }
+    if (options.status) {
+      clauses.push("status = ?");
+      params.push(options.status);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(200, options.limit ?? 50));
+    params.push(limit);
+    return this.all<CmsPostRow>(
+      `SELECT * FROM cms_posts ${where} ORDER BY COALESCE(published_at, created_at) DESC, created_at DESC LIMIT ?`,
+      ...params,
+    );
+  }
+
+  getCmsPostById(id: string): Promise<CmsPostRow | null> {
+    return this.one<CmsPostRow>("SELECT * FROM cms_posts WHERE id = ? LIMIT 1", id);
+  }
+
+  getCmsPostBySlug(slug: string, onlyPublished = false): Promise<CmsPostRow | null> {
+    return this.one<CmsPostRow>(
+      onlyPublished
+        ? "SELECT * FROM cms_posts WHERE slug = ? AND status = 'published' LIMIT 1"
+        : "SELECT * FROM cms_posts WHERE slug = ? LIMIT 1",
+      slug.trim().toLowerCase(),
+    );
+  }
+
+  async createCmsPost(input: {
+    kind: "blog" | "changelog";
+    title: string;
+    slug?: string;
+    summary?: string;
+    bodyMarkdown: string;
+    versionTag?: string | null;
+    category?: string | null;
+    status?: "draft" | "published";
+    authorUserId?: string | null;
+    authorName?: string;
+  }): Promise<CmsPostRow> {
+    const id = randomId(input.kind === "changelog" ? "chg" : "blg");
+    const now = new Date().toISOString();
+    const baseSlug = (input.slug || input.title)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 80) || id;
+    let slug = baseSlug;
+    if (await this.getCmsPostBySlug(slug)) {
+      slug = `${baseSlug}-${id.slice(-4)}`;
+    }
+    const status = input.status === "published" ? "published" : "draft";
+    const publishedAt = status === "published" ? now : null;
+    await this.stmt(
+      `INSERT INTO cms_posts (id, kind, slug, title, summary, body_markdown, version_tag, category, status, author_user_id, author_name, published_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      input.kind,
+      slug,
+      input.title.trim().slice(0, 200),
+      (input.summary || "").trim().slice(0, 500),
+      input.bodyMarkdown,
+      input.versionTag?.trim().slice(0, 40) || null,
+      input.category?.trim().slice(0, 60) || null,
+      status,
+      input.authorUserId ?? null,
+      (input.authorName || "Ugadocs Team").trim().slice(0, 120),
+      publishedAt,
+      now,
+      now,
+    ).run();
+    const row = await this.getCmsPostById(id);
+    if (!row) throw new Error("CMS post insert did not persist");
+    return row;
+  }
+
+  async updateCmsPost(
+    id: string,
+    patch: {
+      title?: string;
+      slug?: string;
+      summary?: string;
+      bodyMarkdown?: string;
+      versionTag?: string | null;
+      category?: string | null;
+      status?: "draft" | "published";
+    },
+  ): Promise<CmsPostRow | null> {
+    const existing = await this.getCmsPostById(id);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const nextStatus = patch.status ?? existing.status;
+    const nextPublishedAt =
+      nextStatus === "published" ? (existing.published_at || now) : existing.published_at;
+    const nextSlug = patch.slug
+      ? patch.slug
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 80) || existing.slug
+      : existing.slug;
+    await this.stmt(
+      `UPDATE cms_posts
+          SET title = ?, slug = ?, summary = ?, body_markdown = ?, version_tag = ?, category = ?, status = ?, published_at = ?, updated_at = ?
+        WHERE id = ?`,
+      (patch.title ?? existing.title).trim().slice(0, 200),
+      nextSlug,
+      (patch.summary ?? existing.summary).trim().slice(0, 500),
+      patch.bodyMarkdown ?? existing.body_markdown,
+      patch.versionTag === undefined ? existing.version_tag : patch.versionTag?.trim().slice(0, 40) || null,
+      patch.category === undefined ? existing.category : patch.category?.trim().slice(0, 60) || null,
+      nextStatus,
+      nextPublishedAt,
+      now,
+      id,
+    ).run();
+    return this.getCmsPostById(id);
+  }
+
+  async deleteCmsPost(id: string): Promise<boolean> {
+    const res = await this.stmt("DELETE FROM cms_posts WHERE id = ?", id).run();
+    return (res.meta?.changes ?? 0) > 0;
   }
 
   async recordDocumentDelivery(input: {
