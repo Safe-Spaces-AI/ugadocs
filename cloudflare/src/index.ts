@@ -35,11 +35,14 @@ import {
   resolveRoomAccess,
 } from "./authorization.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
+import { decryptSecret, encryptSecret } from "./crypto.ts";
 import { D1Store, type DocumentRow } from "./db/d1.ts";
 import { CollaborationRoom } from "./durable-objects/collab-room.ts";
 import { OpenDocAgent } from "./durable-objects/opendoc-agent.ts";
 import { UgadocsAuth } from "./durable-objects/ugadocs-auth.ts";
 import { DocumentsService, type LegacyDocumentStore } from "./documents/service.ts";
+import { buildError, classifyAiError } from "./errors.ts";
+import { sendMail, validateMailConfig, type MailProviderKind } from "./mail.ts";
 import { handleMcpRequest } from "./mcp.ts";
 import { buildOpenApiSpec } from "./openapi.ts";
 import {
@@ -754,7 +757,30 @@ app.post("/api/v1/workspaces/:id/invites", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { email?: string; role?: EmbedRole; expiresInDays?: number };
   const email = (body.email || "").trim().toLowerCase();
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-    return c.json({ error: { code: "invalid_request", message: "A valid teammate email address is required." } }, 400);
+    return c.json(
+      buildError("invite_email_invalid", "validation", "A valid teammate email address is required.", {
+        field: "email",
+        action: "Provide a valid email address such as name@company.com.",
+      }),
+      400,
+    );
+  }
+  // Enforce workspace domain guardrails if configured.
+  const policy = await db.getWorkspacePolicy(ws.id);
+  if (policy) {
+    const allowedDomains = JSON.parse(policy.allowed_email_domains_json || "[]") as string[];
+    const emailDomain = email.split("@")[1] || "";
+    if (allowedDomains.length > 0 && !allowedDomains.includes(emailDomain)) {
+      return c.json(
+        buildError(
+          "domain_guardrail_blocked",
+          "policy",
+          `Invitations for "${ws.name}" are restricted to: ${allowedDomains.join(", ")}.`,
+          { field: "email", action: "Invite a teammate using an approved organisational email domain or update workspace domain guardrails." },
+        ),
+        403,
+      );
+    }
   }
   const invitedRole = delegableRole(body.role || "editor", "owner");
   const rawToken = randomId("ugdoc_inv", 24);
@@ -838,12 +864,412 @@ app.put("/api/v1/workspaces/:id/ai", async (c) => {
   if (baseUrl && !model) {
     return c.json({ error: { code: "invalid_request", message: "Organisational AI `model` is required when `baseUrl` is set." } }, 400);
   }
+  let encryptedKey: string | null | undefined;
+  if (!baseUrl) {
+    encryptedKey = null;
+  } else if (body.apiKey === undefined) {
+    encryptedKey = undefined;
+  } else if (!body.apiKey || !body.apiKey.trim()) {
+    encryptedKey = null;
+  } else {
+    encryptedKey = c.env.GRANT_SIGNING_SECRET
+      ? await encryptSecret(body.apiKey.trim(), c.env.GRANT_SIGNING_SECRET, "org-ai")
+      : body.apiKey.trim();
+  }
   const updated = await db.updateWorkspaceOrgAi(ws.id, {
     baseUrl,
     model: baseUrl ? model : null,
-    apiKey: baseUrl ? (body.apiKey === undefined ? undefined : body.apiKey?.trim() || null) : null,
+    apiKey: encryptedKey,
   });
   return c.json({ workspace: updated ? serializeWorkspace({ ...updated, member_role: callerRole }) : null });
+});
+
+// ---------------------------------------------------------------------------
+// Workspace Mail Settings, Domain Guardrails & External Storage/DB Targets
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/workspaces/:id/mail", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can view mail settings."), 403);
+  }
+  const mail = await db.getWorkspaceMail(ws.id);
+  return c.json({
+    configured: Boolean(mail),
+    mail: mail
+      ? {
+          provider: mail.provider,
+          fromEmail: mail.from_email,
+          fromName: mail.from_name,
+          endpointUrl: mail.endpoint_url,
+          hasApiKey: Boolean(mail.api_key_enc),
+          enabled: Boolean(mail.enabled),
+          updatedAt: mail.updated_at,
+        }
+      : null,
+  });
+});
+
+app.put("/api/v1/workspaces/:id/mail", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can configure mail settings."), 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    provider?: MailProviderKind;
+    fromEmail?: string;
+    fromName?: string | null;
+    endpointUrl?: string | null;
+    apiKey?: string | null;
+    enabled?: boolean;
+  };
+  const existing = await db.getWorkspaceMail(ws.id);
+  const effectiveKey = body.apiKey === undefined ? (existing?.api_key_enc ? "existing" : "") : body.apiKey || "";
+  const validationErr = validateMailConfig({
+    provider: body.provider,
+    fromEmail: body.fromEmail,
+    fromName: body.fromName,
+    endpointUrl: body.endpointUrl,
+    apiKey: effectiveKey,
+  });
+  if (validationErr) {
+    return c.json(buildError("mail_config_invalid", "mail", validationErr, { action: "Fix the mail provider fields and save again." }), 400);
+  }
+  let apiKeyEnc: string | null | undefined = undefined;
+  if (body.apiKey !== undefined) {
+    apiKeyEnc = body.apiKey?.trim()
+      ? c.env.GRANT_SIGNING_SECRET
+        ? await encryptSecret(body.apiKey.trim(), c.env.GRANT_SIGNING_SECRET, "mail")
+        : body.apiKey.trim()
+      : null;
+  }
+  const saved = await db.upsertWorkspaceMail({
+    workspaceId: ws.id,
+    provider: body.provider!,
+    fromEmail: body.fromEmail!,
+    fromName: body.fromName ?? null,
+    endpointUrl: body.endpointUrl ?? null,
+    apiKeyEnc,
+    enabled: body.enabled !== false,
+    updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
+  });
+  return c.json({
+    mail: {
+      provider: saved.provider,
+      fromEmail: saved.from_email,
+      fromName: saved.from_name,
+      endpointUrl: saved.endpoint_url,
+      hasApiKey: Boolean(saved.api_key_enc),
+      enabled: Boolean(saved.enabled),
+      updatedAt: saved.updated_at,
+    },
+  });
+});
+
+app.post("/api/v1/workspaces/:id/mail/test", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can test mail delivery."), 403);
+  }
+  const mail = await db.getWorkspaceMail(ws.id);
+  if (!mail || !mail.enabled) {
+    return c.json(
+      buildError("mail_not_configured", "mail", "Transactional mail is not configured or is disabled for this workspace.", {
+        action: "Save mail provider settings via PUT /api/v1/workspaces/:id/mail first.",
+      }),
+      400,
+    );
+  }
+  const body = (await c.req.json().catch(() => ({}))) as { to?: string };
+  const to = (body.to || "").trim();
+  if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
+    return c.json(buildError("mail_recipient_invalid", "validation", "A valid `to` email address is required.", { field: "to" }), 400);
+  }
+  const apiKey = await decryptSecret(mail.api_key_enc, c.env.GRANT_SIGNING_SECRET, "mail");
+  const result = await sendMail(
+    { provider: mail.provider, fromEmail: mail.from_email, fromName: mail.from_name, endpointUrl: mail.endpoint_url, apiKey },
+    {
+      to: [to],
+      subject: `Ugadocs Mail Test — ${ws.name}`,
+      text: `Transactional mail delivery is working for workspace "${ws.name}" on Ugadocs.`,
+    },
+  );
+  return c.json(result, result.delivered ? 200 : 502);
+});
+
+app.get("/api/v1/workspaces/:id/policies", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (!role) return c.json(buildError("workspace_access_denied", "authorization", "No access to this workspace."), 403);
+  const p = await db.getWorkspacePolicy(ws.id);
+  return c.json({
+    policies: p
+      ? {
+          allowedEmailDomains: JSON.parse(p.allowed_email_domains_json || "[]"),
+          allowPublicLinks: Boolean(p.allow_public_links),
+          allowPersonalByok: Boolean(p.allow_personal_byok),
+          requireEncryption: Boolean(p.require_encryption),
+          syncRetentionDays: p.sync_retention_days,
+          updatedAt: p.updated_at,
+        }
+      : {
+          allowedEmailDomains: [],
+          allowPublicLinks: true,
+          allowPersonalByok: true,
+          requireEncryption: false,
+          syncRetentionDays: 90,
+          updatedAt: null,
+        },
+  });
+});
+
+app.put("/api/v1/workspaces/:id/policies", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can update guardrails and policies."), 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    allowedEmailDomains?: string[];
+    allowPublicLinks?: boolean;
+    allowPersonalByok?: boolean;
+    requireEncryption?: boolean;
+    syncRetentionDays?: number;
+  };
+  const saved = await db.upsertWorkspacePolicy({
+    workspaceId: ws.id,
+    allowedEmailDomains: Array.isArray(body.allowedEmailDomains) ? body.allowedEmailDomains : [],
+    allowPublicLinks: body.allowPublicLinks !== false,
+    allowPersonalByok: body.allowPersonalByok !== false,
+    requireEncryption: body.requireEncryption === true,
+    syncRetentionDays: Number(body.syncRetentionDays || 90),
+    updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
+  });
+  return c.json({
+    policies: {
+      allowedEmailDomains: JSON.parse(saved.allowed_email_domains_json || "[]"),
+      allowPublicLinks: Boolean(saved.allow_public_links),
+      allowPersonalByok: Boolean(saved.allow_personal_byok),
+      requireEncryption: Boolean(saved.require_encryption),
+      syncRetentionDays: saved.sync_retention_days,
+      updatedAt: saved.updated_at,
+    },
+  });
+});
+
+app.get("/api/v1/workspaces/:id/storage-target", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can inspect external storage targets."), 403);
+  }
+  const target = await db.getWorkspaceStorageTarget(ws.id);
+  return c.json({
+    configured: Boolean(target),
+    storageTarget: target
+      ? {
+          kind: target.kind,
+          endpointUrl: target.endpoint_url,
+          bucketOrSchema: target.bucket_or_schema,
+          region: target.region,
+          syncMode: target.sync_mode,
+          hasCredentials: Boolean(target.credentials_enc),
+          enabled: Boolean(target.enabled),
+          lastSyncAt: target.last_sync_at,
+          lastSyncStatus: target.last_sync_status,
+          updatedAt: target.updated_at,
+        }
+      : null,
+  });
+});
+
+app.put("/api/v1/workspaces/:id/storage-target", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can configure external database or storage targets."), 403);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    kind?: "s3-compatible" | "r2-external" | "postgres-http" | "webhook-sync";
+    endpointUrl?: string;
+    bucketOrSchema?: string;
+    region?: string | null;
+    credentials?: string | null;
+    syncMode?: "mirror" | "archive" | "primary-external";
+    enabled?: boolean;
+  };
+  const validKinds = ["s3-compatible", "r2-external", "postgres-http", "webhook-sync"] as const;
+  if (!body.kind || !validKinds.includes(body.kind)) {
+    return c.json(
+      buildError("storage_target_invalid", "storage", `\`kind\` must be one of: ${validKinds.join(", ")}.`, { field: "kind" }),
+      400,
+    );
+  }
+  if (!body.endpointUrl || !isSafeHttpsEndpoint(body.endpointUrl)) {
+    return c.json(
+      buildError("storage_endpoint_blocked", "policy", "External storage/database `endpointUrl` must be a public HTTPS URL (SSRF private/loopback addresses are blocked).", {
+        field: "endpointUrl",
+      }),
+      400,
+    );
+  }
+  if (!body.bucketOrSchema?.trim()) {
+    return c.json(buildError("storage_target_invalid", "validation", "`bucketOrSchema` is required.", { field: "bucketOrSchema" }), 400);
+  }
+  let credentialsEnc: string | null | undefined = undefined;
+  if (body.credentials !== undefined) {
+    credentialsEnc = body.credentials?.trim()
+      ? c.env.GRANT_SIGNING_SECRET
+        ? await encryptSecret(body.credentials.trim(), c.env.GRANT_SIGNING_SECRET, "storage-target")
+        : body.credentials.trim()
+      : null;
+  }
+  const saved = await db.upsertWorkspaceStorageTarget({
+    workspaceId: ws.id,
+    kind: body.kind,
+    endpointUrl: body.endpointUrl,
+    bucketOrSchema: body.bucketOrSchema,
+    region: body.region ?? null,
+    credentialsEnc,
+    syncMode: body.syncMode ?? "mirror",
+    enabled: body.enabled !== false,
+    updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
+  });
+  return c.json({
+    storageTarget: {
+      kind: saved.kind,
+      endpointUrl: saved.endpoint_url,
+      bucketOrSchema: saved.bucket_or_schema,
+      region: saved.region,
+      syncMode: saved.sync_mode,
+      hasCredentials: Boolean(saved.credentials_enc),
+      enabled: Boolean(saved.enabled),
+      updatedAt: saved.updated_at,
+    },
+  });
+});
+
+app.post("/api/v1/documents/:id/deliver", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!docGate.ok) return docGate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    recipients?: string[];
+    subject?: string;
+    message?: string;
+  };
+  const recipients = (Array.isArray(body.recipients) ? body.recipients : [])
+    .map((r) => String(r).trim().toLowerCase())
+    .filter((r) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
+  if (recipients.length === 0) {
+    return c.json(
+      buildError("delivery_recipients_required", "validation", "Provide at least one valid recipient email in `recipients`.", {
+        field: "recipients",
+      }),
+      400,
+    );
+  }
+  const db = store(c.env);
+  const mail = await db.getWorkspaceMail(docGate.document.workspace_id);
+  const origin = new URL(c.req.url).origin;
+  const docUrl = `${origin}/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}`;
+  const subject = (body.subject || `Document shared: ${docGate.document.title}`).trim().slice(0, 200);
+  const text = [
+    body.message?.trim() || `${gate.principal.name} delivered "${docGate.document.title}" via Ugadocs.`,
+    "",
+    `Open document: ${docUrl}`,
+  ].join("\n");
+
+  if (!mail || !mail.enabled) {
+    const logged = await db.recordDocumentDelivery({
+      documentId: docGate.document.id,
+      workspaceId: docGate.document.workspace_id,
+      senderUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      recipients,
+      subject,
+      channel: "link",
+      status: "queued",
+      errorMessage: "Workspace mail is not configured; share the direct link or configure workspace mail settings.",
+    });
+    return c.json(
+      {
+        delivery: logged,
+        documentUrl: docUrl,
+        notice: "Workspace mail is not configured; delivery recorded as queued with shareable link.",
+      },
+      202,
+    );
+  }
+
+  const apiKey = await decryptSecret(mail.api_key_enc, c.env.GRANT_SIGNING_SECRET, "mail");
+  const sent = await sendMail(
+    { provider: mail.provider, fromEmail: mail.from_email, fromName: mail.from_name, endpointUrl: mail.endpoint_url, apiKey },
+    { to: recipients, subject, text },
+  );
+  const logged = await db.recordDocumentDelivery({
+    documentId: docGate.document.id,
+    workspaceId: docGate.document.workspace_id,
+    senderUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+    recipients,
+    subject,
+    channel: "mail",
+    status: sent.delivered ? "sent" : "failed",
+    providerMessageId: sent.messageId ?? null,
+    errorMessage: sent.error ?? null,
+  });
+  await db
+    .recordAudit({
+      workspaceId: docGate.document.workspace_id,
+      documentId: docGate.document.id,
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "document.delivered",
+      detail: { deliveryId: logged.id, recipients, status: logged.status },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+  return c.json({ delivery: logged, documentUrl: docUrl }, sent.delivered ? 200 : 502);
+});
+
+app.get("/api/v1/documents/:id/deliveries", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
+  const deliveries = await store(c.env).listDocumentDeliveries(docGate.document.id, 50);
+  return c.json({ documentId: docGate.document.id, deliveries });
 });
 
 // Agent tokens: any authenticated principal may manage ITS OWN tokens; platform
@@ -1919,12 +2345,30 @@ async function handleAiCompletion(c: {
   if (requestedWs) {
     const db = store(c.env);
     const ws = (await db.getWorkspaceById(requestedWs)) ?? (await db.getWorkspaceBySlug(requestedWs));
-    if (ws && ws.org_ai_base_url && (await effectiveWorkspaceRole(db, gate.principal, ws.id))) {
-      orgAi = {
-        baseUrl: ws.org_ai_base_url,
-        model: ws.org_ai_model || undefined,
-        apiKey: ws.org_ai_api_key || undefined,
-      };
+    if (ws && (await effectiveWorkspaceRole(db, gate.principal, ws.id))) {
+      // Enforce workspace policy if personal BYOK is disabled by the organisation.
+      const policy = await db.getWorkspacePolicy(ws.id);
+      if (policy && !policy.allow_personal_byok && body.provider && body.provider !== "org") {
+        return c.json(
+          buildError(
+            "policy_personal_byok_disabled",
+            "policy",
+            `Workspace "${ws.name}" restricts AI usage to Organisational AI only.`,
+            { field: "provider", action: "Use provider 'org' or contact your workspace administrator." },
+          ),
+          403,
+        );
+      }
+      if (ws.org_ai_base_url) {
+        const decryptedOrgKey = await decryptSecret(ws.org_ai_api_key, c.env.GRANT_SIGNING_SECRET, "org-ai").catch(
+          () => ws.org_ai_api_key,
+        );
+        orgAi = {
+          baseUrl: ws.org_ai_base_url,
+          model: ws.org_ai_model || undefined,
+          apiKey: decryptedOrgKey || undefined,
+        };
+      }
     }
   }
 
@@ -1941,7 +2385,14 @@ async function handleAiCompletion(c: {
     });
     return c.json(completion);
   } catch (err) {
-    return c.json({ error: { code: "ai_provider_error", message: err instanceof Error ? err.message : String(err) } }, 502);
+    const classified = classifyAiError(err);
+    return c.json(
+      buildError(classified.code, classified.category, classified.message, {
+        action: classified.action,
+        retryable: classified.retryable,
+      }),
+      classified.status,
+    );
   }
 }
 

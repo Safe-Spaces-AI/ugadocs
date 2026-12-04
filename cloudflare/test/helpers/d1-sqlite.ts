@@ -94,7 +94,12 @@ export class SqliteD1 {
 }
 
 export function migrationFiles(): string[] {
-  return ["0001_metadata.sql", "0002_identity_and_isolation.sql", "0003_workspaces_teams_org_ai.sql"];
+  return [
+    "0001_metadata.sql",
+    "0002_identity_and_isolation.sql",
+    "0003_workspaces_teams_org_ai.sql",
+    "0004_enterprise_team_controls.sql",
+  ];
 }
 
 export function readMigration(name: string): string {

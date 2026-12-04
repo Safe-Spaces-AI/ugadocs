@@ -57,6 +57,32 @@ export class UgadocsEcosystem {
           method: "PUT",
           body: JSON.stringify(payload),
         }),
+      getMail: (workspaceId) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/mail`),
+      setMail: (workspaceId, payload) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/mail`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        }),
+      testMail: (workspaceId, to) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/mail/test`, {
+          method: "POST",
+          body: JSON.stringify({ to }),
+        }),
+      getPolicies: (workspaceId) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/policies`),
+      setPolicies: (workspaceId, payload) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/policies`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        }),
+      getStorageTarget: (workspaceId) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/storage-target`),
+      setStorageTarget: (workspaceId, payload) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/storage-target`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        }),
     };
 
     this.documents = {

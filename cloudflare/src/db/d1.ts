@@ -87,6 +87,58 @@ export interface WorkspaceInviteRow {
   created_at: string;
 }
 
+export interface WorkspaceMailRow {
+  workspace_id: string;
+  provider: "resend" | "postmark" | "mailgun" | "webhook";
+  from_email: string;
+  from_name: string | null;
+  endpoint_url: string | null;
+  api_key_enc: string | null;
+  enabled: number;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+export interface WorkspacePolicyRow {
+  workspace_id: string;
+  allowed_email_domains_json: string;
+  allow_public_links: number;
+  allow_personal_byok: number;
+  require_encryption: number;
+  sync_retention_days: number;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+export interface WorkspaceStorageTargetRow {
+  workspace_id: string;
+  kind: "s3-compatible" | "r2-external" | "postgres-http" | "webhook-sync";
+  endpoint_url: string;
+  bucket_or_schema: string;
+  region: string | null;
+  credentials_enc: string | null;
+  sync_mode: "mirror" | "archive" | "primary-external";
+  enabled: number;
+  last_sync_at: string | null;
+  last_sync_status: string | null;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+export interface DocumentDeliveryRow {
+  id: string;
+  document_id: string;
+  workspace_id: string;
+  sender_user_id: string | null;
+  recipients_json: string;
+  subject: string;
+  channel: "mail" | "webhook" | "link";
+  status: "sent" | "queued" | "failed";
+  provider_message_id: string | null;
+  error_message: string | null;
+  created_at: string;
+}
+
 export interface MemberRow {
   workspace_id: string;
   user_id: string;
@@ -672,6 +724,201 @@ export class D1Store {
       workspaceId,
     ).run();
     return (res.meta?.changes ?? 0) > 0;
+  }
+
+  // -------------------------------------------------------------------------
+  // Workspace mail settings, guardrails/policies, external storage & deliveries
+  // -------------------------------------------------------------------------
+
+  getWorkspaceMail(workspaceId: string): Promise<WorkspaceMailRow | null> {
+    return this.one<WorkspaceMailRow>("SELECT * FROM workspace_mail_settings WHERE workspace_id = ? LIMIT 1", workspaceId);
+  }
+
+  async upsertWorkspaceMail(input: {
+    workspaceId: string;
+    provider: WorkspaceMailRow["provider"];
+    fromEmail: string;
+    fromName?: string | null;
+    endpointUrl?: string | null;
+    apiKeyEnc?: string | null;
+    enabled?: boolean;
+    updatedBy?: string | null;
+  }): Promise<WorkspaceMailRow> {
+    const existing = await this.getWorkspaceMail(input.workspaceId);
+    const keyEnc = input.apiKeyEnc === undefined ? (existing?.api_key_enc ?? null) : input.apiKeyEnc;
+    const now = new Date().toISOString();
+    await this.stmt(
+      `INSERT INTO workspace_mail_settings (workspace_id, provider, from_email, from_name, endpoint_url, api_key_enc, enabled, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(workspace_id) DO UPDATE SET
+         provider = excluded.provider,
+         from_email = excluded.from_email,
+         from_name = excluded.from_name,
+         endpoint_url = excluded.endpoint_url,
+         api_key_enc = excluded.api_key_enc,
+         enabled = excluded.enabled,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`,
+      input.workspaceId,
+      input.provider,
+      input.fromEmail.trim(),
+      input.fromName?.trim() || null,
+      input.endpointUrl?.trim() || null,
+      keyEnc,
+      input.enabled === false ? 0 : 1,
+      input.updatedBy ?? null,
+      now,
+    ).run();
+    const row = await this.getWorkspaceMail(input.workspaceId);
+    if (!row) throw new Error("workspace mail settings did not persist");
+    return row;
+  }
+
+  async deleteWorkspaceMail(workspaceId: string): Promise<boolean> {
+    const res = await this.stmt("DELETE FROM workspace_mail_settings WHERE workspace_id = ?", workspaceId).run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  getWorkspacePolicy(workspaceId: string): Promise<WorkspacePolicyRow | null> {
+    return this.one<WorkspacePolicyRow>("SELECT * FROM workspace_policies WHERE workspace_id = ? LIMIT 1", workspaceId);
+  }
+
+  async upsertWorkspacePolicy(input: {
+    workspaceId: string;
+    allowedEmailDomains: string[];
+    allowPublicLinks: boolean;
+    allowPersonalByok: boolean;
+    requireEncryption: boolean;
+    syncRetentionDays: number;
+    updatedBy?: string | null;
+  }): Promise<WorkspacePolicyRow> {
+    const now = new Date().toISOString();
+    const cleanDomains = Array.from(
+      new Set(
+        input.allowedEmailDomains
+          .map((d) => d.trim().toLowerCase().replace(/^@/, ""))
+          .filter((d) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)),
+      ),
+    );
+    await this.stmt(
+      `INSERT INTO workspace_policies (workspace_id, allowed_email_domains_json, allow_public_links, allow_personal_byok, require_encryption, sync_retention_days, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(workspace_id) DO UPDATE SET
+         allowed_email_domains_json = excluded.allowed_email_domains_json,
+         allow_public_links = excluded.allow_public_links,
+         allow_personal_byok = excluded.allow_personal_byok,
+         require_encryption = excluded.require_encryption,
+         sync_retention_days = excluded.sync_retention_days,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`,
+      input.workspaceId,
+      JSON.stringify(cleanDomains),
+      input.allowPublicLinks ? 1 : 0,
+      input.allowPersonalByok ? 1 : 0,
+      input.requireEncryption ? 1 : 0,
+      Math.max(1, Math.min(3650, Math.floor(input.syncRetentionDays || 90))),
+      input.updatedBy ?? null,
+      now,
+    ).run();
+    const row = await this.getWorkspacePolicy(input.workspaceId);
+    if (!row) throw new Error("workspace policy did not persist");
+    return row;
+  }
+
+  getWorkspaceStorageTarget(workspaceId: string): Promise<WorkspaceStorageTargetRow | null> {
+    return this.one<WorkspaceStorageTargetRow>(
+      "SELECT * FROM workspace_storage_targets WHERE workspace_id = ? LIMIT 1",
+      workspaceId,
+    );
+  }
+
+  async upsertWorkspaceStorageTarget(input: {
+    workspaceId: string;
+    kind: WorkspaceStorageTargetRow["kind"];
+    endpointUrl: string;
+    bucketOrSchema: string;
+    region?: string | null;
+    credentialsEnc?: string | null;
+    syncMode?: WorkspaceStorageTargetRow["sync_mode"];
+    enabled?: boolean;
+    updatedBy?: string | null;
+  }): Promise<WorkspaceStorageTargetRow> {
+    const existing = await this.getWorkspaceStorageTarget(input.workspaceId);
+    const credEnc = input.credentialsEnc === undefined ? (existing?.credentials_enc ?? null) : input.credentialsEnc;
+    const now = new Date().toISOString();
+    await this.stmt(
+      `INSERT INTO workspace_storage_targets (workspace_id, kind, endpoint_url, bucket_or_schema, region, credentials_enc, sync_mode, enabled, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(workspace_id) DO UPDATE SET
+         kind = excluded.kind,
+         endpoint_url = excluded.endpoint_url,
+         bucket_or_schema = excluded.bucket_or_schema,
+         region = excluded.region,
+         credentials_enc = excluded.credentials_enc,
+         sync_mode = excluded.sync_mode,
+         enabled = excluded.enabled,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`,
+      input.workspaceId,
+      input.kind,
+      input.endpointUrl.trim(),
+      input.bucketOrSchema.trim(),
+      input.region?.trim() || null,
+      credEnc,
+      input.syncMode ?? "mirror",
+      input.enabled === false ? 0 : 1,
+      input.updatedBy ?? null,
+      now,
+    ).run();
+    const row = await this.getWorkspaceStorageTarget(input.workspaceId);
+    if (!row) throw new Error("workspace storage target did not persist");
+    return row;
+  }
+
+  async deleteWorkspaceStorageTarget(workspaceId: string): Promise<boolean> {
+    const res = await this.stmt("DELETE FROM workspace_storage_targets WHERE workspace_id = ?", workspaceId).run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async recordDocumentDelivery(input: {
+    documentId: string;
+    workspaceId: string;
+    senderUserId?: string | null;
+    recipients: string[];
+    subject: string;
+    channel: DocumentDeliveryRow["channel"];
+    status: DocumentDeliveryRow["status"];
+    providerMessageId?: string | null;
+    errorMessage?: string | null;
+  }): Promise<DocumentDeliveryRow> {
+    const id = randomId("dlv");
+    const now = new Date().toISOString();
+    await this.stmt(
+      `INSERT INTO document_deliveries (id, document_id, workspace_id, sender_user_id, recipients_json, subject, channel, status, provider_message_id, error_message, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      input.documentId,
+      input.workspaceId,
+      input.senderUserId ?? null,
+      JSON.stringify(input.recipients),
+      input.subject.slice(0, 200),
+      input.channel,
+      input.status,
+      input.providerMessageId ?? null,
+      input.errorMessage?.slice(0, 500) ?? null,
+      now,
+    ).run();
+    const row = await this.one<DocumentDeliveryRow>("SELECT * FROM document_deliveries WHERE id = ? LIMIT 1", id);
+    if (!row) throw new Error("document delivery record did not persist");
+    return row;
+  }
+
+  listDocumentDeliveries(documentId: string, limit = 50): Promise<DocumentDeliveryRow[]> {
+    return this.all<DocumentDeliveryRow>(
+      "SELECT * FROM document_deliveries WHERE document_id = ? ORDER BY created_at DESC LIMIT ?",
+      documentId,
+      Math.max(1, Math.min(200, limit)),
+    );
   }
 
   async importWorkspace(row: WorkspaceRow): Promise<boolean> {
