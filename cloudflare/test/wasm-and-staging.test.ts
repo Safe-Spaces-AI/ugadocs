@@ -72,9 +72,11 @@ describe("Worker WASM routing and static asset staging", () => {
       expect(fs.existsSync(path.join(tmpOut, "studio.html"))).toBe(true);
       expect(fs.existsSync(path.join(tmpOut, "admin.html"))).toBe(false);
       // Product descriptions & HTML pages must contain zero em-dashes.
-      for (const htmlFile of ["index.html", "ecosystem.html", "studio.html", "workspace.html"]) {
+      for (const htmlFile of ["index.html", "ecosystem.html", "studio.html", "workspace.html", "404.html"]) {
         expect(fs.readFileSync(path.join(tmpOut, htmlFile), "utf8")).not.toContain("\u2014");
       }
+      expect(fs.readFileSync(path.join(tmpOut, "404.html"), "utf8")).toContain("Lost in docs?");
+      expect(fs.readFileSync(path.join(tmpOut, "404.html"), "utf8")).toContain("Return to Ugadocs");
       const headersFile = fs.readFileSync(path.join(tmpOut, "_headers"), "utf8");
       expect(headersFile).toContain("/assets/fonts/*");
       expect(headersFile).toContain("Access-Control-Allow-Origin: *");

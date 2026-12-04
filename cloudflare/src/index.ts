@@ -448,7 +448,11 @@ app.get("/blog", async (c) => {
 app.get("/blog/:slug", async (c) => {
   const post = await store(c.env).getCmsPostBySlug(c.req.param("slug"), true);
   if (!post || post.kind !== "blog") {
-    return c.html(renderBlogIndexPage([]), 404);
+    const notFoundPage = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
+    return new Response(notFoundPage.body, {
+      status: 404,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
   }
   return c.html(renderBlogPostPage(post));
 });
@@ -2665,7 +2669,24 @@ app.post("/api/ai/chat/completions", (c) => handleAiCompletion(c as never));
 app.get("/pkg/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env, `pkg/${c.req.param("file")}`));
 app.get("/pkg-pdf/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env, `pkg-pdf/${c.req.param("file")}`));
 
-app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+app.all("*", async (c) => {
+  const resp = await c.env.ASSETS.fetch(c.req.raw);
+  if (resp.status === 404 && c.req.method === "GET") {
+    const accept = c.req.header("Accept") || "";
+    const pathname = new URL(c.req.url).pathname;
+    const isAssetFile = /\.(js|mjs|css|wasm|json|png|jpg|jpeg|webp|svg|ico|woff2|ttf|otf|map|xml|txt)$/i.test(pathname);
+    if (!isAssetFile && !pathname.startsWith("/api/") && (accept.includes("text/html") || accept === "*/*" || !accept)) {
+      const notFound = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
+      if (notFound.ok) {
+        return new Response(notFound.body, {
+          status: 404,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+    }
+  }
+  return resp;
+});
 
 // ---------------------------------------------------------------------------
 // Helpers
