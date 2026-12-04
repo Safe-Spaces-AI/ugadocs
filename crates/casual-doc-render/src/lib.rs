@@ -1701,7 +1701,7 @@ impl ColrPainter<'_> {
             skrifa::color::Extend::Reflect => SpreadMode::Reflect,
             _ => SpreadMode::Pad,
         };
-        RadialGradient::new(center, focal, radius, stops, spread, Transform::identity())
+        RadialGradient::new(center, radius, focal, 0.0, stops, spread, Transform::identity())
     }
 }
 
@@ -2372,8 +2372,9 @@ fn gradient_shader(gradient: &Gradient, bounds: SkRect) -> Option<Shader<'static
             let radius = (bounds.width().max(bounds.height()) / 2.0).max(0.5);
             RadialGradient::new(
                 SkPoint::from_xy(cx, cy),
-                SkPoint::from_xy(cx, cy),
                 radius,
+                SkPoint::from_xy(cx, cy),
+                0.0,
                 stops,
                 SpreadMode::Pad,
                 Transform::identity(),
