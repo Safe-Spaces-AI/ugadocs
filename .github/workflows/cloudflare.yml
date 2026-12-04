@@ -61,6 +61,9 @@ jobs:
       - name: Install dependencies (reproducible)
         run: npm ci
 
+      - name: Generate Cloudflare Worker types
+        run: npm run types
+
       - name: TypeScript check
         run: npm run typecheck
 
