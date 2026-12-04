@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Ugadocs Studio — Developer Tools</title>
-    <meta name="description" content="Ugadocs on ugadocs.dev â€” Collaborative enterprise documents, structured fields, BYOK AI models, Remote MCP with Code Mode, RBAC, and FileFran storage." />
+    <meta name="description" content="Ugadocs Studio — Collaborative enterprise documents, structured fields, BYOK AI models, Remote MCP with Code Mode, RBAC, and R2 storage." />
     <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
     <style>
       :root {
@@ -82,7 +82,7 @@
       <div class="brand">
         <img src="/opendoc-mark.svg" alt="Ugadocs" width="26" height="26" />
         <span>Ugadocs</span>
-        <span class="badge live" id="health-badge">ugadocs.dev</span>
+        <span class="badge live" id="health-badge">Studio</span>
       </div>
       <div class="nav-actions">
         <a class="btn" href="/">← Home</a>
@@ -111,7 +111,13 @@
         <button class="btn" id="btn-login">Sign in</button>
         <button class="btn" id="btn-register">Register</button>
       </div>
-      <div class="muted" id="access-status" style="margin-top:8px;">Not signed in.</div>
+      <div style="display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:8px;">
+        <div class="muted" id="access-status">Not signed in.</div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <label for="workspace-select" style="margin:0;">Active workspace:</label>
+          <select id="workspace-select" style="width:auto; min-width:220px;"><option value="default">Personal Workspace</option></select>
+        </div>
+      </div>
     </div>
 
     <main>
@@ -119,7 +125,7 @@
         <button class="tab active" data-tab="docs">Documents &amp; Fields</button>
         <button class="tab" data-tab="ai">BYOK AI Models</button>
         <button class="tab" data-tab="mcp">MCP &amp; Code Mode</button>
-        <button class="tab" data-tab="auth">Auth, Agents &amp; RBAC</button>
+        <button class="tab" data-tab="auth">Teams, Auth &amp; Org AI</button>
         <button class="tab" data-tab="embed">Web App SDK &amp; Storage</button>
       </div>
 
@@ -164,27 +170,27 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
       <section class="panel" id="panel-ai">
         <div class="grid">
           <div class="card">
-            <h2>Bring Your Own AI Model (BYOK)</h2>
-            <p class="muted">Use Cloudflare Workers AI, Google Gemini, OpenAI ChatGPT, Anthropic Claude, GitHub Copilot/Models, or your own Self-Hosted Ollama/vLLM server. Keys are sent per-request via <code>X-Provider-Api-Key</code> and never persisted.</p>
+            <h2>Ugadocs AI (Organisational or Personal BYOK)</h2>
+            <p class="muted">Use your organisation's configured AI endpoint or your personal API key (OpenAI, Anthropic Claude, Google Gemini, GitHub Copilot/Models, or Self-Hosted HTTPS). Personal keys are sent per-request via <code>X-Provider-Api-Key</code> and never persisted.</p>
             <label for="ai-provider">Provider</label>
             <select id="ai-provider">
-              <option value="workers-ai">Cloudflare Workers AI (Built-in)</option>
+              <option value="org">Organisational AI (Admin-configured)</option>
               <option value="gemini">Google Gemini (BYOK)</option>
               <option value="openai">OpenAI / ChatGPT (BYOK)</option>
               <option value="anthropic">Anthropic Claude (BYOK)</option>
               <option value="copilot">GitHub Copilot / Models (BYOK)</option>
-              <option value="self-hosted">Self-Hosted (Ollama / vLLM HTTPS)</option>
-              <option value="sovereign-builtin">Ugadocs Sovereign Offline Assistant</option>
+              <option value="self-hosted">Self-Hosted / Organisational HTTPS</option>
+
             </select>
             <label for="ai-model">Model (optional override)</label>
             <input id="ai-model" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, claude-sonnet-4-20250514" />
-            <label for="ai-key">BYOK API Key / Token (optional for Workers AI &amp; Sovereign)</label>
+            <label for="ai-key">Personal BYOK API Key / Token (not needed for Organisational AI)</label>
             <input id="ai-key" type="password" placeholder="Sent in X-Provider-Api-Key header only" />
             <label for="ai-baseurl">Self-Hosted HTTPS Base URL (only for Self-Hosted)</label>
             <input id="ai-baseurl" placeholder="https://ai.yourdomain.ug/v1" />
             <label for="ai-prompt">Instruction</label>
             <textarea id="ai-prompt">Draft a concise 2-clause NDA with {{disclosing_party}} and {{receiving_party}} placeholders.</textarea>
-            <button class="btn primary" id="btn-run-ai" style="margin-top: 10px;">Run AI Assistant</button>
+            <button class="btn primary" id="btn-run-ai" style="margin-top: 10px;">Run Ugadocs AI</button>
           </div>
           <div class="card">
             <h2>AI Response</h2>
@@ -208,7 +214,7 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
           </div>
           <div class="card">
             <h2>Test Live Code Mode Pipeline</h2>
-            <p class="muted">Executes 2 chained tools in one isolated round-trip (<code>createDocument</code> â†’ <code>fillFields</code> via <code>$step1.document.id</code>).</p>
+            <p class="muted">Executes 2 chained tools in one isolated round-trip (<code>createDocument</code> &rarr; <code>fillFields</code> via <code>$step1.document.id</code>).</p>
             <button class="btn primary" id="btn-run-codemode">Run 2-Step Code Mode Demo</button>
             <pre id="codemode-output">Ready.</pre>
           </div>
@@ -241,6 +247,40 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
             <button class="btn" id="btn-check-me">Refresh Security Status</button>
             <pre id="auth-status">Loading...</pre>
           </div>
+          <div class="card">
+            <h2>Teams &amp; Invitations</h2>
+            <p class="muted">Create a shared team workspace or invite teammates to the active team workspace.</p>
+            <label for="team-name">New Team / Organisation Name</label>
+            <input id="team-name" placeholder="e.g. Acme Legal Team" />
+            <button class="btn primary" id="btn-create-team" style="margin-top: 8px;">Create Team Workspace</button>
+            <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;" />
+            <label for="invite-email">Invite Teammate Email (active team)</label>
+            <input id="invite-email" type="email" placeholder="teammate@example.com" />
+            <label for="invite-role">Role</label>
+            <select id="invite-role">
+              <option value="viewer">viewer</option>
+              <option value="commenter">commenter</option>
+              <option value="suggester">suggester</option>
+              <option value="editor" selected>editor</option>
+            </select>
+            <button class="btn" id="btn-send-invite" style="margin-top: 8px;">Generate Invite Link</button>
+            <pre id="team-output">Create a team workspace or select one above to invite members.</pre>
+          </div>
+          <div class="card">
+            <h2>Organisational AI Configuration</h2>
+            <p class="muted">Workspace owners can configure an HTTPS OpenAI-compatible AI endpoint for the active workspace.</p>
+            <label for="org-ai-url">Organisational AI Base URL (HTTPS)</label>
+            <input id="org-ai-url" placeholder="https://ai.your-org.example/v1" />
+            <label for="org-ai-model">Default Model</label>
+            <input id="org-ai-model" placeholder="e.g. gpt-4o-mini or llama-3.3-70b" />
+            <label for="org-ai-key">Organisational API Key (optional, stored server-side)</label>
+            <input id="org-ai-key" type="password" placeholder="Leave blank to keep existing key" />
+            <div style="display:flex; gap:8px; margin-top:10px;">
+              <button class="btn primary" id="btn-save-org-ai">Save Organisational AI</button>
+              <button class="btn" id="btn-clear-org-ai">Clear</button>
+            </div>
+            <pre id="org-ai-output">Ready.</pre>
+          </div>
         </div>
       </section>
 
@@ -253,7 +293,7 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
           </div>
           <div class="card">
             <h2>FileFran Main Storage Proxy (<code>/api/v1/files</code>)</h2>
-            <p class="muted">All binary files stream through <code>ugadocs.dev/api/v1/files</code> to FileFran server-side with zero external domain calls from the browser.</p>
+            <p class="muted">All binary files stream through <code id="files-origin-label">/api/v1/files</code> with zero external domain calls from the browser.</p>
             <button class="btn primary" id="btn-list-files">Check FileFran Storage Status</button>
             <pre id="files-output">Ready.</pre>
           </div>
@@ -278,6 +318,29 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
         el.style.color = bad ? "#d93025" : "";
       }
 
+      async function refreshWorkspaces(list) {
+        const sel = document.getElementById("workspace-select");
+        if (!sel) return;
+        const workspaces = Array.isArray(list) ? list : (await sdk.workspaces.list().then((r) => r.workspaces).catch(() => []));
+        if (!workspaces.length) return;
+        const prev = sel.value;
+        sel.innerHTML = "";
+        for (const ws of workspaces) {
+          const opt = document.createElement("option");
+          opt.value = ws.id;
+          opt.textContent = `${ws.name} (${ws.kind} · ${ws.role}${ws.orgAiConfigured ? " · Org AI" : ""})`;
+          sel.appendChild(opt);
+        }
+        if (workspaces.some((w) => w.id === prev)) sel.value = prev;
+        else sel.value = workspaces[0].id;
+        sdk.workspaceId = sel.value;
+      }
+
+      document.getElementById("workspace-select").addEventListener("change", (ev) => {
+        sdk.workspaceId = ev.target.value;
+        refreshDocs();
+      });
+
       async function refreshIdentity() {
         try {
           const me = await sdk.auth.me();
@@ -286,6 +349,7 @@ Effective {{effective_date:date}} between **{{provider_name|Ugadocs Enterprise}}
             setAccessStatus("Authentication required. Enter an access key or sign in.", true);
           } else {
             setAccessStatus(`Signed in as ${p.name} (${p.kind}, role ${p.role}).`);
+            await refreshWorkspaces(me.workspaces);
           }
         } catch (err) {
           setAccessStatus(`Could not read identity: ${err.message}`, true);
@@ -346,7 +410,7 @@ const { document: doc } = await ugadocs.documents.create({
   title: "Onboarding Form",
   content: "Welcome {{full_name}} ({{email:email}})!",
 });
-const merged = await ugadocs.fields.fill(doc.id, { full_name: "Ada", email: "ada@ugadocs.dev" }, { format: "html" });
+const merged = await ugadocs.fields.fill(doc.id, { full_name: "Ada", email: "ada@example.com" }, { format: "html" });
 await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.id, role: "editor" });`;
 
       document.querySelectorAll(".tab").forEach((btn) => {
@@ -359,7 +423,9 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
       });
 
       fetch("/health").then((r) => r.json()).then((h) => {
-        document.getElementById("health-badge").textContent = `Online Â· v${h.version}`;
+        document.getElementById("health-badge").textContent = `${window.location.hostname} · v${h.version}`;
+        const lbl = document.getElementById("files-origin-label");
+        if (lbl) lbl.textContent = `${window.location.origin}/api/v1/files`;
       }).catch(() => {});
 
       sdk.codemode.types().then((t) => {
@@ -373,7 +439,7 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
         for (const doc of res.documents || []) {
           const item = document.createElement("div");
           item.className = "doc-item" + (currentDoc?.id === doc.id ? " selected" : "");
-          item.innerHTML = `<div><strong>${esc(doc.title)}</strong><div class="muted">${doc.id} Â· rev ${doc.revision} Â· ${doc.fields.length} fields</div></div>`;
+          item.innerHTML = `<div><strong>${esc(doc.title)}</strong><div class="muted">${doc.id} · rev ${doc.revision} · ${doc.fields.length} fields</div></div>`;
           item.addEventListener("click", () => selectDoc(doc));
           list.appendChild(item);
         }
@@ -381,7 +447,7 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
 
       function selectDoc(doc) {
         currentDoc = doc;
-        document.getElementById("selected-doc-meta").textContent = `${doc.title} (${doc.id}) Â· rev ${doc.revision}`;
+        document.getElementById("selected-doc-meta").textContent = `${doc.title} (${doc.id}) · rev ${doc.revision}`;
         document.getElementById("btn-fill-fields").disabled = false;
         document.getElementById("btn-open-editor").disabled = false;
         const form = document.getElementById("fields-form");
@@ -430,7 +496,7 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
             },
             { providerApiKey: document.getElementById("ai-key").value || undefined },
           );
-          out.textContent = `[${res.provider} Â· ${res.model}]\n\n${res.choices?.[0]?.message?.content || ""}`;
+          out.textContent = `[${res.provider} · ${res.model}]\n\n${res.choices?.[0]?.message?.content || ""}`;
         } catch (err) {
           out.textContent = `Error: ${err.message}`;
         }
@@ -475,6 +541,64 @@ await ugadocs.embed.mount(document.getElementById("editor"), { documentId: doc.i
       function esc(s) {
         return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       }
+
+      document.getElementById("btn-create-team").addEventListener("click", async () => {
+        const out = document.getElementById("team-output");
+        try {
+          const name = document.getElementById("team-name").value.trim();
+          const res = await sdk.workspaces.create({ name });
+          out.textContent = JSON.stringify(res, null, 2);
+          document.getElementById("team-name").value = "";
+          await refreshWorkspaces();
+          document.getElementById("workspace-select").value = res.workspace.id;
+          sdk.workspaceId = res.workspace.id;
+          refreshDocs();
+        } catch (err) {
+          out.textContent = `Error: ${err.message}`;
+        }
+      });
+
+      document.getElementById("btn-send-invite").addEventListener("click", async () => {
+        const out = document.getElementById("team-output");
+        try {
+          const email = document.getElementById("invite-email").value.trim();
+          const role = document.getElementById("invite-role").value;
+          const res = await sdk.workspaces.invite(sdk.workspaceId, { email, role });
+          out.textContent = JSON.stringify(res, null, 2);
+        } catch (err) {
+          out.textContent = `Error: ${err.message}`;
+        }
+      });
+
+      document.getElementById("btn-save-org-ai").addEventListener("click", async () => {
+        const out = document.getElementById("org-ai-output");
+        try {
+          const baseUrl = document.getElementById("org-ai-url").value.trim();
+          const model = document.getElementById("org-ai-model").value.trim();
+          const apiKey = document.getElementById("org-ai-key").value.trim();
+          const res = await sdk.workspaces.setOrgAi(sdk.workspaceId, {
+            baseUrl,
+            model,
+            ...(apiKey ? { apiKey } : {}),
+          });
+          document.getElementById("org-ai-key").value = "";
+          out.textContent = JSON.stringify(res, null, 2);
+          await refreshWorkspaces();
+        } catch (err) {
+          out.textContent = `Error: ${err.message}`;
+        }
+      });
+
+      document.getElementById("btn-clear-org-ai").addEventListener("click", async () => {
+        const out = document.getElementById("org-ai-output");
+        try {
+          const res = await sdk.workspaces.setOrgAi(sdk.workspaceId, { baseUrl: null, model: null, apiKey: null });
+          out.textContent = JSON.stringify(res, null, 2);
+          await refreshWorkspaces();
+        } catch (err) {
+          out.textContent = `Error: ${err.message}`;
+        }
+      });
 
       refreshIdentity();
       refreshDocs();

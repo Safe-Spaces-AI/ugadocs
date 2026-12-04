@@ -65,7 +65,7 @@ export class SqliteD1 {
     this.db = new DatabaseSync(":memory:");
     this.db.exec("PRAGMA foreign_keys = ON");
     if (applyMigrations) {
-      for (const file of ["0001_metadata.sql", "0002_identity_and_isolation.sql"]) {
+      for (const file of migrationFiles()) {
         this.db.exec(readFileSync(join(migrationsDir, file), "utf8"));
       }
     }
@@ -94,7 +94,7 @@ export class SqliteD1 {
 }
 
 export function migrationFiles(): string[] {
-  return ["0001_metadata.sql", "0002_identity_and_isolation.sql"];
+  return ["0001_metadata.sql", "0002_identity_and_isolation.sql", "0003_workspaces_teams_org_ai.sql"];
 }
 
 export function readMigration(name: string): string {

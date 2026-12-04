@@ -1,49 +1,62 @@
 // SPDX-License-Identifier: Apache-2.0
-// Ugadocs Multi-Provider & BYOK AI Engine:
-// Supports Cloudflare Workers AI, Google Gemini, OpenAI/ChatGPT, Anthropic Claude,
-// GitHub Copilot/Models, Self-Hosted (Ollama / vLLM / LM Studio), and Sovereign Offline Fallback.
+// Ugadocs AI Engine:
+// Accepts ONLY Organisational AI (org-configured endpoint) or Personally set AI (BYOK:
+// OpenAI, Anthropic Claude, Google Gemini, GitHub Copilot/Models, or Self-Hosted HTTPS).
+// Never falls back to unconfigured platform bindings or canned/echo responses.
 
-import { extractPlaceholders } from "./fields.ts";
 import { randomId } from "./security.ts";
 import type { AiCompletionRequest, AiCompletionResponse } from "./types.ts";
 
 export type AiProviderId =
-  | "workers-ai"
+  | "org"
   | "gemini"
   | "openai"
   | "anthropic"
   | "copilot"
-  | "self-hosted"
-  | "sovereign-builtin";
+  | "self-hosted";
 
 export interface AiProviderDescriptor {
   id: AiProviderId;
   name: string;
-  authMode: "platform-binding" | "byok-api-key" | "self-hosted-url" | "offline-none";
+  authMode: "org-configured" | "byok-api-key" | "self-hosted-url";
   defaultModel: string;
   defaultBaseUrl?: string;
   description: string;
 }
 
+export interface OrgAiConfig {
+  baseUrl?: string;
+  apiKey?: string;
+  model?: string;
+}
+
+export function orgAiConfigFromEnv(env: {
+  ORG_AI_BASE_URL?: string;
+  ORG_AI_API_KEY?: string;
+  ORG_AI_MODEL?: string;
+}): OrgAiConfig {
+  return {
+    baseUrl: env.ORG_AI_BASE_URL?.trim() || undefined,
+    apiKey: env.ORG_AI_API_KEY?.trim() || undefined,
+    model: env.ORG_AI_MODEL?.trim() || undefined,
+  };
+}
+
+export function hasOrgAiConfig(env: { ORG_AI_BASE_URL?: string }): boolean {
+  return Boolean(env.ORG_AI_BASE_URL?.trim() && isSafeHttpsEndpoint(env.ORG_AI_BASE_URL.trim()));
+}
+
 export const AI_PROVIDER_CATALOG: readonly AiProviderDescriptor[] = [
   {
-    id: "workers-ai",
-    name: "Cloudflare Workers AI",
-    authMode: "platform-binding",
-    defaultModel: "@cf/meta/llama-3.1-8b-instruct-fast",
-    description: "Built-in edge inference via Ugadocs Cloudflare Workers AI binding.",
-  },
-  {
-    id: "gemini",
-    name: "Google Gemini (BYOK)",
-    authMode: "byok-api-key",
-    defaultModel: "gemini-2.5-flash",
-    defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    description: "Use your personal or workspace Google AI Studio / Gemini API key.",
+    id: "org",
+    name: "Organisational AI",
+    authMode: "org-configured",
+    defaultModel: "",
+    description: "Use your organisation's configured AI endpoint (set by your administrator via ORG_AI_BASE_URL).",
   },
   {
     id: "openai",
-    name: "OpenAI / ChatGPT (BYOK)",
+    name: "OpenAI / ChatGPT (Personal BYOK)",
     authMode: "byok-api-key",
     defaultModel: "gpt-4o-mini",
     defaultBaseUrl: "https://api.openai.com/v1",
@@ -51,34 +64,35 @@ export const AI_PROVIDER_CATALOG: readonly AiProviderDescriptor[] = [
   },
   {
     id: "anthropic",
-    name: "Anthropic Claude (BYOK)",
+    name: "Anthropic Claude (Personal BYOK)",
     authMode: "byok-api-key",
     defaultModel: "claude-sonnet-4-20250514",
     defaultBaseUrl: "https://api.anthropic.com/v1",
     description: "Use your personal Anthropic Claude API key (translated to/from Chat Completions).",
   },
   {
+    id: "gemini",
+    name: "Google Gemini (Personal BYOK)",
+    authMode: "byok-api-key",
+    defaultModel: "gemini-2.5-flash",
+    defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    description: "Use your personal Google AI Studio / Gemini API key.",
+  },
+  {
     id: "copilot",
-    name: "GitHub Copilot / Models (BYOK)",
+    name: "GitHub Copilot / Models (Personal BYOK)",
     authMode: "byok-api-key",
     defaultModel: "gpt-4o",
     defaultBaseUrl: "https://models.inference.ai.azure.com",
-    description: "Use your GitHub Copilot / GitHub Models token via the OpenAI-compatible inference endpoint.",
+    description: "Use your personal GitHub Copilot / GitHub Models token via the OpenAI-compatible inference endpoint.",
   },
   {
     id: "self-hosted",
-    name: "Self-Hosted (Ollama / vLLM / LM Studio)",
+    name: "Self-Hosted / Organisational Endpoint (HTTPS)",
     authMode: "self-hosted-url",
     defaultModel: "llama3.1",
-    defaultBaseUrl: "https://your-ollama-host.example/v1",
-    description: "Point Ugadocs to your own HTTPS OpenAI-compatible inference server (zero third-party cloud).",
-  },
-  {
-    id: "sovereign-builtin",
-    name: "Ugadocs Sovereign Built-in",
-    authMode: "offline-none",
-    defaultModel: "ugadocs-sovereign-v1",
-    description: "Deterministic zero-external-call document assistant for offline or air-gapped workflows.",
+    defaultBaseUrl: "https://ai.your-org.example/v1",
+    description: "Point Ugadocs AI to your organisation's or personal HTTPS OpenAI-compatible inference server.",
   },
 ];
 
@@ -92,42 +106,7 @@ function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
-function builtinAssistantReply(req: AiCompletionRequest): string {
-  const lastUser = [...req.messages].reverse().find((m) => m.role === "user")?.content ?? "";
-  const purpose = (req.purpose ?? "chat").toLowerCase();
-
-  if (purpose === "extract_fields" || lastUser.toLowerCase().includes("extract field")) {
-    const found = extractPlaceholders(lastUser);
-    if (found.length > 0) {
-      return JSON.stringify(
-        {
-          fields: found.map((f) => ({ key: f.key, kind: f.kindHint ?? "plainText", defaultValue: f.defaultHint })),
-        },
-        null,
-        2,
-      );
-    }
-    return "No {{field}} placeholders were found in the supplied text. Wrap dynamic values in double braces like {{client_name}} or {{effective_date:date}}.";
-  }
-
-  if (purpose === "summarise" || purpose === "summarize") {
-    const sentences = lastUser
-      .replace(/\s+/g, " ")
-      .split(/(?<=[.!?])\s+/)
-      .filter(Boolean);
-    return sentences.slice(0, 3).join(" ") || "Document is currently empty.";
-  }
-
-  return [
-    "Ugadocs Sovereign Assistant (built-in fallback):",
-    `Processed ${req.messages.length} message(s) for purpose "${purpose}".`,
-    lastUser
-      ? `Draft response:\n\n${lastUser.slice(0, 600)}`
-      : "Provide document text or an instruction to draft, review, or extract fields.",
-  ].join("\n\n");
-}
-
-function isSafeHttpsEndpoint(rawUrl: string): boolean {
+export function isSafeHttpsEndpoint(rawUrl: string): boolean {
   try {
     const u = new URL(rawUrl);
     if (u.protocol !== "https:") return false;
@@ -260,19 +239,38 @@ async function runAnthropic(
 }
 
 /**
- * Execute an Ugadocs AI completion across BYOK providers (Gemini, OpenAI, Claude, Copilot,
- * self-hosted Ollama/vLLM), Cloudflare Workers AI, or Sovereign Built-in fallback.
+ * Execute a Ugadocs AI completion using ONLY an organisationally configured AI endpoint
+ * or a personally supplied BYOK provider (OpenAI, Anthropic, Gemini, Copilot, or Self-Hosted HTTPS).
  */
 export async function runAiCompletion(
-  aiBinding: Ai | undefined,
-  defaultModel: string,
+  orgConfig: OrgAiConfig | undefined,
   req: ExtendedAiRequest,
 ): Promise<AiCompletionResponse> {
-  const provider: AiProviderId = req.provider || "workers-ai";
+  const provider: AiProviderId | undefined = req.provider || (orgConfig?.baseUrl ? "org" : undefined);
 
-  // 1. Explicit BYOK / External User-Chosen Providers
+  if (!provider) {
+    throw new Error(
+      "No AI provider configured. Configure an organisational AI endpoint (ORG_AI_BASE_URL) or select a personal BYOK provider with your API key.",
+    );
+  }
+
+  // 1. Organisational AI (administrator-configured HTTPS OpenAI-compatible endpoint)
+  if (provider === "org") {
+    if (!orgConfig?.baseUrl || !isSafeHttpsEndpoint(orgConfig.baseUrl)) {
+      throw new Error(
+        "Organisational AI is not configured for this deployment. Ask your administrator to set ORG_AI_BASE_URL, or use your personal BYOK AI provider.",
+      );
+    }
+    const model = req.model || orgConfig.model;
+    if (!model) {
+      throw new Error("Organisational AI requires ORG_AI_MODEL or a request model.");
+    }
+    return runOpenAiCompatible(orgConfig.baseUrl, orgConfig.apiKey || "", model, req, "org");
+  }
+
+  // 2. Personally set BYOK Providers
   if (provider === "gemini") {
-    if (!req.apiKey) throw new Error("Gemini requires a BYOK API key (X-Provider-Api-Key or body.apiKey).");
+    if (!req.apiKey) throw new Error("Gemini requires a personal BYOK API key (X-Provider-Api-Key or body.apiKey).");
     return runOpenAiCompatible(
       req.baseUrl || "https://generativelanguage.googleapis.com/v1beta/openai",
       req.apiKey,
@@ -283,7 +281,7 @@ export async function runAiCompletion(
   }
 
   if (provider === "openai") {
-    if (!req.apiKey) throw new Error("OpenAI requires a BYOK API key (X-Provider-Api-Key or body.apiKey).");
+    if (!req.apiKey) throw new Error("OpenAI requires a personal BYOK API key (X-Provider-Api-Key or body.apiKey).");
     return runOpenAiCompatible(
       req.baseUrl || "https://api.openai.com/v1",
       req.apiKey,
@@ -294,7 +292,7 @@ export async function runAiCompletion(
   }
 
   if (provider === "copilot") {
-    if (!req.apiKey) throw new Error("GitHub Copilot / Models requires a BYOK token (X-Provider-Api-Key or body.apiKey).");
+    if (!req.apiKey) throw new Error("GitHub Copilot / Models requires a personal BYOK token (X-Provider-Api-Key or body.apiKey).");
     return runOpenAiCompatible(
       req.baseUrl || "https://models.inference.ai.azure.com",
       req.apiKey,
@@ -305,7 +303,7 @@ export async function runAiCompletion(
   }
 
   if (provider === "anthropic") {
-    if (!req.apiKey) throw new Error("Anthropic Claude requires a BYOK API key (X-Provider-Api-Key or body.apiKey).");
+    if (!req.apiKey) throw new Error("Anthropic Claude requires a personal BYOK API key (X-Provider-Api-Key or body.apiKey).");
     return runAnthropic(req.apiKey, req.model || "claude-sonnet-4-20250514", req);
   }
 
@@ -316,71 +314,7 @@ export async function runAiCompletion(
     return runOpenAiCompatible(req.baseUrl, req.apiKey || "", req.model || "llama3.1", req, "self-hosted");
   }
 
-  // 2. Cloudflare Workers AI (default platform binding)
-  const promptText = req.messages.map((m) => m.content).join("\n");
-  const promptTokens = estimateTokens(promptText);
-
-  if (provider === "workers-ai" && aiBinding) {
-    const candidates = [
-      req.model,
-      defaultModel,
-      "@cf/meta/llama-3.1-8b-instruct-fast",
-      "@cf/meta/llama-3.1-8b-instruct",
-    ].filter((m): m is string => Boolean(m));
-
-    for (const model of Array.from(new Set(candidates))) {
-      try {
-        const result = (await aiBinding.run(model as Parameters<Ai["run"]>[0], {
-          messages: req.messages,
-          max_tokens: req.max_tokens ?? 1024,
-          temperature: req.temperature ?? 0.3,
-        })) as { response?: string; choices?: Array<{ message?: { content?: string } }> };
-
-        const content =
-          result?.response ??
-          result?.choices?.[0]?.message?.content ??
-          (typeof result === "string" ? result : JSON.stringify(result));
-
-        const completionTokens = estimateTokens(content);
-        return {
-          id: randomId("chatcmpl"),
-          object: "chat.completion",
-          created: Math.floor(Date.now() / 1000),
-          model,
-          provider: "workers-ai",
-          choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
-          usage: {
-            prompt_tokens: promptTokens,
-            completion_tokens: completionTokens,
-            total_tokens: promptTokens + completionTokens,
-          },
-        };
-      } catch (err) {
-        console.error(
-          JSON.stringify({
-            message: "workers_ai_attempt_failed",
-            model,
-            error: err instanceof Error ? err.message : String(err),
-          }),
-        );
-      }
-    }
-  }
-
-  // 3. Sovereign Offline Fallback
-  const content = builtinAssistantReply(req);
-  const completionTokens = estimateTokens(content);
-  return {
-    id: randomId("chatcmpl"),
-    object: "chat.completion",
-    created: Math.floor(Date.now() / 1000),
-    model: "ugadocs-sovereign-v1",
-    provider: "sovereign-builtin",
-    choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
-    usage: {
-      prompt_tokens: promptTokens,
-      completion_tokens: completionTokens,
-      total_tokens: promptTokens + completionTokens,
-    },
-  };
+  throw new Error(
+    `Unsupported AI provider "${String(provider)}". Ugadocs AI accepts only organisational AI ("org", "self-hosted") or personal BYOK ("openai", "anthropic", "gemini", "copilot").`,
+  );
 }

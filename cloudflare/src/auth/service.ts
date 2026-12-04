@@ -16,7 +16,7 @@
 // - Agent token creation is bounded by the caller: scopes, document role and
 //   workspace must all be within what the caller already holds.
 
-import { D1Store, type UserRow } from "../db/d1.ts";
+import { D1Store, type UserRow, type WorkspaceRow } from "../db/d1.ts";
 import { constantTimeEqual, hashPassword, randomId, sha256Hex, type AgentScope } from "../security.ts";
 import type { AuthPrincipal, PublicUser } from "../durable-objects/ugadocs-auth.ts";
 import type { EmbedRole } from "../types.ts";
@@ -113,7 +113,19 @@ export class AuthService {
   // Registration and login
   // -------------------------------------------------------------------------
 
-  async register(input: { email: string; password: string; name?: string }): Promise<{ user: PublicUser; token: string }> {
+  async register(input: {
+    email: string;
+    password: string;
+    name?: string;
+    accountType?: "individual" | "team";
+    teamName?: string;
+    inviteToken?: string;
+  }): Promise<{
+    user: PublicUser;
+    token: string;
+    workspace: WorkspaceRow;
+    workspaces: Array<WorkspaceRow & { member_role: string }>;
+  }> {
     const email = (input.email || "").trim().toLowerCase();
     if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       throw new Error("A valid email address is required.");
@@ -124,12 +136,17 @@ export class AuthService {
     if (input.password.length > 1024) {
       throw new Error("Password is too long.");
     }
+    const accountType = input.accountType === "team" ? "team" : "individual";
+    const teamName = (input.teamName || "").trim().slice(0, 100);
+    if (accountType === "team" && teamName.length < 2) {
+      throw new Error("Team or organisation name must be at least 2 characters.");
+    }
     if (await this.findUserByEmail(email)) {
       throw new Error("An account with this email already exists.");
     }
 
     const isFirstAccount = (await this.store.countUsers()) === 0;
-    const displayName = (input.name || email.split("@")[0]).trim().slice(0, 120) || "UgaDocs User";
+    const displayName = (input.name || email.split("@")[0]).trim().slice(0, 120) || "Ugadocs User";
     const initials =
       displayName
         .split(/\s+/)
@@ -152,9 +169,24 @@ export class AuthService {
       passwordSalt: salt,
     });
 
-    await this.ensureDefaultWorkspace(user, isFirstAccount);
+    // Every user gets an isolated private personal workspace (never auto-joined into another user's workspace).
+    const personal = await this.ensurePersonalWorkspace(user);
+    let activeWorkspace = personal;
+
+    // Optional Team / Organisation workspace created during team sign-up.
+    if (accountType === "team") {
+      activeWorkspace = await this.createTeamWorkspace(user, teamName);
+    }
+
+    // Optional team invitation acceptance during sign-up.
+    if (input.inviteToken && input.inviteToken.trim()) {
+      const joined = await this.acceptWorkspaceInvite(user, input.inviteToken.trim());
+      activeWorkspace = joined.workspace;
+    }
+
     const token = await this.mintSession(user.id);
-    return { user: toPublicUser(user), token };
+    const workspaces = await this.store.listWorkspacesForUser(user.id);
+    return { user: toPublicUser(user), token, workspace: activeWorkspace, workspaces };
   }
 
   async login(input: { email: string; password: string }): Promise<{ user: PublicUser; token: string }> {
@@ -263,20 +295,73 @@ export class AuthService {
   }
 
   // -------------------------------------------------------------------------
-  // Workspace bootstrap
+  // Workspace bootstrap, teams & invitations
   // -------------------------------------------------------------------------
 
-  private async ensureDefaultWorkspace(user: UserRow, isFirstAccount: boolean): Promise<void> {
-    let workspace = await this.store.getWorkspaceBySlug("default");
-    if (!workspace) {
-      workspace = await this.store.createWorkspace({
-        name: "Default Workspace",
-        slug: "default",
-        ownerUserId: user.id,
-      });
+  async ensurePersonalWorkspace(user: UserRow): Promise<WorkspaceRow> {
+    const existing = await this.store.getPersonalWorkspaceForUser(user.id);
+    if (existing) {
+      await this.store.upsertMember(existing.id, user.id, "owner");
+      return existing;
     }
-    const isOwner = workspace.owner_user_id === user.id;
-    await this.store.upsertMember(workspace.id, user.id, isOwner || isFirstAccount ? "owner" : "editor");
+    const workspace = await this.store.createWorkspace({
+      name: `${user.name}'s Workspace`,
+      slug: `personal-${user.id}`,
+      kind: "personal",
+      ownerUserId: user.id,
+    });
+    await this.store.upsertMember(workspace.id, user.id, "owner");
+    return workspace;
+  }
+
+  async createTeamWorkspace(owner: { id: string }, name: string, requestedSlug?: string): Promise<WorkspaceRow> {
+    const cleanName = name.trim().slice(0, 100);
+    if (cleanName.length < 2) throw new Error("Team workspace name must be at least 2 characters.");
+    const baseSlug = (requestedSlug || cleanName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "team";
+    let slug = baseSlug;
+    if (slug === "default" || (await this.store.getWorkspaceBySlug(slug))) {
+      slug = `${baseSlug}-${randomId("t", 4).slice(2)}`;
+    }
+    const workspace = await this.store.createWorkspace({
+      name: cleanName,
+      slug,
+      kind: "team",
+      ownerUserId: owner.id,
+    });
+    await this.store.upsertMember(workspace.id, owner.id, "owner");
+    return workspace;
+  }
+
+  async acceptWorkspaceInvite(
+    user: { id: string; email: string },
+    rawToken: string,
+  ): Promise<{ workspace: WorkspaceRow; role: EmbedRole }> {
+    const tokenHash = await sha256Hex(rawToken.trim());
+    const invite = await this.store.getWorkspaceInviteByHash(tokenHash);
+    if (!invite || invite.revoked_at) {
+      throw new Error("Invitation is invalid or has been revoked.");
+    }
+    if (invite.accepted_at) {
+      throw new Error("Invitation has already been accepted.");
+    }
+    if (invite.expires_at < new Date().toISOString()) {
+      throw new Error("Invitation has expired.");
+    }
+    if (invite.email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+      throw new Error("This invitation was issued for a different email address.");
+    }
+    const workspace = await this.store.getWorkspaceById(invite.workspace_id);
+    if (!workspace) {
+      throw new Error("Workspace no longer exists.");
+    }
+    const role = (invite.role as EmbedRole) || "editor";
+    await this.store.upsertMember(workspace.id, user.id, role);
+    await this.store.markWorkspaceInviteAccepted(invite.id);
+    return { workspace, role };
   }
 
   // -------------------------------------------------------------------------

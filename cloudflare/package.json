@@ -24,6 +24,7 @@
     "zod": "^3.25.0"
   },
   "devDependencies": {
+    "cloudflare": "^5.2.0",
     "typescript": "^5.8.0",
     "vitest": "^3.1.0",
     "wrangler": "^4.169.0"

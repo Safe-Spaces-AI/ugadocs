@@ -175,14 +175,18 @@ describe("Authorization", () => {
     expect(await effectiveWorkspaceRole(store, agent, finance.id)).toBeNull();
   });
 
-  it("auto-joins the default workspace for existing users but not other workspaces", async () => {
+  it("provisions an isolated personal workspace on default instead of auto-joining another user's workspace", async () => {
     const { store, carol, home, finance } = await seed();
     expect(await effectiveWorkspaceRole(store, principalFor(carol), home.id)).toBeNull();
 
     const gate = await resolveWorkspaceByName(store, principalFor(carol), "default", "editor");
     expect(gate.ok).toBe(true);
-    if (gate.ok) expect(gate.context.role).toBe("editor");
-    expect(await store.getMembership(home.id, carol.id)).not.toBeNull();
+    if (gate.ok) {
+      expect(gate.context.role).toBe("owner");
+      expect(gate.context.workspaceId).not.toBe(home.id);
+    }
+    // Carol must NOT be auto-joined into Alice's `home` ("default") workspace.
+    expect(await store.getMembership(home.id, carol.id)).toBeNull();
 
     const financeGate = await resolveWorkspaceByName(store, principalFor(carol), "finance", "viewer");
     expect(financeGate.ok).toBe(false);

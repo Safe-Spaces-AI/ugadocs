@@ -272,7 +272,7 @@
       <a class="brand" href="/">
         <img src="/opendoc-mark.svg" width="24" height="24" alt="" />
         <span>Ugadocs</span>
-        <span class="pill" id="status-pill">ugadocs.dev</span>
+        <span class="pill" id="status-pill">●</span>
       </a>
       <nav class="topbar-links" aria-label="Site links">
         <a href="/editor.html">Editor</a>
@@ -311,6 +311,17 @@
 
         <!-- Create account -->
         <div id="panel-signup" role="tabpanel" hidden>
+          <div class="field">
+            <label for="su-type">Account type</label>
+            <select id="su-type" style="width:100%;height:42px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius);font-family:inherit;font-size:.93rem;background:#fff;color:var(--ink);">
+              <option value="individual">Individual (private personal workspace)</option>
+              <option value="team">Team / Organisation (personal + shared team workspace)</option>
+            </select>
+          </div>
+          <div class="field" id="su-team-wrap" hidden>
+            <label for="su-team">Team or Organisation name</label>
+            <input id="su-team" type="text" autocomplete="organization" placeholder="e.g. Acme Legal Team" />
+          </div>
           <div class="field">
             <label for="su-name">Full name</label>
             <input id="su-name" type="text" autocomplete="name" placeholder="Ada Nakato" />
@@ -375,14 +386,24 @@
     <script type="module">
       const BASE = window.location.origin;
       const TOKEN_KEY = "opendoc.hub.token";
+      const INVITE_TOKEN = new URLSearchParams(location.search).get("invite") || "";
 
-      // If already signed in, skip to workspace
+      // If already signed in, accept any pending invite then skip to workspace
       const stored = localStorage.getItem(TOKEN_KEY);
       if (stored) {
         fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${stored}` } })
           .then(r => r.json())
-          .then(data => {
-            if (data?.principal?.kind === "user") redirect(data.principal.name);
+          .then(async (data) => {
+            if (data?.principal?.kind === "user") {
+              if (INVITE_TOKEN) {
+                await fetch(`${BASE}/api/v1/workspaces/invites/accept`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Authorization: `Bearer ${stored}` },
+                  body: JSON.stringify({ token: INVITE_TOKEN }),
+                }).catch(() => {});
+              }
+              redirect(data.principal.name);
+            }
           })
           .catch(() => {});
       }
@@ -465,21 +486,41 @@
         });
       });
 
+      const suType = document.getElementById("su-type");
+      const suTeamWrap = document.getElementById("su-team-wrap");
+      suType.addEventListener("change", () => {
+        suTeamWrap.hidden = suType.value !== "team";
+      });
+      if (INVITE_TOKEN) {
+        tabSignup.click();
+        setStatus("You have a team workspace invitation. Create an account or sign in with the invited email to join.", "ok");
+      }
+
       // Create account
       document.getElementById("btn-signup").addEventListener("click", async () => {
         const btn = document.getElementById("btn-signup");
+        const accountType = suType.value === "team" ? "team" : "individual";
+        const teamName = document.getElementById("su-team").value.trim();
         const name = document.getElementById("su-name").value.trim();
         const email = document.getElementById("su-email").value.trim();
         const password = document.getElementById("su-password").value;
         if (!email || !password) { setStatus("Email and password are required.", "error"); return; }
         if (password.length < 8) { setStatus("Password must be at least 8 characters.", "error"); return; }
+        if (accountType === "team" && teamName.length < 2) { setStatus("Enter a team or organisation name (2+ characters).", "error"); return; }
         btn.disabled = true;
         setStatus("Creating account…");
         try {
           const res = await fetch(`${BASE}/api/auth/register`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, password, name }),
+            body: JSON.stringify({
+              email,
+              password,
+              name,
+              accountType,
+              ...(accountType === "team" ? { teamName } : {}),
+              ...(INVITE_TOKEN ? { inviteToken: INVITE_TOKEN } : {}),
+            }),
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data?.error?.message || "Registration failed.");

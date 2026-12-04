@@ -7,7 +7,7 @@
 // tools and the document's row for document tools. A token scoped to one workspace
 // cannot address another, and a viewer cannot update.
 
-import { runAiCompletion, type AiProviderId } from "./ai.ts";
+import { orgAiConfigFromEnv, runAiCompletion, type AiProviderId, type OrgAiConfig } from "./ai.ts";
 import { roleRank, type Principal } from "./auth/service.ts";
 import { effectiveDocumentRole, resolveWorkspaceByName } from "./authorization.ts";
 import { D1Store } from "./db/d1.ts";
@@ -22,11 +22,15 @@ export { CODEMODE_TYPE_DEFS };
 export interface CodeModeStep {
   id: string;
   tool:
+    | "listWorkspaces"
     | "listDocuments"
     | "createDocument"
     | "getDocument"
     | "updateDocument"
+    | "deleteDocument"
+    | "listVersions"
     | "listFields"
+    | "extractFields"
     | "upsertFields"
     | "fillFields"
     | "addComment"
@@ -37,6 +41,7 @@ export interface CodeModeStep {
 
 export interface CodeModeExecutionResult {
   ok: boolean;
+  dryRun?: boolean;
   stepsExecuted: number;
   outputs: Record<string, unknown>;
   finalOutput: unknown;
@@ -44,11 +49,15 @@ export interface CodeModeExecutionResult {
 }
 
 const TOOL_SCOPE: Record<CodeModeStep["tool"], AgentScope> = {
+  listWorkspaces: "documents:read",
   listDocuments: "documents:read",
   createDocument: "documents:write",
   getDocument: "documents:read",
   updateDocument: "documents:write",
+  deleteDocument: "documents:write",
+  listVersions: "documents:read",
   listFields: "documents:read",
+  extractFields: "documents:read",
   upsertFields: "documents:write",
   fillFields: "fields:fill",
   addComment: "documents:write",
@@ -60,7 +69,10 @@ const TOOL_SCOPE: Record<CodeModeStep["tool"], AgentScope> = {
 const DOCUMENT_ROLE: Partial<Record<CodeModeStep["tool"], EmbedRole>> = {
   getDocument: "viewer",
   updateDocument: "editor",
+  deleteDocument: "owner",
+  listVersions: "viewer",
   listFields: "viewer",
+  extractFields: "viewer",
   upsertFields: "editor",
   fillFields: "editor",
   addComment: "commenter",
@@ -69,14 +81,22 @@ const DOCUMENT_ROLE: Partial<Record<CodeModeStep["tool"], EmbedRole>> = {
 const MAX_STEPS = 20;
 
 function resolveRef(value: unknown, outputs: Record<string, unknown>): unknown {
-  if (typeof value === "string" && value.startsWith("$")) {
+  if (typeof value === "string" && value.startsWith("$") && value.length > 1) {
     const path = value.slice(1).split(".");
     let cur: unknown = outputs;
     for (const seg of path) {
+      if (Array.isArray(cur) && /^\d+$/.test(seg)) {
+        const idx = Number(seg);
+        if (idx >= 0 && idx < cur.length) {
+          cur = cur[idx];
+          continue;
+        }
+        throw new Error(`Unresolved Code Mode reference "${value}": index ${idx} out of bounds.`);
+      }
       if (cur && typeof cur === "object" && seg in (cur as Record<string, unknown>)) {
         cur = (cur as Record<string, unknown>)[seg];
       } else {
-        return value;
+        throw new Error(`Unresolved Code Mode reference "${value}" at segment "${seg}".`);
       }
     }
     return cur;
@@ -112,6 +132,7 @@ export async function executeCodeModePlan(
   principal: Principal,
   steps: CodeModeStep[],
   defaultWorkspaceId = "default",
+  options: { dryRun?: boolean } = {},
 ): Promise<CodeModeExecutionResult> {
   if (!Array.isArray(steps) || steps.length === 0) {
     throw new Error("Code Mode requires at least 1 step.");
@@ -120,6 +141,22 @@ export async function executeCodeModePlan(
     throw new Error(`Code Mode allows at most ${MAX_STEPS} steps per execution.`);
   }
 
+  // Up-front validation: reject duplicate step IDs and unknown tools before any mutation.
+  const seenIds = new Set<string>();
+  for (const step of steps) {
+    if (!step.id || !step.id.trim()) {
+      throw new Error("Every Code Mode step requires a non-empty `id`.");
+    }
+    if (seenIds.has(step.id)) {
+      throw new Error(`Duplicate Code Mode step id "${step.id}".`);
+    }
+    seenIds.add(step.id);
+    if (!TOOL_SCOPE[step.tool]) {
+      throw new Error(`Unknown Code Mode tool: ${String(step.tool)}`);
+    }
+  }
+
+  const dryRun = options.dryRun === true;
   const outputs: Record<string, unknown> = {};
   const trace: CodeModeExecutionResult["trace"] = [];
   let finalOutput: unknown = null;
@@ -127,16 +164,28 @@ export async function executeCodeModePlan(
   for (const step of steps) {
     const started = Date.now();
     const requiredScope = TOOL_SCOPE[step.tool];
-    if (!requiredScope) {
-      throw new Error(`Unknown Code Mode tool: ${String(step.tool)}`);
-    }
     if (!hasScope(principal.scopes, requiredScope)) {
       const errMsg = `RBAC denied: tool "${step.tool}" requires scope "${requiredScope}".`;
       trace.push({ id: step.id, tool: step.tool, durationMs: Date.now() - started, ok: false, error: errMsg });
-      return { ok: false, stepsExecuted: trace.length, outputs, finalOutput: null, trace };
+      return { ok: false, dryRun, stepsExecuted: trace.length, outputs, finalOutput: null, trace };
     }
 
-    const args = (resolveRef(step.args ?? {}, outputs) as Record<string, unknown>) || {};
+    let args: Record<string, unknown>;
+    try {
+      args = dryRun
+        ? ((step.args ?? {}) as Record<string, unknown>)
+        : ((resolveRef(step.args ?? {}, outputs) as Record<string, unknown>) || {});
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      trace.push({ id: step.id, tool: step.tool, durationMs: Date.now() - started, ok: false, error: errMsg });
+      return { ok: false, dryRun, stepsExecuted: trace.length, outputs, finalOutput, trace };
+    }
+
+    if (dryRun) {
+      trace.push({ id: step.id, tool: step.tool, durationMs: Date.now() - started, ok: true });
+      continue;
+    }
+
     const requestedWs = String(args.workspaceId || principal.workspaceId || defaultWorkspaceId);
 
     try {
@@ -146,7 +195,8 @@ export async function executeCodeModePlan(
 
       const documentId = String(args.documentId || "");
       const requiredDocRole = DOCUMENT_ROLE[step.tool];
-      if (requiredDocRole && documentId) {
+      if (requiredDocRole) {
+        if (!documentId) throw new Error(`Tool "${step.tool}" requires "documentId".`);
         const docView = await service.getDocument(documentId);
         const row = docView ? await db.getDocumentById(documentId) : null;
         if (!docView || !row) throw new Error(`Document "${documentId}" not found.`);
@@ -158,6 +208,23 @@ export async function executeCodeModePlan(
       }
 
       switch (step.tool) {
+        case "listWorkspaces": {
+          const rows =
+            principal.kind === "user"
+              ? await db.listWorkspacesForUser(principal.id)
+              : (await db.listAllWorkspaces(200)).map((w) => ({ ...w, member_role: "owner" }));
+          result = {
+            workspaces: rows.map((w) => ({
+              id: w.id,
+              name: w.name,
+              slug: w.slug,
+              kind: w.kind || "personal",
+              role: w.member_role || "owner",
+              orgAiConfigured: Boolean(w.org_ai_base_url),
+            })),
+          };
+          break;
+        }
         case "listDocuments": {
           const gate = await resolveWorkspaceByName(db, principal, requestedWs, "viewer");
           if (!gate.ok) throw new Error(gate.message);
@@ -199,12 +266,31 @@ export async function executeCodeModePlan(
             ),
           };
           break;
+        case "deleteDocument":
+          result = await service.deleteDocument(documentId, `codemode:${principal.name}`, principal.id);
+          break;
+        case "listVersions": {
+          const versions = await db.listVersions(documentId);
+          result = {
+            versions: versions.map((v) => ({
+              id: v.id,
+              revision: v.revision,
+              name: v.name,
+              sizeBytes: v.size_bytes,
+              createdAt: v.created_at,
+            })),
+          };
+          break;
+        }
         case "listFields": {
           const doc = await service.getDocument(documentId);
           if (!doc) throw new Error(`Document "${documentId}" not found.`);
           result = { fields: doc.fields };
           break;
         }
+        case "extractFields":
+          result = await service.extractFields(documentId);
+          break;
         case "upsertFields":
           result = await service.upsertFields(
             documentId,
@@ -213,13 +299,15 @@ export async function executeCodeModePlan(
             principal.id,
           );
           break;
-        case "fillFields":
+        case "fillFields": {
+          const fmt = args.format === "ugadocs-json" ? "opendoc-json" : args.format;
           result = await service.fillFields(documentId, (args.values as Record<string, JsonValue>) || {}, {
-            format: (args.format as "markdown" | "html" | "text" | "opendoc-json" | undefined) ?? "markdown",
+            format: (fmt as "markdown" | "html" | "text" | "opendoc-json" | undefined) ?? "markdown",
             actor: `codemode:${principal.name}`,
             actorUserId: principal.id,
           });
           break;
+        }
         case "addComment":
           result = {
             comment: await service.addComment({
@@ -235,11 +323,24 @@ export async function executeCodeModePlan(
           result = await r2ListFiles(env, principal.id);
           break;
         case "aiAssist": {
-          if (!env.AI) throw new Error("Workers AI is not configured for this deployment.");
-          const completion = await runAiCompletion(env.AI, env.AI_DEFAULT_MODEL, {
+          let orgAi: OrgAiConfig = orgAiConfigFromEnv(env);
+          const wsGate = await resolveWorkspaceByName(db, principal, requestedWs, "viewer");
+          if (wsGate.ok) {
+            const ws = await db.getWorkspaceById(wsGate.context.workspaceId);
+            if (ws?.org_ai_base_url) {
+              orgAi = {
+                baseUrl: ws.org_ai_base_url,
+                model: ws.org_ai_model || undefined,
+                apiKey: ws.org_ai_api_key || undefined,
+              };
+            }
+          }
+          const completion = await runAiCompletion(orgAi, {
             purpose: String(args.purpose || "chat"),
             provider: args.provider as AiProviderId | undefined,
             model: typeof args.model === "string" ? args.model : undefined,
+            apiKey: typeof args.apiKey === "string" ? args.apiKey : undefined,
+            baseUrl: typeof args.baseUrl === "string" ? args.baseUrl : undefined,
             messages: [
               { role: "system", content: "You are Ugadocs AI Assistant executing inside Code Mode." },
               {
@@ -265,9 +366,9 @@ export async function executeCodeModePlan(
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       trace.push({ id: step.id, tool: step.tool, durationMs: Date.now() - started, ok: false, error: errMsg });
-      return { ok: false, stepsExecuted: trace.length, outputs, finalOutput, trace };
+      return { ok: false, dryRun, stepsExecuted: trace.length, outputs, finalOutput, trace };
     }
   }
 
-  return { ok: true, stepsExecuted: trace.length, outputs, finalOutput, trace };
+  return { ok: true, dryRun, stepsExecuted: trace.length, outputs, finalOutput, trace };
 }

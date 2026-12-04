@@ -20,9 +20,9 @@ const ALICE = { email: "alice@ugadocs.dev", password: "correct horse battery", n
 const BOB = { email: "bob@ugadocs.dev", password: "another long secret", name: "Bob Okello" };
 
 describe("AuthService (D1)", () => {
-  it("registers the first account as superadmin with a default workspace", async () => {
+  it("registers the first account as superadmin with an isolated personal workspace", async () => {
     const { store, auth, db } = makeAuth();
-    const { user, token } = await auth.register(ALICE);
+    const { user, token, workspace } = await auth.register(ALICE);
     expect(user.email).toBe("alice@ugadocs.dev");
     expect(user.role).toBe("owner");
 
@@ -32,9 +32,9 @@ describe("AuthService (D1)", () => {
     expect(row?.password_hash).not.toContain(ALICE.password);
     expect(row?.password_scheme).toBe("pbkdf2-sha256-100000");
 
-    const workspace = await store.getWorkspaceBySlug("default");
-    expect(workspace).toBeTruthy();
-    const membership = await store.getMembership(workspace!.id, user.id);
+    expect(workspace.kind).toBe("personal");
+    expect(workspace.owner_user_id).toBe(user.id);
+    const membership = await store.getMembership(workspace.id, user.id);
     expect(membership?.role).toBe("owner");
 
     const principal = await auth.resolveToken(token);
@@ -51,15 +51,17 @@ describe("AuthService (D1)", () => {
     expect(raw[0].password_salt).toMatch(/^[0-9a-f]{32}$/);
   });
 
-  it("gives later accounts the user platform role and editor membership", async () => {
+  it("gives later individual accounts the user platform role and their own isolated personal workspace", async () => {
     const { store, auth } = makeAuth();
-    await auth.register(ALICE);
-    const { user } = await auth.register(BOB);
-    const row = await store.getUserById(user.id);
+    const alice = await auth.register(ALICE);
+    const bob = await auth.register(BOB);
+    const row = await store.getUserById(bob.user.id);
     expect(row?.platform_role).toBe("user");
-    const workspace = await store.getWorkspaceBySlug("default");
-    const membership = await store.getMembership(workspace!.id, user.id);
-    expect(membership?.role).toBe("editor");
+    expect(bob.workspace.kind).toBe("personal");
+    expect(bob.workspace.id).not.toBe(alice.workspace.id);
+    expect(await store.getMembership(bob.workspace.id, bob.user.id)).toMatchObject({ role: "owner" });
+    // Bob is NOT auto-joined into Alice's workspace.
+    expect(await store.getMembership(alice.workspace.id, bob.user.id)).toBeNull();
   });
 
   it("refuses duplicate registration regardless of email case", async () => {

@@ -127,11 +127,13 @@ describe("Security, RBAC, JWT, CORS & Rate Limiting", () => {
     expect(blocked.remaining).toBe(0);
   });
 
-  it("exposes BYOK AI providers and Code Mode TypeScript SDK declarations", () => {
+  it("exposes organisational and personal BYOK AI providers only (no Workers AI / built-in fallback)", () => {
     const ids = AI_PROVIDER_CATALOG.map((p) => p.id);
     expect(ids).toEqual(
-      expect.arrayContaining(["workers-ai", "gemini", "openai", "anthropic", "copilot", "self-hosted", "sovereign-builtin"]),
+      expect.arrayContaining(["org", "gemini", "openai", "anthropic", "copilot", "self-hosted"]),
     );
+    expect(ids).not.toContain("workers-ai");
+    expect(ids).not.toContain("sovereign-builtin");
     expect(CODEMODE_TYPE_DEFS).toContain("declare namespace ugadocs");
   });
 });

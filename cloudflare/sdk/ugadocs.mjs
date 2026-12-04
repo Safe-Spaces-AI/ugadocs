@@ -26,6 +26,39 @@ export class UgadocsEcosystem {
         this._request(`/api/v1/agent-tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
     };
 
+    this.workspaces = {
+      list: () => this._request("/api/v1/workspaces"),
+      create: (payload) =>
+        this._request("/api/v1/workspaces", { method: "POST", body: JSON.stringify(payload) }),
+      members: (workspaceId) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/members`),
+      invite: (workspaceId, payload) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invites`, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }),
+      revokeInvite: (workspaceId, inviteId) =>
+        this._request(
+          `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,
+          { method: "DELETE" },
+        ),
+      acceptInvite: (token) =>
+        this._request("/api/v1/workspaces/invites/accept", {
+          method: "POST",
+          body: JSON.stringify({ token }),
+        }),
+      removeMember: (workspaceId, userId) =>
+        this._request(
+          `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
+          { method: "DELETE" },
+        ),
+      setOrgAi: (workspaceId, payload) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/ai`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        }),
+    };
+
     this.documents = {
       list: (tag) => this._request(`/api/v1/documents${this._qs({ tag })}`),
       create: (payload) =>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Agent, callable } from "agents";
-import { runAiCompletion } from "../ai.ts";
+import { hasOrgAiConfig, orgAiConfigFromEnv, runAiCompletion } from "../ai.ts";
 import { inferFieldDefinitions, renderWithFields, validateFieldValues } from "../fields.ts";
 import { randomId } from "../security.ts";
 import type {
@@ -454,8 +454,8 @@ export class OpenDocAgent extends Agent<Env, DocAgentState> {
     await this.upsertFields(documentId, discovered, "field-extractor");
 
     let aiSuggestions: string | undefined;
-    if (sourceText && sourceText.trim()) {
-      const completion = await runAiCompletion(this.env.AI, this.env.AI_DEFAULT_MODEL, {
+    if (sourceText && sourceText.trim() && hasOrgAiConfig(this.env)) {
+      const completion = await runAiCompletion(orgAiConfigFromEnv(this.env), {
         purpose: "extract_fields",
         messages: [
           {

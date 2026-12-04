@@ -138,9 +138,12 @@ export interface WorkspaceContext {
 
 /**
  * Resolves a workspace by slug (or id) and the principal's role in it.
- * The `default` workspace keeps the product's existing behaviour: an authenticated
- * user who predates D1 joins it as an editor on first touch. Every other workspace
- * requires explicit membership.
+ *
+ * Security / multi-tenant isolation:
+ * - When a regular user omits a workspace name (or passes `"default"`), resolve
+ *   their own private personal workspace — NEVER auto-join them into another
+ *   user's shared `"default"` workspace.
+ * - Every team workspace requires explicit ownership or membership.
  */
 export async function resolveWorkspaceByName(
   store: D1Store,
@@ -149,16 +152,48 @@ export async function resolveWorkspaceByName(
   requiredRole: EmbedRole,
 ): Promise<{ ok: true; context: WorkspaceContext } | { ok: false; status: number; message: string }> {
   const requested = (name || "default").trim();
+
+  // For authenticated users requesting "default", prefer their own personal workspace
+  // (or an existing explicit membership in "default" if they predate personal workspaces).
+  if (requested === "default" && principal.kind === "user") {
+    const personal = await store.getPersonalWorkspaceForUser(principal.id);
+    if (personal) {
+      const role = await effectiveWorkspaceRole(store, principal, personal.id);
+      if (role && roleRank(role) >= roleRank(requiredRole)) {
+        return { ok: true, context: { workspaceId: personal.id, slug: personal.slug, role } };
+      }
+    }
+    const explicitDefault = await store.getWorkspaceBySlug("default");
+    if (explicitDefault) {
+      const role = await effectiveWorkspaceRole(store, principal, explicitDefault.id);
+      if (role) {
+        if (roleRank(role) < roleRank(requiredRole)) {
+          return { ok: false, status: 403, message: `Requires "${requiredRole}" in this workspace; you hold "${role}".` };
+        }
+        return { ok: true, context: { workspaceId: explicitDefault.id, slug: explicitDefault.slug, role } };
+      }
+    }
+    // Legacy user without a personal workspace yet: provision their own private space.
+    const userRow = await store.getUserById(principal.id);
+    if (userRow) {
+      const created = await store.createWorkspace({
+        name: `${userRow.name}'s Workspace`,
+        slug: `personal-${userRow.id}`,
+        kind: "personal",
+        ownerUserId: userRow.id,
+      });
+      await store.upsertMember(created.id, userRow.id, "owner");
+      return { ok: true, context: { workspaceId: created.id, slug: created.slug, role: "owner" } };
+    }
+    return { ok: false, status: 404, message: "Workspace not found." };
+  }
+
   let workspace = (await store.getWorkspaceBySlug(requested)) ?? (await store.getWorkspaceById(requested));
   if (!workspace && requested === "default" && (principal.kind === "api-key" || isAdminPrincipal(principal))) {
-    workspace = await store.createWorkspace({ name: "Default Workspace", slug: "default", ownerUserId: principal.id });
+    workspace = await store.createWorkspace({ name: "Default Workspace", slug: "default", kind: "team", ownerUserId: principal.id });
   }
   if (!workspace) return { ok: false, status: 404, message: "Workspace not found." };
-  let role = await effectiveWorkspaceRole(store, principal, workspace.id);
-  if (!role && workspace.slug === "default" && principal.kind === "user") {
-    await store.upsertMember(workspace.id, principal.id, "editor");
-    role = "editor";
-  }
+  const role = await effectiveWorkspaceRole(store, principal, workspace.id);
   if (!role) return { ok: false, status: 403, message: "No access to this workspace." };
   if (roleRank(role) < roleRank(requiredRole)) {
     return { ok: false, status: 403, message: `Requires "${requiredRole}" in this workspace; you hold "${role}".` };

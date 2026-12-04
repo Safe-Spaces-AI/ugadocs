@@ -58,10 +58,11 @@
   background: var(--surface);
 }
 .ca-card-body { margin: 0; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
-.ca-card-body:empty { display: none; }
+.ca-card-body:empty:not(.ca-pending) { display: none; }
 .ca-card-note { margin: 0; color: var(--muted); font-size: var(--fs-small); line-height: 1.45; }
 .ca-card-note:empty { display: none; }
 .ca-pending::after { content: "…"; color: var(--muted); }
+.ca-card-body.ca-pending:empty::after { content: "Thinking…"; color: var(--muted); font-size: var(--fs-small); }
 .ca-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .ca-card-actions .btn { min-height: var(--h-control); padding: 0 var(--space-2); }
 .ca-card-actions .ca-spacer { flex: 1 1 auto; }

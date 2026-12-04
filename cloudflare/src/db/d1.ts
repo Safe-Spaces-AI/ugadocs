@@ -58,14 +58,33 @@ export interface AgentTokenRow {
   revoked_at: string | null;
 }
 
+export type WorkspaceKind = "personal" | "team";
+
 export interface WorkspaceRow {
   id: string;
   name: string;
   slug: string | null;
+  kind: WorkspaceKind;
   owner_user_id: string;
+  org_ai_base_url: string | null;
+  org_ai_model: string | null;
+  org_ai_api_key: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+}
+
+export interface WorkspaceInviteRow {
+  id: string;
+  workspace_id: string;
+  email: string;
+  role: string;
+  token_hash: string;
+  invited_by: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
 }
 
 export interface MemberRow {
@@ -534,24 +553,125 @@ export class D1Store {
     id?: string;
     name: string;
     slug?: string | null;
+    kind?: WorkspaceKind;
     ownerUserId: string;
+    orgAiBaseUrl?: string | null;
+    orgAiModel?: string | null;
+    orgAiApiKey?: string | null;
     createdAt?: string;
   }): Promise<WorkspaceRow> {
     const id = input.id ?? randomId("wsp");
     const now = input.createdAt ?? new Date().toISOString();
+    const kind: WorkspaceKind = input.kind ?? "personal";
     await this.stmt(
-      `INSERT INTO workspaces (id, name, slug, owner_user_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO workspaces (id, name, slug, kind, owner_user_id, org_ai_base_url, org_ai_model, org_ai_api_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       input.name,
       input.slug ?? null,
+      kind,
       input.ownerUserId,
+      input.orgAiBaseUrl ?? null,
+      input.orgAiModel ?? null,
+      input.orgAiApiKey ?? null,
       now,
       now,
     ).run();
     const row = await this.getWorkspaceById(id);
     if (!row) throw new Error("workspace insert did not persist");
     return row;
+  }
+
+  async updateWorkspaceOrgAi(
+    workspaceId: string,
+    input: { baseUrl: string | null; model: string | null; apiKey?: string | null },
+  ): Promise<WorkspaceRow | null> {
+    const existing = await this.getWorkspaceById(workspaceId);
+    if (!existing) return null;
+    const nextApiKey = input.apiKey === undefined ? existing.org_ai_api_key : input.apiKey;
+    await this.stmt(
+      `UPDATE workspaces
+          SET org_ai_base_url = ?, org_ai_model = ?, org_ai_api_key = ?, updated_at = ?
+        WHERE id = ? AND deleted_at IS NULL`,
+      input.baseUrl,
+      input.model,
+      nextApiKey,
+      new Date().toISOString(),
+      workspaceId,
+    ).run();
+    return this.getWorkspaceById(workspaceId);
+  }
+
+  getPersonalWorkspaceForUser(userId: string): Promise<WorkspaceRow | null> {
+    return this.one<WorkspaceRow>(
+      "SELECT * FROM workspaces WHERE owner_user_id = ? AND kind = 'personal' AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 1",
+      userId,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Workspace invitations
+  // -------------------------------------------------------------------------
+
+  async createWorkspaceInvite(input: {
+    workspaceId: string;
+    email: string;
+    role: string;
+    tokenHash: string;
+    invitedBy: string;
+    expiresAt: string;
+  }): Promise<WorkspaceInviteRow> {
+    const id = randomId("inv");
+    const now = new Date().toISOString();
+    await this.stmt(
+      `INSERT INTO workspace_invites (id, workspace_id, email, role, token_hash, invited_by, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      input.workspaceId,
+      input.email.trim().toLowerCase(),
+      input.role,
+      input.tokenHash,
+      input.invitedBy,
+      input.expiresAt,
+      now,
+    ).run();
+    const row = await this.one<WorkspaceInviteRow>("SELECT * FROM workspace_invites WHERE id = ? LIMIT 1", id);
+    if (!row) throw new Error("workspace invite insert did not persist");
+    return row;
+  }
+
+  getWorkspaceInviteByHash(tokenHash: string): Promise<WorkspaceInviteRow | null> {
+    return this.one<WorkspaceInviteRow>(
+      "SELECT * FROM workspace_invites WHERE token_hash = ? LIMIT 1",
+      tokenHash,
+    );
+  }
+
+  listWorkspaceInvites(workspaceId: string): Promise<WorkspaceInviteRow[]> {
+    return this.all<WorkspaceInviteRow>(
+      `SELECT * FROM workspace_invites
+        WHERE workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL
+        ORDER BY created_at DESC LIMIT 100`,
+      workspaceId,
+    );
+  }
+
+  async markWorkspaceInviteAccepted(inviteId: string): Promise<void> {
+    await this.stmt(
+      "UPDATE workspace_invites SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL",
+      new Date().toISOString(),
+      inviteId,
+    ).run();
+  }
+
+  async revokeWorkspaceInvite(workspaceId: string, inviteId: string): Promise<boolean> {
+    const res = await this.stmt(
+      "UPDATE workspace_invites SET revoked_at = ? WHERE id = ? AND workspace_id = ? AND revoked_at IS NULL",
+      new Date().toISOString(),
+      inviteId,
+      workspaceId,
+    ).run();
+    return (res.meta?.changes ?? 0) > 0;
   }
 
   async importWorkspace(row: WorkspaceRow): Promise<boolean> {

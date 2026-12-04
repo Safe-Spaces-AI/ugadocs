@@ -6,4 +6,10 @@ interface Env {
   UGADOCS_API_KEY?: string;
   OPENDOC_API_KEY?: string;
   GRANT_SIGNING_SECRET?: string;
+  /** Organisational AI endpoint (HTTPS OpenAI-compatible base URL, e.g. https://ai.org.example/v1). */
+  ORG_AI_BASE_URL?: string;
+  /** Optional API key for the organisational AI endpoint. */
+  ORG_AI_API_KEY?: string;
+  /** Default model name for the organisational AI endpoint. */
+  ORG_AI_MODEL?: string;
 }

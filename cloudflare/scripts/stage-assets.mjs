@@ -13,7 +13,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const cfRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(cfRoot, "..");
 const webappSrc = path.join(repoRoot, "webapp");
-const distPublic = path.join(cfRoot, "dist", "public");
+const distPublic = process.env.UGADOCS_STAGE_DIR
+  ? path.resolve(process.env.UGADOCS_STAGE_DIR)
+  : path.join(cfRoot, "dist", "public");
 
 const MAX_STATIC_ASSET_BYTES = 24 * 1024 * 1024;
 const SKIP_DIRS = new Set(["tests", "node_modules", ".git", "tools"]);
@@ -28,7 +30,7 @@ const SKIP_FILES = new Set([
   "README.md",
   ".gitignore",
 ]);
-const REWRITE_EXTS = new Set([".html", ".xml", ".txt", ".json", ".webmanifest"]);
+const REWRITE_EXTS = new Set([".html", ".xml", ".txt", ".json", ".webmanifest", ".js", ".mjs"]);
 
 let copied = 0;
 let rewritten = 0;
@@ -39,17 +41,23 @@ function rewriteTextForUgadocs(content, filename) {
     .replaceAll("https://opendoc.casualoffice.org", "https://ugadocs.dev")
     .replaceAll("http://opendoc.casualoffice.org", "https://ugadocs.dev")
     .replaceAll("opendoc.casualoffice.org", "ugadocs.dev")
+    .replaceAll("https://casualoffice.github.io/opendoc", "https://ugadocs.dev")
+    .replaceAll("casualoffice.github.io", "ugadocs.dev")
     .replaceAll("https://github.com/CasualOffice/opendoc/issues", "https://ugadocs.dev/docs")
     .replaceAll("https://github.com/CasualOffice/opendoc/blob/main/LICENSE", "https://ugadocs.dev/docs")
     .replaceAll("https://github.com/CasualOffice/opendoc", "https://ugadocs.dev")
-    .replaceAll("https://github.com/CasualOffice", "https://ugadocs.dev");
+    .replaceAll("https://github.com/CasualOffice", "https://ugadocs.dev")
+    .replaceAll("Casual AI", "Ugadocs AI")
+    .replaceAll("Casual Office", "Ugadocs")
+    .replaceAll("CasualOffice", "Ugadocs")
+    .replaceAll('Open<span class="brand-d">D</span>oc', 'Uga<span class="brand-d">d</span>ocs')
+    .replace(/(?<![A-Za-z0-9_-])OpenDoc(?![A-Za-z0-9_-])/g, "Ugadocs");
 
   if (filename.endsWith(".html") || filename === "CNAME" || filename.endsWith(".webmanifest")) {
     out = out
       .replaceAll("OpenDoc Editor", "Ugadocs Editor")
       .replaceAll("OpenDoc:", "Ugadocs:")
-      .replaceAll(">OpenDoc<", ">Ugadocs<")
-      .replaceAll("CasualOffice", "Ugadocs");
+      .replaceAll(">OpenDoc<", ">Ugadocs<");
   }
   return out;
 }
@@ -74,28 +82,18 @@ function copyDir(src, dest) {
 
       const rel = path.relative(webappSrc, srcPath).replace(/\\/g, "/");
 
-      // Strip Google Analytics completely (zero external tracking domains)
+      // Strip Google Analytics completely (zero external tracking domains).
+      // Loaded as a classic `<script src="./src/analytics.js">`, so it must not use ESM `export`.
       if (rel === "src/analytics.js") {
-        fs.writeFileSync(destPath, "// Ugadocs sovereign build: external analytics disabled.\nexport {};\n", "utf8");
-        copied += 1;
-        rewritten += 1;
-        continue;
-      }
-
-      // Remove external cdn.jsdelivr.net font fetches (keep same-origin /assets/fonts)
-      if (rel === "src/web_fonts.mjs") {
-        const raw = fs.readFileSync(srcPath, "utf8");
-        const clean = raw
-          .replace(/https:\/\/cdn\.jsdelivr\.net\/gh\/googlefonts\/noto-emoji@[^`"']+/g, "/assets/fonts")
-          .replace(/https:\/\/cdn\.jsdelivr\.net\/gh\/notofonts\/noto-cjk@[^`"']+/g, "/assets/fonts");
-        fs.writeFileSync(destPath, clean, "utf8");
+        fs.writeFileSync(destPath, "// Ugadocs sovereign build: external analytics disabled.\n", "utf8");
         copied += 1;
         rewritten += 1;
         continue;
       }
 
       const ext = path.extname(entry.name).toLowerCase();
-      if (REWRITE_EXTS.has(ext) || entry.name === "CNAME") {
+      const isGeneratedWasmGlue = rel.startsWith("pkg/") || rel.startsWith("pkg-pdf/");
+      if (!isGeneratedWasmGlue && (REWRITE_EXTS.has(ext) || entry.name === "CNAME")) {
         const raw = fs.readFileSync(srcPath, "utf8");
         const next = rewriteTextForUgadocs(raw, entry.name);
         fs.writeFileSync(destPath, next, "utf8");
@@ -115,14 +113,34 @@ if (fs.existsSync(webappSrc)) {
   copyDir(webappSrc, distPublic);
 }
 
-// Copy Ugadocs Studio UI (served at /, /ecosystem, /hub) and Ugadocs SDK
+// Copy Ugadocs Studio UI (served at /, /ecosystem, /hub, /studio.html) and Ugadocs SDK
 fs.copyFileSync(path.join(cfRoot, "public", "ecosystem.html"), path.join(distPublic, "ecosystem.html"));
+fs.copyFileSync(path.join(cfRoot, "public", "studio.html"), path.join(distPublic, "studio.html"));
+
+// Cloudflare Workers Static Assets `_headers`:
+// Sandboxed plugin iframes (`sandbox="allow-scripts"`, opaque `null` origin) fetch
+// Material Symbols and Inter in CORS mode; without ACAO `*`, icons render as raw ligature text.
+fs.writeFileSync(
+  path.join(distPublic, "_headers"),
+  [
+    "/assets/fonts/*",
+    "  Access-Control-Allow-Origin: *",
+    "  Cache-Control: public, max-age=31536000, immutable",
+    "",
+  ].join("\n"),
+  "utf8",
+);
+const siteEditorShot = path.join(repoRoot, "docs", "assets", "site-editor.webp");
+if (fs.existsSync(siteEditorShot)) {
+  fs.mkdirSync(path.join(distPublic, "assets"), { recursive: true });
+  fs.copyFileSync(siteEditorShot, path.join(distPublic, "assets", "site-editor.webp"));
+}
 const sdkDir = path.join(distPublic, "sdk");
 fs.mkdirSync(sdkDir, { recursive: true });
 fs.copyFileSync(path.join(cfRoot, "sdk", "ugadocs.mjs"), path.join(sdkDir, "ugadocs.mjs"));
 fs.copyFileSync(path.join(cfRoot, "sdk", "ugadocs.mjs"), path.join(sdkDir, "opendoc-ecosystem.mjs"));
 
-console.log(`Staged ${copied + 3} Ugadocs static assets (${rewritten} rewritten for ugadocs.dev zero-external-domain)`);
+console.log(`Staged ${copied + 4} Ugadocs static assets (${rewritten} rewritten for ugadocs.dev)`);
 if (skippedLarge.length > 0) {
   console.log("Skipped large files (>24 MiB, served via FileFran/R2 proxy):");
   for (const item of skippedLarge) {
