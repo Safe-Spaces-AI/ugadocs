@@ -1619,7 +1619,10 @@ impl HubServer {
             .or_else(|| body.get("role"))
             .and_then(serde_json::Value::as_str);
         if let Some(role) = link_access
-            && !matches!(role, "restricted" | "none" | "viewer" | "commenter" | "suggester" | "editor")
+            && !matches!(
+                role,
+                "restricted" | "none" | "viewer" | "commenter" | "suggester" | "editor"
+            )
         {
             return HttpResponse::error(
                 400,
@@ -1629,7 +1632,11 @@ impl HubServer {
         }
         // Omitted link access is private by default. Public links can never receive owner role.
         let requested_public_role = link_access.map(|role| {
-            if role == "restricted" || role == "none" { "none" } else { role }
+            if role == "restricted" || role == "none" {
+                "none"
+            } else {
+                role
+            }
         });
         let public_role = requested_public_role
             .filter(|role| *role != "none")
@@ -3484,19 +3491,33 @@ impl HubServer {
         let current = store.storage_config().clone();
         let clear_s3 = serde_json::from_slice::<serde_json::Value>(&req.body)
             .ok()
-            .and_then(|body| body.get("clear_s3_credentials").and_then(serde_json::Value::as_bool))
+            .and_then(|body| {
+                body.get("clear_s3_credentials")
+                    .and_then(serde_json::Value::as_bool)
+            })
             .unwrap_or(false);
         let clear_dr = serde_json::from_slice::<serde_json::Value>(&req.body)
             .ok()
-            .and_then(|body| body.get("clear_dr_credentials").and_then(serde_json::Value::as_bool))
+            .and_then(|body| {
+                body.get("clear_dr_credentials")
+                    .and_then(serde_json::Value::as_bool)
+            })
             .unwrap_or(false);
         if !clear_s3 {
-            if cfg.s3_access_key.is_empty() { cfg.s3_access_key = current.s3_access_key; }
-            if cfg.s3_secret_key.is_empty() { cfg.s3_secret_key = current.s3_secret_key; }
+            if cfg.s3_access_key.is_empty() {
+                cfg.s3_access_key = current.s3_access_key;
+            }
+            if cfg.s3_secret_key.is_empty() {
+                cfg.s3_secret_key = current.s3_secret_key;
+            }
         }
         if !clear_dr {
-            if cfg.dr_access_key.is_empty() { cfg.dr_access_key = current.dr_access_key; }
-            if cfg.dr_secret_key.is_empty() { cfg.dr_secret_key = current.dr_secret_key; }
+            if cfg.dr_access_key.is_empty() {
+                cfg.dr_access_key = current.dr_access_key;
+            }
+            if cfg.dr_secret_key.is_empty() {
+                cfg.dr_secret_key = current.dr_secret_key;
+            }
         }
         let origin = self.client_origin(req, &store.security_config().trusted_cidrs.clone());
         store.record_audit(
@@ -4076,7 +4097,9 @@ fn parse_google_doc_id(input: &str) -> Option<String> {
 fn allowed_google_migration_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("docs.google.com")
         || host.eq_ignore_ascii_case("drive.google.com")
-        || host.to_ascii_lowercase().ends_with(".googleusercontent.com")
+        || host
+            .to_ascii_lowercase()
+            .ends_with(".googleusercontent.com")
 }
 
 fn public_ip(ip: IpAddr) -> bool {
@@ -4106,9 +4129,8 @@ fn public_ip(ip: IpAddr) -> bool {
         IpAddr::V6(ip) => {
             let value = u128::from(ip);
             let global_unicast = (ip.segments()[0] & 0xe000) == 0x2000;
-            let documentation_prefix = u128::from(Ipv6Addr::new(
-                0x2001, 0x0db8, 0, 0, 0, 0, 0, 0,
-            )) >> 96;
+            let documentation_prefix =
+                u128::from(Ipv6Addr::new(0x2001, 0x0db8, 0, 0, 0, 0, 0, 0)) >> 96;
             let teredo = ip.segments()[0] == 0x2001 && ip.segments()[1] == 0;
             let six_to_four = ip.segments()[0] == 0x2002;
             global_unicast
@@ -4173,8 +4195,7 @@ fn fetch_external_document(
             return Err((
                 400,
                 "migration_redirect_blocked",
-                "The document provider redirected to an unapproved host or URL scheme."
-                    .to_string(),
+                "The document provider redirected to an unapproved host or URL scheme.".to_string(),
             ));
         }
 
@@ -4243,17 +4264,21 @@ fn fetch_external_document(
                     "The document provider exceeded the permitted redirect limit.".to_string(),
                 ));
             }
-            let location = response.header("Location").ok_or_else(|| (
-                502,
-                "migration_redirect_invalid",
-                "The document provider returned a redirect without a Location header."
-                    .to_string(),
-            ))?;
-            current = current.join(location).map_err(|e| (
-                502,
-                "migration_redirect_invalid",
-                format!("The document provider returned an invalid redirect: {e}"),
-            ))?;
+            let location = response.header("Location").ok_or_else(|| {
+                (
+                    502,
+                    "migration_redirect_invalid",
+                    "The document provider returned a redirect without a Location header."
+                        .to_string(),
+                )
+            })?;
+            current = current.join(location).map_err(|e| {
+                (
+                    502,
+                    "migration_redirect_invalid",
+                    format!("The document provider returned an invalid redirect: {e}"),
+                )
+            })?;
             continue;
         }
 
@@ -4267,7 +4292,9 @@ fn fetch_external_document(
                 ),
             ));
         }
-        if let Some(length) = response.header("Content-Length").and_then(|v| v.parse::<usize>().ok())
+        if let Some(length) = response
+            .header("Content-Length")
+            .and_then(|v| v.parse::<usize>().ok())
             && length > MAX_REMOTE_DOCUMENT_BYTES
         {
             return Err((
@@ -4313,7 +4340,6 @@ fn fetch_external_document(
     ))
 }
 
-
 fn storage_config_payload(cfg: &StorageConfig) -> serde_json::Value {
     let mut payload = serde_json::to_value(cfg).unwrap_or_default();
     if let Some(object) = payload.as_object_mut() {
@@ -4328,7 +4354,10 @@ fn storage_config_payload(cfg: &StorageConfig) -> serde_json::Value {
                 .and_then(serde_json::Value::as_str)
                 .is_some_and(|value| !value.is_empty());
             object.insert(field.to_string(), serde_json::Value::String(String::new()));
-            object.insert(presence_field.to_string(), serde_json::Value::Bool(configured));
+            object.insert(
+                presence_field.to_string(),
+                serde_json::Value::Bool(configured),
+            );
         }
     }
     payload
@@ -4522,7 +4551,6 @@ fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Resul
     stream.flush()
 }
 
-
 #[cfg(test)]
 mod migration_security_tests {
     use super::{allowed_google_migration_host, parse_google_doc_id, public_ip};
@@ -4530,13 +4558,17 @@ mod migration_security_tests {
 
     #[test]
     fn google_document_id_parser_rejects_untrusted_origins() {
-        assert!(parse_google_doc_id(
-            "https://docs.google.com/document/d/abcdefghijklmnopqrstuvwxyz/edit"
-        ).is_some());
+        assert!(
+            parse_google_doc_id(
+                "https://docs.google.com/document/d/abcdefghijklmnopqrstuvwxyz/edit"
+            )
+            .is_some()
+        );
         assert!(parse_google_doc_id("abcdefghijklmnopqrstuvwxyz").is_some());
-        assert!(parse_google_doc_id(
-            "https://attacker.example/document/d/abcdefghijklmnopqrstuvwxyz"
-        ).is_none());
+        assert!(
+            parse_google_doc_id("https://attacker.example/document/d/abcdefghijklmnopqrstuvwxyz")
+                .is_none()
+        );
         assert!(parse_google_doc_id("file:///etc/passwd").is_none());
     }
 
@@ -4546,8 +4578,12 @@ mod migration_security_tests {
         assert!(allowed_google_migration_host("drive.google.com"));
         assert!(allowed_google_migration_host("docs.googleusercontent.com"));
         assert!(!allowed_google_migration_host("google.com"));
-        assert!(!allowed_google_migration_host("docs.google.com.attacker.example"));
-        assert!(!allowed_google_migration_host("attacker.googleusercontent.com.evil"));
+        assert!(!allowed_google_migration_host(
+            "docs.google.com.attacker.example"
+        ));
+        assert!(!allowed_google_migration_host(
+            "attacker.googleusercontent.com.evil"
+        ));
     }
 
     #[test]
@@ -4592,10 +4628,9 @@ mod migration_security_tests {
     }
 }
 
-
 #[cfg(test)]
 mod profile_security_tests {
-    use super::{HubServer, HttpRequest};
+    use super::{HttpRequest, HubServer};
     use std::collections::BTreeMap;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -4672,10 +4707,9 @@ mod profile_security_tests {
     }
 }
 
-
 #[cfg(test)]
 mod ai_security_tests {
-    use super::{HubServer, HttpRequest};
+    use super::{HttpRequest, HubServer};
     use std::collections::BTreeMap;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -4702,7 +4736,12 @@ mod ai_security_tests {
         (server, session.token, data_dir)
     }
 
-    fn request(method: &str, path: &str, token: Option<&str>, body: serde_json::Value) -> HttpRequest {
+    fn request(
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: serde_json::Value,
+    ) -> HttpRequest {
         let mut headers = BTreeMap::new();
         if let Some(token) = token {
             headers.insert("authorization".to_string(), format!("Bearer {token}"));
@@ -4720,12 +4759,7 @@ mod ai_security_tests {
     #[test]
     fn regular_account_cannot_change_global_ai_provider_configuration() {
         let (server, token, data_dir) = test_server("ai-config");
-        let before = server
-            .store
-            .lock()
-            .expect("store lock")
-            .ai_config()
-            .clone();
+        let before = server.store.lock().expect("store lock").ai_config().clone();
         let req = request(
             "PUT",
             "/api/ai/config",
@@ -4741,12 +4775,7 @@ mod ai_security_tests {
 
         let response = server.handle_put_ai_config(&req);
         assert_eq!(response.status, 403);
-        let after = server
-            .store
-            .lock()
-            .expect("store lock")
-            .ai_config()
-            .clone();
+        let after = server.store.lock().expect("store lock").ai_config().clone();
         assert_eq!(after.enabled, before.enabled);
         assert_eq!(after.provider, before.provider);
         assert_eq!(after.base_url, before.base_url);
@@ -4775,10 +4804,9 @@ mod ai_security_tests {
     }
 }
 
-
 #[cfg(test)]
 mod directory_security_tests {
-    use super::{HubServer, HttpRequest};
+    use super::{HttpRequest, HubServer};
     use std::collections::BTreeMap;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -4797,19 +4825,31 @@ mod directory_security_tests {
             .store
             .lock()
             .expect("store lock")
-            .register_user("owner@example.org", "Workspace Owner", "correct-horse-battery-staple")
+            .register_user(
+                "owner@example.org",
+                "Workspace Owner",
+                "correct-horse-battery-staple",
+            )
             .expect("register owner");
         let (collaborator, _collaborator_session) = server
             .store
             .lock()
             .expect("store lock")
-            .register_user("collaborator@example.org", "Workspace Collaborator", "correct-horse-battery-staple")
+            .register_user(
+                "collaborator@example.org",
+                "Workspace Collaborator",
+                "correct-horse-battery-staple",
+            )
             .expect("register collaborator");
         let (outsider, _outsider_session) = server
             .store
             .lock()
             .expect("store lock")
-            .register_user("outsider@example.org", "Unrelated Person", "correct-horse-battery-staple")
+            .register_user(
+                "outsider@example.org",
+                "Unrelated Person",
+                "correct-horse-battery-staple",
+            )
             .expect("register outsider");
         {
             let mut store = server.store.lock().expect("store lock");
@@ -4858,10 +4898,9 @@ mod directory_security_tests {
     }
 }
 
-
 #[cfg(test)]
 mod chat_permission_tests {
-    use super::{HubServer, HttpRequest};
+    use super::{HttpRequest, HubServer};
     use std::collections::BTreeMap;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -4880,7 +4919,11 @@ mod chat_permission_tests {
             .store
             .lock()
             .expect("store lock")
-            .register_user("chat-owner@example.org", "Chat Owner", "correct-horse-battery-staple")
+            .register_user(
+                "chat-owner@example.org",
+                "Chat Owner",
+                "correct-horse-battery-staple",
+            )
             .expect("register owner");
         let doc = server
             .store
@@ -4909,7 +4952,11 @@ mod chat_permission_tests {
         assert_eq!(response.status, 403);
         let store = server.store.lock().expect("store lock");
         assert!(
-            store.document_by_room(&doc.room_id).expect("document").chat.is_empty(),
+            store
+                .document_by_room(&doc.room_id)
+                .expect("document")
+                .chat
+                .is_empty(),
             "viewer message must not be persisted"
         );
         drop(store);
@@ -4918,10 +4965,9 @@ mod chat_permission_tests {
     }
 }
 
-
 #[cfg(test)]
 mod mention_security_tests {
-    use super::{HubServer, HttpRequest};
+    use super::{HttpRequest, HubServer};
     use std::collections::BTreeMap;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -4940,13 +4986,21 @@ mod mention_security_tests {
             .store
             .lock()
             .expect("store lock")
-            .register_user("mention-owner@example.org", "Mention Owner", "correct-horse-battery-staple")
+            .register_user(
+                "mention-owner@example.org",
+                "Mention Owner",
+                "correct-horse-battery-staple",
+            )
             .expect("register owner");
         let (outsider, outsider_session) = server
             .store
             .lock()
             .expect("store lock")
-            .register_user("mention-outsider@example.org", "Mention Outsider", "correct-horse-battery-staple")
+            .register_user(
+                "mention-outsider@example.org",
+                "Mention Outsider",
+                "correct-horse-battery-staple",
+            )
             .expect("register outsider");
         let doc = server
             .store
@@ -4989,7 +5043,10 @@ mod mention_security_tests {
             body: serde_json::to_vec(&body).expect("serialize request"),
             peer_addr: Some("8.8.8.8:12345".to_string()),
         };
-        assert_eq!(server.handle_directory_notify(&unauthorized_member).status, 403);
+        assert_eq!(
+            server.handle_directory_notify(&unauthorized_member).status,
+            403
+        );
         let _ = outsider;
 
         drop(server);
@@ -4997,10 +5054,9 @@ mod mention_security_tests {
     }
 }
 
-
 #[cfg(test)]
 mod room_ai_security_tests {
-    use super::{HubServer, HttpRequest};
+    use super::{HttpRequest, HubServer};
     use std::collections::BTreeMap;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -5019,7 +5075,11 @@ mod room_ai_security_tests {
             .store
             .lock()
             .expect("store lock")
-            .register_user("room-ai-owner@example.org", "Room AI Owner", "correct-horse-battery-staple")
+            .register_user(
+                "room-ai-owner@example.org",
+                "Room AI Owner",
+                "correct-horse-battery-staple",
+            )
             .expect("register owner");
         let doc = server
             .store
@@ -5065,7 +5125,6 @@ mod room_ai_security_tests {
         let _ = std::fs::remove_dir_all(data_dir);
     }
 }
-
 
 #[cfg(test)]
 mod secret_redaction_tests {

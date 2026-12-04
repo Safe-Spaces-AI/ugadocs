@@ -319,7 +319,10 @@ fn full_http_and_websocket_room_collaboration_round_trip() {
         Some(attacker_token),
         Some(r#"{"room_id":"engine_room","link_access":"editor"}"#),
     );
-    assert_eq!(attack_status, 403, "unrelated user must not mint an owner grant");
+    assert_eq!(
+        attack_status, 403,
+        "unrelated user must not mint an owner grant"
+    );
 
     // Session tokens in query strings are not accepted.
     let (query_auth_status, _) = http_json(

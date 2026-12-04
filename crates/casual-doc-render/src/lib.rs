@@ -1701,7 +1701,15 @@ impl ColrPainter<'_> {
             skrifa::color::Extend::Reflect => SpreadMode::Reflect,
             _ => SpreadMode::Pad,
         };
-        RadialGradient::new(center, radius, focal, 0.0, stops, spread, Transform::identity())
+        RadialGradient::new(
+            center,
+            radius,
+            focal,
+            0.0,
+            stops,
+            spread,
+            Transform::identity(),
+        )
     }
 }
 
