@@ -472,8 +472,24 @@
           const data = await res.json();
           if (!res.ok) throw new Error(data?.error?.message || "Sign in failed.");
           localStorage.setItem(TOKEN_KEY, data.token);
+          let joinedWorkspaceId = "";
+          if (INVITE_TOKEN) {
+            setStatus("Accepting team invitation…");
+            const acc = await fetch(`${BASE}/api/v1/workspaces/invites/accept`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.token}` },
+              body: JSON.stringify({ token: INVITE_TOKEN }),
+            }).then(r => r.json()).catch(() => null);
+            if (acc?.workspace?.id) joinedWorkspaceId = acc.workspace.id;
+          }
           setStatus("Signed in. Redirecting…", "ok");
-          setTimeout(() => redirect(data.user?.name), 600);
+          setTimeout(() => {
+            if (joinedWorkspaceId) {
+              location.href = `/workspace.html?joined=${encodeURIComponent(joinedWorkspaceId)}`;
+            } else {
+              redirect(data.user?.name);
+            }
+          }, 500);
         } catch (err) {
           setStatus(err.message, "error");
           btn.disabled = false;
@@ -493,8 +509,25 @@
         suTeamWrap.hidden = suType.value !== "team";
       });
       if (INVITE_TOKEN) {
-        tabSignup.click();
-        setStatus("You have a team workspace invitation. Create an account or sign in with the invited email to join.", "ok");
+        fetch(`${BASE}/api/v1/workspaces/invites/preview?token=${encodeURIComponent(INVITE_TOKEN)}`)
+          .then(r => r.json())
+          .then(info => {
+            if (info?.valid) {
+              setStatus(
+                `Invited by ${info.inviterName} to join "${info.workspaceName}" as ${info.role} (${info.maskedEmail}). Sign in or create an account with that email.`,
+                "ok",
+              );
+            } else if (info?.expired) {
+              setStatus("This invitation link has expired. Ask the workspace owner to resend it.", "error");
+            } else if (info?.used) {
+              setStatus("This invitation has already been accepted. Sign in to open your workspace.", "ok");
+            } else {
+              setStatus("This invitation link is invalid or revoked.", "error");
+            }
+          })
+          .catch(() => {
+            setStatus("You have a team workspace invitation. Sign in or create an account with the invited email to join.", "ok");
+          });
       }
 
       // Create account

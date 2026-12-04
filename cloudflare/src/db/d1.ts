@@ -89,7 +89,7 @@ export interface WorkspaceInviteRow {
 
 export interface WorkspaceMailRow {
   workspace_id: string;
-  provider: "resend" | "postmark" | "mailgun" | "webhook";
+  provider: "cloudflare" | "resend" | "postmark" | "mailgun" | "webhook";
   from_email: string;
   from_name: string | null;
   endpoint_url: string | null;
@@ -714,6 +714,25 @@ export class D1Store {
       "SELECT * FROM workspace_invites WHERE token_hash = ? LIMIT 1",
       tokenHash,
     );
+  }
+
+  getWorkspaceInviteById(workspaceId: string, inviteId: string): Promise<WorkspaceInviteRow | null> {
+    return this.one<WorkspaceInviteRow>(
+      "SELECT * FROM workspace_invites WHERE id = ? AND workspace_id = ? LIMIT 1",
+      inviteId,
+      workspaceId,
+    );
+  }
+
+  async rotateWorkspaceInviteToken(workspaceId: string, inviteId: string, tokenHash: string, expiresAt: string): Promise<WorkspaceInviteRow | null> {
+    await this.stmt(
+      "UPDATE workspace_invites SET token_hash = ?, expires_at = ? WHERE id = ? AND workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL",
+      tokenHash,
+      expiresAt,
+      inviteId,
+      workspaceId,
+    ).run();
+    return this.getWorkspaceInviteById(workspaceId, inviteId);
   }
 
   listWorkspaceInvites(workspaceId: string): Promise<WorkspaceInviteRow[]> {

@@ -429,14 +429,93 @@
       .preview-box {
         border: 1px solid var(--line);
         border-radius: var(--radius-sm);
-        background: var(--surface-2);
-        padding: 16px;
-        min-height: 230px;
-        font-size: 0.9rem;
-        line-height: 1.65;
+        background: #ffffff;
+        padding: 24px 28px;
+        min-height: 320px;
+        font-size: 0.94rem;
+        line-height: 1.72;
+        color: var(--ink);
+        overflow-y: auto;
       }
-      .preview-box h1, .preview-box h2, .preview-box h3 { margin: 12px 0 6px; letter-spacing: -0.02em; }
-      .preview-box p { margin: 0 0 10px; }
+      .preview-box .pv-ribbon {
+        height: 3px;
+        background: linear-gradient(90deg, #111 0 33.33%, #fcdc04 33.33% 66.66%, #d90000 66.66% 100%);
+        margin: -24px -28px 18px;
+      }
+      .preview-box .pv-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; font-size: 0.78rem; color: var(--muted); }
+      .preview-box .pv-title { margin: 0 0 8px; font-size: 1.65rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.18; }
+      .preview-box .pv-lede { margin: 0 0 18px; font-size: 1rem; color: var(--muted); padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+      .preview-box h1 { font-size: 1.35rem; margin: 18px 0 8px; letter-spacing: -0.02em; }
+      .preview-box h2 { font-size: 1.16rem; margin: 16px 0 6px; letter-spacing: -0.02em; }
+      .preview-box h3 { font-size: 1rem; margin: 14px 0 6px; }
+      .preview-box p { margin: 0 0 12px; }
+      .preview-box ul, .preview-box ol { margin: 0 0 12px; padding-left: 22px; }
+      .preview-box blockquote { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--surface-2); color: var(--ink-2); border-radius: 0 8px 8px 0; }
+      .preview-box a { color: var(--accent); font-weight: 600; }
+      .preview-box img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); margin: 10px 0; }
+      .preview-box hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+      .preview-box pre { margin: 12px 0; }
+
+      /* Standard Editor Toolbar */
+      .editor-shell {
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+        background: var(--surface);
+      }
+      .editor-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex-wrap: wrap;
+        padding: 7px 9px;
+        background: var(--surface-2);
+        border-bottom: 1px solid var(--line);
+      }
+      .tb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+      .tb-btn {
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--ink-2);
+        padding: 5px 7px;
+        border-radius: 6px;
+        font: inherit;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        min-width: 28px;
+        height: 28px;
+      }
+      .tb-btn:hover { background: var(--surface-3); color: var(--ink); border-color: var(--line); }
+      .tb-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(23,107,69,0.25); }
+      .editor-split { display: grid; grid-template-columns: 1fr; }
+      .editor-split.split-mode { grid-template-columns: 1fr 1fr; }
+      .editor-split.split-mode .preview-box { border: 0; border-left: 1px solid var(--line); border-radius: 0; max-height: 440px; }
+      .editor-shell textarea {
+        border: 0;
+        border-radius: 0;
+        min-height: 320px;
+        padding: 14px 16px;
+        font-family: var(--sans);
+        font-size: 0.91rem;
+        line-height: 1.68;
+      }
+      .editor-shell textarea:focus { box-shadow: none; }
+      .editor-statusbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 12px;
+        background: var(--surface-2);
+        border-top: 1px solid var(--line);
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
 
       .muted { color: var(--muted); font-size: 0.83rem; }
       .row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -512,6 +591,15 @@
       <symbol id="i-key" viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
       <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+      <symbol id="i-bold" viewBox="0 0 24 24"><path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/></symbol>
+      <symbol id="i-italic" viewBox="0 0 24 24"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
+      <symbol id="i-list-ordered" viewBox="0 0 24 24"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></symbol>
+      <symbol id="i-quote" viewBox="0 0 24 24"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+      <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></symbol>
     </svg>
 
     <div class="shell">
@@ -686,11 +774,15 @@
                   <div class="card-head">
                     <h2><svg class="icon"><use href="#i-edit"/></svg> <span id="cms-form-title">New Writeup</span></h2>
                     <div class="row-inline">
-                      <button class="btn sm" id="btn-cms-preview">
+                      <button class="btn sm" id="btn-cms-write" title="Write mode">Write</button>
+                      <button class="btn sm" id="btn-cms-split" title="Side-by-side live preview">
+                        <svg class="icon icon-sm"><use href="#i-columns"/></svg> Split
+                      </button>
+                      <button class="btn sm" id="btn-cms-preview" title="Full blog page preview">
                         <svg class="icon icon-sm"><use href="#i-eye"/></svg> Preview
                       </button>
                       <button class="btn sm" id="btn-cms-reset">
-                        <svg class="icon icon-sm"><use href="#i-plus"/></svg> New Entry
+                        <svg class="icon icon-sm"><use href="#i-plus"/></svg> New
                       </button>
                     </div>
                   </div>
@@ -729,13 +821,45 @@
                   </div>
                   <label for="cms-summary">Summary (meta description and card excerpt)</label>
                   <input id="cms-summary" placeholder="One clean sentence describing this writeup." />
-                  <label for="cms-body">Markdown Body</label>
-                  <textarea id="cms-body" placeholder="# Heading&#10;&#10;Write clean Markdown here. Headings, lists, bold, links, and fenced code blocks are supported."></textarea>
-                  <div id="cms-preview-box" class="preview-box" hidden></div>
+                  <label for="cms-body">Article Editor</label>
+                  <div class="editor-shell">
+                    <div class="editor-toolbar" role="toolbar" aria-label="Blog formatting toolbar">
+                      <button type="button" class="tb-btn" data-fmt="h1" title="Heading 1">H1</button>
+                      <button type="button" class="tb-btn" data-fmt="h2" title="Heading 2">H2</button>
+                      <button type="button" class="tb-btn" data-fmt="h3" title="Heading 3">H3</button>
+                      <span class="tb-sep"></span>
+                      <button type="button" class="tb-btn" data-fmt="bold" title="Bold (Ctrl+B)"><svg class="icon icon-sm"><use href="#i-bold"/></svg></button>
+                      <button type="button" class="tb-btn" data-fmt="italic" title="Italic (Ctrl+I)"><svg class="icon icon-sm"><use href="#i-italic"/></svg></button>
+                      <button type="button" class="tb-btn" data-fmt="strike" title="Strikethrough"><s>S</s></button>
+                      <button type="button" class="tb-btn" data-fmt="code" title="Inline Code"><svg class="icon icon-sm"><use href="#i-code"/></svg></button>
+                      <span class="tb-sep"></span>
+                      <button type="button" class="tb-btn" data-fmt="ul" title="Bullet List"><svg class="icon icon-sm"><use href="#i-list"/></svg></button>
+                      <button type="button" class="tb-btn" data-fmt="ol" title="Numbered List"><svg class="icon icon-sm"><use href="#i-list-ordered"/></svg></button>
+                      <button type="button" class="tb-btn" data-fmt="quote" title="Blockquote"><svg class="icon icon-sm"><use href="#i-quote"/></svg></button>
+                      <button type="button" class="tb-btn" data-fmt="codeblock" title="Code Block">{ }</button>
+                      <span class="tb-sep"></span>
+                      <button type="button" class="tb-btn" data-fmt="link" title="Insert Link (Ctrl+K)"><svg class="icon icon-sm"><use href="#i-link"/></svg></button>
+                      <button type="button" class="tb-btn" data-fmt="image" title="Insert Image"><svg class="icon icon-sm"><use href="#i-image"/></svg></button>
+                      <button type="button" class="tb-btn" data-fmt="hr" title="Horizontal Divider">&mdash;</button>
+                    </div>
+                    <div class="editor-split" id="cms-editor-split">
+                      <textarea id="cms-body" placeholder="Write your article here using the formatting toolbar above..."></textarea>
+                      <div id="cms-preview-box" class="preview-box" hidden></div>
+                    </div>
+                    <div class="editor-statusbar">
+                      <span id="cms-word-stats">0 words · 1 min read</span>
+                      <span>Shortcuts: Ctrl+B Bold · Ctrl+I Italic · Ctrl+K Link</span>
+                    </div>
+                  </div>
                   <div class="row-inline" style="margin-top:14px;justify-content:space-between;">
-                    <button class="btn primary" id="btn-cms-save">
-                      <svg class="icon icon-sm"><use href="#i-save"/></svg> Save &amp; Publish
-                    </button>
+                    <div class="row-inline">
+                      <button class="btn" id="btn-cms-draft">
+                        <svg class="icon icon-sm"><use href="#i-save"/></svg> Save Draft
+                      </button>
+                      <button class="btn primary" id="btn-cms-save">
+                        <svg class="icon icon-sm"><use href="#i-check"/></svg> Publish Live
+                      </button>
+                    </div>
                     <span class="muted" id="cms-status-msg"></span>
                   </div>
                 </div>
@@ -894,16 +1018,172 @@
         return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       }
 
-      function simpleMarkdown(md) {
-        return esc(md)
-          .replace(/^### (.*)$/gm, "<h3>$1</h3>")
-          .replace(/^## (.*)$/gm, "<h2>$1</h2>")
-          .replace(/^# (.*)$/gm, "<h1>$1</h1>")
-          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-          .replace(/`([^`]+)`/g, "<code>$1</code>")
-          .replace(/\n\n/g, "</p><p>")
-          .replace(/\n/g, "<br/>");
+      let editorViewMode = "write"; // "write" | "split" | "preview"
+
+      function renderMarkdownBody(md) {
+        const blocks = [];
+        let src = String(md || "");
+        // Extract fenced code blocks first so their contents aren't parsed as inline markdown
+        src = src.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+          const idx = blocks.length;
+          blocks.push(`<pre><code>${esc(code.trimEnd())}</code></pre>`);
+          return `@@CODEBLOCK_${idx}@@`;
+        });
+        const lines = src.split(/\r?\n/);
+        const html = [];
+        let inUl = false;
+        let inOl = false;
+        const closeLists = () => {
+          if (inUl) { html.push("</ul>"); inUl = false; }
+          if (inOl) { html.push("</ol>"); inOl = false; }
+        };
+        const inline = (line) =>
+          esc(line)
+            .replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" />')
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+            .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+            .replace(/\*(.+?)\*/g, "<em>$1</em>")
+            .replace(/~~(.+?)~~/g, "<del>$1</del>")
+            .replace(/`([^`]+)`/g, "<code>$1</code>");
+
+        for (const raw of lines) {
+          const line = raw.trimEnd();
+          if (/^@@CODEBLOCK_(\d+)@@$/.test(line.trim())) {
+            closeLists();
+            html.push(line.trim());
+          } else if (/^---+$/.test(line.trim())) {
+            closeLists();
+            html.push("<hr/>");
+          } else if (line.startsWith("### ")) {
+            closeLists();
+            html.push(`<h3>${inline(line.slice(4))}</h3>`);
+          } else if (line.startsWith("## ")) {
+            closeLists();
+            html.push(`<h2>${inline(line.slice(3))}</h2>`);
+          } else if (line.startsWith("# ")) {
+            closeLists();
+            html.push(`<h1>${inline(line.slice(2))}</h1>`);
+          } else if (line.startsWith("> ")) {
+            closeLists();
+            html.push(`<blockquote>${inline(line.slice(2))}</blockquote>`);
+          } else if (/^[-*] /.test(line)) {
+            if (inOl) { html.push("</ol>"); inOl = false; }
+            if (!inUl) { html.push("<ul>"); inUl = true; }
+            html.push(`<li>${inline(line.slice(2))}</li>`);
+          } else if (/^\d+\. /.test(line)) {
+            if (inUl) { html.push("</ul>"); inUl = false; }
+            if (!inOl) { html.push("<ol>"); inOl = true; }
+            html.push(`<li>${inline(line.replace(/^\d+\.\s+/, ""))}</li>`);
+          } else if (line.trim() === "") {
+            closeLists();
+          } else {
+            closeLists();
+            html.push(`<p>${inline(line)}</p>`);
+          }
+        }
+        closeLists();
+        return html.join("\n").replace(/@@CODEBLOCK_(\d+)@@/g, (_, i) => blocks[Number(i)] || "");
       }
+
+      function updateWordStatsAndPreview() {
+        const body = document.getElementById("cms-body").value || "";
+        const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+        const mins = Math.max(1, Math.ceil(words / 220));
+        document.getElementById("cms-word-stats").textContent = `${words} word${words === 1 ? "" : "s"} · ${mins} min read`;
+
+        if (editorViewMode !== "write") {
+          const box = document.getElementById("cms-preview-box");
+          const kind = document.getElementById("cms-kind").value;
+          const title = document.getElementById("cms-title").value.trim() || "Untitled Article";
+          const summary = document.getElementById("cms-summary").value.trim();
+          const category = document.getElementById("cms-category").value.trim();
+          const version = document.getElementById("cms-version").value.trim();
+          const today = new Date().toISOString().slice(0, 10);
+          box.innerHTML = `
+            <div class="pv-ribbon"></div>
+            <div class="pv-meta">
+              <span class="pill ${kind === "blog" ? "blue" : "warn"}">${kind === "blog" ? "Ugadocs Blog" : "Changelog"}</span>
+              ${category ? `<span class="pill">${esc(category)}</span>` : ""}
+              ${version ? `<span class="pill neutral">${esc(version)}</span>` : ""}
+              <span>${today} · ${mins} min read</span>
+            </div>
+            <h1 class="pv-title">${esc(title)}</h1>
+            ${summary ? `<p class="pv-lede">${esc(summary)}</p>` : ""}
+            <div>${body.trim() ? renderMarkdownBody(body) : '<p class="muted">Start writing to preview your article here...</p>'}</div>
+          `;
+        }
+      }
+
+      function setEditorViewMode(mode) {
+        editorViewMode = mode;
+        const split = document.getElementById("cms-editor-split");
+        const ta = document.getElementById("cms-body");
+        const box = document.getElementById("cms-preview-box");
+        split.classList.toggle("split-mode", mode === "split");
+        ta.hidden = mode === "preview";
+        box.hidden = mode === "write";
+        ["write", "split", "preview"].forEach((m) => {
+          document.getElementById(`btn-cms-${m}`).classList.toggle("primary", m === mode);
+        });
+        updateWordStatsAndPreview();
+      }
+
+      function applyFormat(fmt) {
+        const ta = document.getElementById("cms-body");
+        if (editorViewMode === "preview") setEditorViewMode("split");
+        const start = ta.selectionStart ?? 0;
+        const end = ta.selectionEnd ?? 0;
+        const sel = ta.value.slice(start, end);
+        const before = ta.value.slice(0, start);
+        const after = ta.value.slice(end);
+        let insert = sel;
+        let cursorOffset = 0;
+
+        if (fmt === "bold") { insert = `**${sel || "bold text"}**`; cursorOffset = sel ? insert.length : 2; }
+        else if (fmt === "italic") { insert = `*${sel || "italic text"}*`; cursorOffset = sel ? insert.length : 1; }
+        else if (fmt === "strike") { insert = `~~${sel || "strikethrough"}~~`; cursorOffset = sel ? insert.length : 2; }
+        else if (fmt === "code") { insert = `\`${sel || "code"}\``; cursorOffset = sel ? insert.length : 1; }
+        else if (fmt === "h1") { insert = `\n# ${sel || "Heading 1"}\n`; cursorOffset = insert.length; }
+        else if (fmt === "h2") { insert = `\n## ${sel || "Heading 2"}\n`; cursorOffset = insert.length; }
+        else if (fmt === "h3") { insert = `\n### ${sel || "Heading 3"}\n`; cursorOffset = insert.length; }
+        else if (fmt === "ul") { insert = `\n- ${sel || "List item"}\n`; cursorOffset = insert.length; }
+        else if (fmt === "ol") { insert = `\n1. ${sel || "First item"}\n`; cursorOffset = insert.length; }
+        else if (fmt === "quote") { insert = `\n> ${sel || "Quoted highlight"}\n`; cursorOffset = insert.length; }
+        else if (fmt === "hr") { insert = `\n---\n`; cursorOffset = insert.length; }
+        else if (fmt === "codeblock") { insert = `\n\`\`\`ts\n${sel || "// code here"}\n\`\`\`\n`; cursorOffset = insert.length; }
+        else if (fmt === "link") {
+          const url = prompt("Enter URL (https://... or /path):", "https://ugadocs.dev/");
+          if (!url) return;
+          insert = `[${sel || "link text"}](${url.trim()})`;
+          cursorOffset = insert.length;
+        } else if (fmt === "image") {
+          const url = prompt("Enter image URL (https://...):", "https://ugadocs.dev/social/opendoc.png");
+          if (!url) return;
+          const alt = prompt("Enter image description (alt text):", sel || "Screenshot") || "Image";
+          insert = `\n![${alt}](${url.trim()})\n`;
+          cursorOffset = insert.length;
+        }
+
+        ta.value = before + insert + after;
+        ta.focus();
+        ta.setSelectionRange(start + cursorOffset, start + cursorOffset);
+        updateWordStatsAndPreview();
+      }
+
+      document.querySelectorAll("[data-fmt]").forEach((btn) => {
+        btn.addEventListener("click", () => applyFormat(btn.dataset.fmt));
+      });
+
+      document.getElementById("cms-body").addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); applyFormat("bold"); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") { e.preventDefault(); applyFormat("italic"); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); applyFormat("link"); }
+      });
+
+      ["cms-body", "cms-title", "cms-summary", "cms-category", "cms-version", "cms-kind"].forEach((id) => {
+        document.getElementById(id).addEventListener("input", updateWordStatsAndPreview);
+        document.getElementById(id).addEventListener("change", updateWordStatsAndPreview);
+      });
 
       // Sidebar navigation
       document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
@@ -961,21 +1241,11 @@
 
       document.getElementById("btn-refresh").addEventListener("click", () => loadAll(true));
 
-      // CMS Preview toggle
-      document.getElementById("btn-cms-preview").addEventListener("click", () => {
-        previewMode = !previewMode;
-        const ta = document.getElementById("cms-body");
-        const box = document.getElementById("cms-preview-box");
-        const btn = document.getElementById("btn-cms-preview");
-        ta.hidden = previewMode;
-        box.hidden = !previewMode;
-        if (previewMode) {
-          box.innerHTML = `<p>${simpleMarkdown(ta.value || "_Nothing written yet._")}</p>`;
-          btn.innerHTML = '<svg class="icon icon-sm"><use href="#i-edit"/></svg> Edit Markdown';
-        } else {
-          btn.innerHTML = '<svg class="icon icon-sm"><use href="#i-eye"/></svg> Preview';
-        }
-      });
+      // CMS View Mode Buttons
+      document.getElementById("btn-cms-write").addEventListener("click", () => setEditorViewMode("write"));
+      document.getElementById("btn-cms-split").addEventListener("click", () => setEditorViewMode("split"));
+      document.getElementById("btn-cms-preview").addEventListener("click", () => setEditorViewMode("preview"));
+      setEditorViewMode("write");
 
       function resetCmsForm() {
         document.getElementById("cms-id").value = "";
@@ -988,16 +1258,18 @@
         document.getElementById("cms-body").value = "";
         document.getElementById("cms-status").value = "published";
         document.getElementById("cms-status-msg").textContent = "";
-        if (previewMode) document.getElementById("btn-cms-preview").click();
+        setEditorViewMode("write");
       }
       document.getElementById("btn-cms-reset").addEventListener("click", resetCmsForm);
 
-      document.getElementById("btn-cms-save").addEventListener("click", async () => {
+      async function saveCmsPost(forcedStatus) {
         const msg = document.getElementById("cms-status-msg");
         const id = document.getElementById("cms-id").value.trim();
+        const status = forcedStatus || document.getElementById("cms-status").value;
+        document.getElementById("cms-status").value = status;
         const payload = {
           kind: document.getElementById("cms-kind").value,
-          status: document.getElementById("cms-status").value,
+          status,
           title: document.getElementById("cms-title").value.trim(),
           slug: document.getElementById("cms-slug").value.trim() || undefined,
           versionTag: document.getElementById("cms-version").value.trim() || null,
@@ -1009,16 +1281,16 @@
           toast("Title is required.", "error");
           return;
         }
-        msg.textContent = "Saving...";
+        msg.textContent = status === "draft" ? "Saving draft..." : "Publishing...";
         try {
           if (id) {
             await api(`/api/v1/admin/cms/posts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) });
-            msg.textContent = "Saved.";
-            toast("Writeup updated.", "ok");
+            msg.textContent = status === "draft" ? "Draft saved." : "Updated live.";
+            toast(status === "draft" ? "Draft saved." : "Writeup published live.", "ok");
           } else {
             await api("/api/v1/admin/cms/posts", { method: "POST", body: JSON.stringify(payload) });
-            msg.textContent = "Published.";
-            toast("Writeup created.", "ok");
+            msg.textContent = status === "draft" ? "Draft created." : "Published live.";
+            toast(status === "draft" ? "Draft created." : "Writeup published live.", "ok");
             resetCmsForm();
           }
           loadAll();
@@ -1026,7 +1298,9 @@
           msg.textContent = err.message;
           toast(err.message, "error");
         }
-      });
+      }
+      document.getElementById("btn-cms-draft").addEventListener("click", () => saveCmsPost("draft"));
+      document.getElementById("btn-cms-save").addEventListener("click", () => saveCmsPost("published"));
 
       function renderCmsTable() {
         const filter = document.getElementById("cms-filter").value;
@@ -1075,7 +1349,7 @@
             document.getElementById("cms-category").value = p.category || "";
             document.getElementById("cms-summary").value = p.summary || "";
             document.getElementById("cms-body").value = p.body_markdown || "";
-            if (previewMode) document.getElementById("btn-cms-preview").click();
+            updateWordStatsAndPreview();
           });
         });
 

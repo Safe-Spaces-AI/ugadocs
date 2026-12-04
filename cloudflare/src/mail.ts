@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Transactional mail & document delivery dispatcher for Ugadocs teams.
-// Supports Resend, Postmark, Mailgun, or a custom HTTPS webhook relay (SSRF-checked).
+// Native first-class support for Cloudflare Email Service (`send_email` binding),
+// plus optional workspace-configured Resend, Postmark, Mailgun, or HTTPS webhook relays.
 
 import { isSafeHttpsEndpoint } from "./ai.ts";
 
-export type MailProviderKind = "resend" | "postmark" | "mailgun" | "webhook";
+export type MailProviderKind = "cloudflare" | "resend" | "postmark" | "mailgun" | "webhook";
+
+export interface CloudflareEmailBinding {
+  send(message: {
+    from: string | { email: string; name?: string };
+    to: string | string[];
+    subject: string;
+    html?: string;
+    text?: string;
+    replyTo?: string | { email: string; name?: string };
+    headers?: Record<string, string>;
+  }): Promise<{ messageId?: string } | void>;
+}
 
 export interface MailConfig {
   provider: MailProviderKind;
@@ -19,6 +32,8 @@ export interface MailMessage {
   subject: string;
   text: string;
   html?: string;
+  replyTo?: string;
+  headers?: Record<string, string>;
 }
 
 export interface MailDeliveryResult {
@@ -30,13 +45,16 @@ export interface MailDeliveryResult {
 }
 
 export function validateMailConfig(cfg: Partial<MailConfig>): string | null {
-  const allowed: MailProviderKind[] = ["resend", "postmark", "mailgun", "webhook"];
+  const allowed: MailProviderKind[] = ["cloudflare", "resend", "postmark", "mailgun", "webhook"];
   if (!cfg.provider || !allowed.includes(cfg.provider)) {
     return `Mail provider must be one of: ${allowed.join(", ")}.`;
   }
   const email = (cfg.fromEmail || "").trim();
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return "A valid `fromEmail` address is required.";
+  }
+  if (cfg.provider === "cloudflare") {
+    return null;
   }
   if (cfg.provider === "webhook" || cfg.provider === "mailgun") {
     if (!cfg.endpointUrl || !isSafeHttpsEndpoint(cfg.endpointUrl)) {
@@ -55,8 +73,48 @@ export async function sendMail(
   cfg: MailConfig,
   msg: MailMessage,
   fetchImpl: typeof fetch = fetch,
+  emailBinding?: CloudflareEmailBinding | null,
 ): Promise<MailDeliveryResult> {
   const from = cfg.fromName ? `${cfg.fromName} <${cfg.fromEmail}>` : cfg.fromEmail;
+
+  // Native Cloudflare Email Service (`send_email` Workers binding, zero API keys needed)
+  if (cfg.provider === "cloudflare") {
+    if (!emailBinding || typeof emailBinding.send !== "function") {
+      return {
+        delivered: false,
+        provider: "cloudflare",
+        status: 503,
+        error: "Cloudflare Email Service binding (`EMAIL`) is not configured in this Worker.",
+      };
+    }
+    try {
+      const fromObj = cfg.fromName
+        ? { email: cfg.fromEmail, name: cfg.fromName }
+        : cfg.fromEmail;
+      const result = await emailBinding.send({
+        from: fromObj,
+        to: msg.to.length === 1 ? msg.to[0] : msg.to,
+        subject: msg.subject,
+        text: msg.text,
+        ...(msg.html ? { html: msg.html } : {}),
+        ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+        ...(msg.headers ? { headers: msg.headers } : {}),
+      });
+      return {
+        delivered: true,
+        provider: "cloudflare",
+        status: 200,
+        messageId: result && typeof result === "object" && "messageId" in result ? result.messageId : undefined,
+      };
+    } catch (err) {
+      return {
+        delivered: false,
+        provider: "cloudflare",
+        status: 502,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
 
   if (cfg.provider === "resend") {
     const url = cfg.endpointUrl || "https://api.resend.com/emails";
@@ -66,7 +124,14 @@ export async function sendMail(
         "Content-Type": "application/json",
         Authorization: `Bearer ${cfg.apiKey || ""}`,
       },
-      body: JSON.stringify({ from, to: msg.to, subject: msg.subject, text: msg.text, ...(msg.html ? { html: msg.html } : {}) }),
+      body: JSON.stringify({
+        from,
+        to: msg.to,
+        subject: msg.subject,
+        text: msg.text,
+        ...(msg.html ? { html: msg.html } : {}),
+        ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
+      }),
     });
     const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
     return resp.ok
@@ -89,6 +154,7 @@ export async function sendMail(
         Subject: msg.subject,
         TextBody: msg.text,
         ...(msg.html ? { HtmlBody: msg.html } : {}),
+        ...(msg.replyTo ? { ReplyTo: msg.replyTo } : {}),
       }),
     });
     const data = (await resp.json().catch(() => ({}))) as { MessageID?: string; Message?: string };
@@ -105,6 +171,7 @@ export async function sendMail(
     form.set("subject", msg.subject);
     form.set("text", msg.text);
     if (msg.html) form.set("html", msg.html);
+    if (msg.replyTo) form.set("h:Reply-To", msg.replyTo);
     const resp = await fetchImpl(url, {
       method: "POST",
       headers: {
@@ -126,9 +193,193 @@ export async function sendMail(
       "Content-Type": "application/json",
       ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
     },
-    body: JSON.stringify({ from, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html }),
+    body: JSON.stringify({ from, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html, replyTo: msg.replyTo }),
   });
   return resp.ok
     ? { delivered: true, provider: "webhook", status: resp.status }
     : { delivered: false, provider: "webhook", status: resp.status, error: `Webhook HTTP ${resp.status}` };
+}
+
+// ---------------------------------------------------------------------------
+// Branded Transactional Email Templates (HTML + Plain Text, XSS-safe)
+// ---------------------------------------------------------------------------
+
+function escapeHtml(s: string): string {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function wrapEmailLayout(title: string, preheader: string, bodyHtml: string): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f6f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111915;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f6f5;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border:1px solid #dfe6e2;border-radius:14px;overflow:hidden;">
+          <tr>
+            <td style="height:4px;background:linear-gradient(90deg,#111111 0 33.33%,#fcdc04 33.33% 66.66%,#d90000 66.66% 100%);font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px 14px;border-bottom:1px solid #eef2f0;">
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="width:32px;height:32px;border-radius:8px;background-color:#176b45;color:#ffffff;font-weight:800;font-size:16px;text-align:center;vertical-align:middle;">U</td>
+                  <td style="padding-left:10px;font-weight:700;font-size:17px;color:#111915;letter-spacing:-0.02em;">Ugadocs</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              ${bodyHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 28px;background-color:#f8faf9;border-top:1px solid #eef2f0;font-size:12px;color:#5c6b63;line-height:1.5;">
+              Sent securely via Ugadocs &middot; <a href="https://ugadocs.dev" style="color:#176b45;text-decoration:none;">ugadocs.dev</a><br />
+              If you did not expect this message, you can safely ignore it.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export function renderTeamInviteEmail(params: {
+  workspaceName: string;
+  inviterName: string;
+  recipientEmail: string;
+  role: string;
+  inviteUrl: string;
+  expiresAt: string;
+}): { subject: string; html: string; text: string } {
+  const expiresReadable = params.expiresAt.slice(0, 10);
+  const subject = `${params.inviterName} invited you to join ${params.workspaceName} on Ugadocs`;
+  const preheader = `Accept your ${params.role} invitation to collaborate in ${params.workspaceName}.`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#176b45;">Team Workspace Invitation</p>
+    <h1 style="margin:0 0 14px;font-size:22px;line-height:1.25;letter-spacing:-0.02em;color:#111915;">Join ${escapeHtml(params.workspaceName)}</h1>
+    <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#2f3b35;">
+      <strong>${escapeHtml(params.inviterName)}</strong> invited you to collaborate in the <strong>${escapeHtml(params.workspaceName)}</strong> workspace on Ugadocs.
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8faf9;border:1px solid #dfe6e2;border-radius:10px;margin:0 0 22px;">
+      <tr>
+        <td style="padding:14px 16px;font-size:13px;color:#2f3b35;line-height:1.6;">
+          <strong>Invited account:</strong> ${escapeHtml(params.recipientEmail)}<br />
+          <strong>Assigned role:</strong> <span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#e7f4ee;color:#176b45;font-weight:700;font-size:12px;">${escapeHtml(params.role)}</span><br />
+          <strong>Expires:</strong> ${escapeHtml(expiresReadable)}
+        </td>
+      </tr>
+    </table>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
+      <tr>
+        <td style="border-radius:9px;background-color:#176b45;">
+          <a href="${escapeHtml(params.inviteUrl)}" style="display:inline-block;padding:12px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">Accept Invitation</a>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0 0 8px;font-size:12px;color:#5c6b63;line-height:1.5;">
+      This invitation is single-use and locked to <strong>${escapeHtml(params.recipientEmail)}</strong>. If the button above does not work, copy and paste this link into your browser:
+    </p>
+    <p style="margin:0;font-size:12px;word-break:break-all;font-family:monospace;background:#f4f6f5;padding:10px 12px;border-radius:8px;color:#2f3b35;">
+      ${escapeHtml(params.inviteUrl)}
+    </p>
+  `;
+
+  const text = [
+    `You have been invited to join ${params.workspaceName} on Ugadocs`,
+    "",
+    `${params.inviterName} invited ${params.recipientEmail} to join "${params.workspaceName}" as ${params.role}.`,
+    "",
+    `Accept your invitation here:`,
+    params.inviteUrl,
+    "",
+    `This invitation is single-use, locked to ${params.recipientEmail}, and expires on ${expiresReadable}.`,
+    "If you did not expect this invitation, you can safely ignore this email.",
+  ].join("\n");
+
+  return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
+}
+
+export function renderTeamJoinedEmail(params: {
+  workspaceName: string;
+  memberName: string;
+  role: string;
+  workspaceUrl: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `Welcome to ${params.workspaceName} on Ugadocs`;
+  const preheader = `You are now a ${params.role} in ${params.workspaceName}.`;
+  const bodyHtml = `
+    <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#176b45;">Workspace Access Confirmed</p>
+    <h1 style="margin:0 0 14px;font-size:21px;line-height:1.25;color:#111915;">Welcome to ${escapeHtml(params.workspaceName)}, ${escapeHtml(params.memberName)}</h1>
+    <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#2f3b35;">
+      Your invitation has been accepted. You now have <strong>${escapeHtml(params.role)}</strong> access to shared documents, templates, and team workflows in <strong>${escapeHtml(params.workspaceName)}</strong>.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0">
+      <tr>
+        <td style="border-radius:9px;background-color:#176b45;">
+          <a href="${escapeHtml(params.workspaceUrl)}" style="display:inline-block;padding:12px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">Open Workspace</a>
+        </td>
+      </tr>
+    </table>
+  `;
+  const text = `Welcome to ${params.workspaceName}, ${params.memberName}.\n\nYou now have ${params.role} access. Open your workspace at:\n${params.workspaceUrl}`;
+  return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
+}
+
+export function renderDocumentDeliveryEmail(params: {
+  workspaceName: string;
+  senderName: string;
+  documentTitle: string;
+  documentUrl: string;
+  message?: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `${params.senderName} shared "${params.documentTitle}" via Ugadocs`;
+  const preheader = `View or collaborate on "${params.documentTitle}" in ${params.workspaceName}.`;
+  const bodyHtml = `
+    <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#176b45;">Document Delivery</p>
+    <h1 style="margin:0 0 14px;font-size:21px;line-height:1.25;color:#111915;">${escapeHtml(params.documentTitle)}</h1>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#2f3b35;">
+      <strong>${escapeHtml(params.senderName)}</strong> delivered a document from <strong>${escapeHtml(params.workspaceName)}</strong>.
+    </p>
+    ${params.message ? `<div style="margin:0 0 20px;padding:12px 14px;background:#f8faf9;border-left:3px solid #176b45;border-radius:6px;font-size:14px;color:#2f3b35;">${escapeHtml(params.message)}</div>` : ""}
+    <table role="presentation" cellpadding="0" cellspacing="0">
+      <tr>
+        <td style="border-radius:9px;background-color:#176b45;">
+          <a href="${escapeHtml(params.documentUrl)}" style="display:inline-block;padding:12px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">Open Document</a>
+        </td>
+      </tr>
+    </table>
+  `;
+  const text = `${params.senderName} delivered "${params.documentTitle}" from ${params.workspaceName}.\n${params.message ? `\nNote: ${params.message}\n` : ""}\nOpen document: ${params.documentUrl}`;
+  return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
+}
+
+export function renderTestMailEmail(workspaceName: string, provider: string): { subject: string; html: string; text: string } {
+  const subject = `Ugadocs Mail Verification (${workspaceName})`;
+  const preheader = `Transactional email delivery via ${provider} is active.`;
+  const bodyHtml = `
+    <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#176b45;">Mail Configuration Verified</p>
+    <h1 style="margin:0 0 14px;font-size:20px;color:#111915;">Outbound mail is ready</h1>
+    <p style="margin:0;font-size:15px;line-height:1.6;color:#2f3b35;">
+      This test message confirms that <strong>${escapeHtml(workspaceName)}</strong> can deliver team invitations and document notifications using <code>${escapeHtml(provider)}</code>.
+    </p>
+  `;
+  const text = `Ugadocs Mail Verification\n\nThis test message confirms that "${workspaceName}" can deliver team invitations and document notifications using ${provider}.`;
+  return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
 }

@@ -830,10 +830,11 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
                   <div>
                     <label for="mail-provider">Provider</label>
                     <select id="mail-provider">
+                      <option value="cloudflare">Cloudflare Email Service (Native, Zero API Key)</option>
                       <option value="resend">Resend</option>
                       <option value="postmark">Postmark</option>
-                      <option value="mailchannels">MailChannels</option>
-                      <option value="smtp-http">Custom SMTP-HTTP Bridge</option>
+                      <option value="mailgun">Mailgun</option>
+                      <option value="webhook">Custom HTTPS Webhook Relay</option>
                     </select>
                   </div>
                   <div>
@@ -1216,13 +1217,41 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
             ? invites
                 .map(
                   (inv) => `<tr>
-                    <td>${esc(inv.email)}</td>
+                    <td><strong>${esc(inv.email)}</strong><div class="muted">Expires ${esc((inv.expiresAt || "").slice(0, 10))}</div></td>
                     <td><span class="pill neutral">${esc(inv.role)}</span></td>
-                    <td><button class="btn sm danger" data-revoke-inv="${esc(inv.id)}">Revoke</button></td>
+                    <td>
+                      <div class="row-inline">
+                        <button class="btn sm" data-resend-inv="${esc(inv.id)}">Resend</button>
+                        <button class="btn sm danger" data-revoke-inv="${esc(inv.id)}">Revoke</button>
+                      </div>
+                    </td>
                   </tr>`,
                 )
                 .join("")
             : '<tr><td colspan="3" class="muted">No pending invitations.</td></tr>';
+
+          it.querySelectorAll("[data-resend-inv]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              btn.disabled = true;
+              try {
+                const res = await sdk.workspaces.resendInvite(sdk.workspaceId, btn.dataset.resendInv);
+                const delivered = res.emailDelivery?.delivered;
+                toast(
+                  delivered
+                    ? `Invitation resent via ${res.emailDelivery.provider}.`
+                    : "Invitation rotated; share the updated invite link.",
+                  delivered ? "ok" : "info",
+                );
+                const pre = document.getElementById("invite-result");
+                pre.hidden = false;
+                pre.textContent = `Delivery: ${delivered ? `Sent via ${res.emailDelivery.provider}` : res.emailDelivery?.error || "Link only"}\nUpdated Invite Link:\n${res.inviteUrl}`;
+                loadTeam();
+              } catch (err) {
+                toast(err.message, "error");
+                btn.disabled = false;
+              }
+            });
+          });
 
           it.querySelectorAll("[data-revoke-inv]").forEach((btn) => {
             btn.addEventListener("click", async () => {
@@ -1357,8 +1386,10 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
           document.getElementById("invite-email").value = "";
           const pre = document.getElementById("invite-result");
           pre.hidden = false;
-          pre.textContent = `Invite Link:\n${res.inviteUrl || JSON.stringify(res, null, 2)}`;
-          toast("Invitation created.", "ok");
+          const delivered = res.emailDelivery?.delivered;
+          const provider = res.emailDelivery?.provider || "cloudflare";
+          pre.textContent = `Email Delivery: ${delivered ? `Sent via ${provider}${res.emailDelivery.messageId ? ` (${res.emailDelivery.messageId})` : ""}` : res.emailDelivery?.error || "Not sent (share link manually)"}\nInvite Link:\n${res.inviteUrl || JSON.stringify(res, null, 2)}`;
+          toast(delivered ? `Invitation emailed to ${email} via ${provider}.` : "Invitation created (copy link below).", "ok");
           loadTeam();
         } catch (err) {
           toast(err.message, "error");
@@ -1524,6 +1555,7 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
             currentWorkspaces = me.workspaces || (await sdk.workspaces.list().then((r) => r.workspaces).catch(() => []));
             const sel = document.getElementById("workspace-select");
             if (currentWorkspaces.length) {
+              const joinedId = new URLSearchParams(window.location.search).get("joined") || "";
               const prev = sel.value;
               sel.innerHTML = "";
               for (const ws of currentWorkspaces) {
@@ -1532,7 +1564,13 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
                 opt.textContent = `${ws.name} (${ws.kind})`;
                 sel.appendChild(opt);
               }
-              sel.value = currentWorkspaces.some((w) => w.id === prev) ? prev : currentWorkspaces[0].id;
+              if (joinedId && currentWorkspaces.some((w) => w.id === joinedId)) {
+                sel.value = joinedId;
+                const joinedWs = currentWorkspaces.find((w) => w.id === joinedId);
+                toast(`Welcome to ${joinedWs?.name || "your team workspace"}!`, "ok");
+              } else {
+                sel.value = currentWorkspaces.some((w) => w.id === prev) ? prev : currentWorkspaces[0].id;
+              }
               sdk.workspaceId = sel.value;
             }
             await loadWorkspaceData();

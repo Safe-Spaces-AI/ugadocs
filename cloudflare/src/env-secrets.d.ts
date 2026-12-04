@@ -14,4 +14,20 @@ interface Env {
   ORG_AI_MODEL?: string;
   /** Optional Cloudflare Queue binding for async external storage/DB sync. */
   UGADOCS_SYNC_QUEUE?: Queue<unknown>;
+  /** Cloudflare Email Service binding (`send_email` in wrangler.jsonc). */
+  EMAIL?: {
+    send(message: {
+      from: string | { email: string; name?: string };
+      to: string | string[];
+      subject: string;
+      html?: string;
+      text?: string;
+      replyTo?: string | { email: string; name?: string };
+      headers?: Record<string, string>;
+    }): Promise<{ messageId?: string } | void>;
+  };
+  /** Default sender address on onboarded Cloudflare Email Sending domain. */
+  EMAIL_FROM?: string;
+  /** Default sender display name. */
+  EMAIL_FROM_NAME?: string;
 }

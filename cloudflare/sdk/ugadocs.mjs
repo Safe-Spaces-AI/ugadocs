@@ -37,6 +37,13 @@ export class UgadocsEcosystem {
           method: "POST",
           body: JSON.stringify(payload),
         }),
+      resendInvite: (workspaceId, inviteId) =>
+        this._request(
+          `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}/resend`,
+          { method: "POST" },
+        ),
+      previewInvite: (token) =>
+        this._request(`/api/v1/workspaces/invites/preview?token=${encodeURIComponent(token)}`),
       revokeInvite: (workspaceId, inviteId) =>
         this._request(
           `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,

@@ -5,7 +5,7 @@ import { AuthService } from "../src/auth/service.ts";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../src/crypto.ts";
 import { D1Store } from "../src/db/d1.ts";
 import { buildError, classifyAiError } from "../src/errors.ts";
-import { sendMail, validateMailConfig } from "../src/mail.ts";
+import { renderTeamInviteEmail, sendMail, validateMailConfig } from "../src/mail.ts";
 import { SqliteD1 } from "./helpers/d1-sqlite.ts";
 
 describe("Structured error taxonomy", () => {
@@ -118,5 +118,49 @@ describe("Transactional mail settings & D1 enterprise controls", () => {
       updatedBy: reg.user.id,
     });
     expect(target.bucket_or_schema).toBe("acme-docs-vault");
+
+    const cfMail = await store.upsertWorkspaceMail({
+      workspaceId: reg.workspace.id,
+      provider: "cloudflare",
+      fromEmail: "invites@ugadocs.dev",
+      fromName: "Ugadocs",
+      updatedBy: reg.user.id,
+    });
+    expect(cfMail.provider).toBe("cloudflare");
+  });
+
+  it("dispatches team invite emails natively via Cloudflare Email Service binding with XSS-safe HTML and text", async () => {
+    expect(validateMailConfig({ provider: "cloudflare", fromEmail: "invites@ugadocs.dev" })).toBeNull();
+
+    const tpl = renderTeamInviteEmail({
+      workspaceName: "Acme <Legal> Team",
+      inviterName: "Ada Nakato",
+      recipientEmail: "bob@acme.ug",
+      role: "editor",
+      inviteUrl: "https://ugadocs.dev/?invite=ugdoc_inv_123",
+      expiresAt: "2026-12-12T00:00:00.000Z",
+    });
+    expect(tpl.html).toContain("Acme &lt;Legal&gt; Team");
+    expect(tpl.html).not.toContain("<Legal>");
+    expect(tpl.text).toContain("https://ugadocs.dev/?invite=ugdoc_inv_123");
+
+    let sentPayload: Record<string, unknown> | null = null;
+    const mockBinding = {
+      send: async (msg: Record<string, unknown>) => {
+        sentPayload = msg;
+        return { messageId: "cf_msg_001" };
+      },
+    };
+    const res = await sendMail(
+      { provider: "cloudflare", fromEmail: "invites@ugadocs.dev", fromName: "Ugadocs" },
+      { to: ["bob@acme.ug"], subject: tpl.subject, html: tpl.html, text: tpl.text },
+      fetch,
+      mockBinding,
+    );
+    expect(res.delivered).toBe(true);
+    expect(res.provider).toBe("cloudflare");
+    expect(res.messageId).toBe("cf_msg_001");
+    expect(sentPayload?.from).toEqual({ email: "invites@ugadocs.dev", name: "Ugadocs" });
+    expect(sentPayload?.to).toBe("bob@acme.ug");
   });
 });

@@ -43,7 +43,17 @@ import { OpenDocAgent } from "./durable-objects/opendoc-agent.ts";
 import { UgadocsAuth } from "./durable-objects/ugadocs-auth.ts";
 import { DocumentsService, type LegacyDocumentStore } from "./documents/service.ts";
 import { buildError, classifyAiError } from "./errors.ts";
-import { sendMail, validateMailConfig, type MailProviderKind } from "./mail.ts";
+import {
+  renderDocumentDeliveryEmail,
+  renderTeamInviteEmail,
+  renderTeamJoinedEmail,
+  renderTestMailEmail,
+  sendMail,
+  validateMailConfig,
+  type MailDeliveryResult,
+  type MailMessage,
+  type MailProviderKind,
+} from "./mail.ts";
 import { dispatchDocumentSync, processSyncJob, type SyncJobMessage } from "./sync.ts";
 import { handleMcpRequest } from "./mcp.ts";
 import { buildOpenApiSpec } from "./openapi.ts";
@@ -754,6 +764,77 @@ app.post("/api/v1/workspaces", async (c) => {
   }
 });
 
+async function dispatchWorkspaceEmail(
+  env: Env,
+  db: D1Store,
+  workspaceId: string,
+  msg: MailMessage,
+): Promise<MailDeliveryResult | null> {
+  const custom = await db.getWorkspaceMail(workspaceId);
+  if (custom && custom.enabled) {
+    const apiKey = await decryptSecret(custom.api_key_enc, env.GRANT_SIGNING_SECRET, "mail").catch(() => null);
+    return sendMail(
+      {
+        provider: custom.provider,
+        fromEmail: custom.from_email,
+        fromName: custom.from_name,
+        endpointUrl: custom.endpoint_url,
+        apiKey,
+      },
+      msg,
+      fetch,
+      env.EMAIL,
+    );
+  }
+  if (env.EMAIL && typeof env.EMAIL.send === "function") {
+    return sendMail(
+      {
+        provider: "cloudflare",
+        fromEmail: env.EMAIL_FROM || "invites@ugadocs.dev",
+        fromName: env.EMAIL_FROM_NAME || "Ugadocs",
+      },
+      msg,
+      fetch,
+      env.EMAIL,
+    );
+  }
+  return null;
+}
+
+function maskEmail(email: string): string {
+  const [local = "", domain = ""] = email.split("@");
+  if (!domain) return "***";
+  const prefix = local.length <= 2 ? local[0] || "*" : `${local.slice(0, 2)}***`;
+  return `${prefix}@${domain}`;
+}
+
+app.get("/api/v1/workspaces/invites/preview", async (c) => {
+  const rawToken = (c.req.query("token") || "").trim();
+  if (!rawToken || rawToken.length < 12) {
+    return c.json({ valid: false, reason: "invalid_token" }, 400);
+  }
+  const db = store(c.env);
+  const hash = await sha256Hex(rawToken);
+  const inv = await db.getWorkspaceInviteByHash(hash);
+  if (!inv) return c.json({ valid: false, reason: "not_found" }, 404);
+  const ws = await db.getWorkspaceById(inv.workspace_id);
+  const inviter = inv.invited_by ? await db.getUserById(inv.invited_by) : null;
+  const expired = new Date(inv.expires_at).getTime() < Date.now();
+  const used = Boolean(inv.accepted_at);
+  const revoked = Boolean(inv.revoked_at);
+  return c.json({
+    valid: !expired && !used && !revoked,
+    workspaceName: ws?.name || "Ugadocs Team Workspace",
+    inviterName: inviter?.name || "A workspace owner",
+    role: inv.role,
+    maskedEmail: maskEmail(inv.email),
+    expiresAt: inv.expires_at,
+    expired,
+    used,
+    revoked,
+  });
+});
+
 app.post("/api/v1/workspaces/invites/accept", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:read", "auth");
   if (!gate.ok) return gate.response;
@@ -764,10 +845,29 @@ app.post("/api/v1/workspaces/invites/accept", async (c) => {
   if (!body.token?.trim()) {
     return c.json({ error: { code: "invalid_request", message: "Invitation `token` is required." } }, 400);
   }
-  const user = await store(c.env).getUserById(gate.principal.id);
+  const db = store(c.env);
+  const user = await db.getUserById(gate.principal.id);
   if (!user) return c.json({ error: { code: "unauthorized", message: "User not found." } }, 401);
   try {
     const joined = await authService(c.env).acceptWorkspaceInvite(user, body.token);
+    const origin = new URL(c.req.url).origin;
+    const welcome = renderTeamJoinedEmail({
+      workspaceName: joined.workspace.name,
+      memberName: user.name,
+      role: joined.role,
+      workspaceUrl: `${origin}/workspace.html?joined=${encodeURIComponent(joined.workspace.id)}`,
+    });
+    const sendWelcome = dispatchWorkspaceEmail(c.env, db, joined.workspace.id, {
+      to: [user.email],
+      subject: welcome.subject,
+      html: welcome.html,
+      text: welcome.text,
+    }).catch(() => null);
+    try {
+      c.executionCtx.waitUntil(sendWelcome);
+    } catch {
+      await sendWelcome;
+    }
     return c.json({
       accepted: true,
       role: joined.role,
@@ -850,14 +950,121 @@ app.post("/api/v1/workspaces/:id/invites", async (c) => {
     expiresAt,
   });
   const origin = new URL(c.req.url).origin;
+  const inviteUrl = `${origin}/?invite=${encodeURIComponent(rawToken)}`;
+  const emailTpl = renderTeamInviteEmail({
+    workspaceName: ws.name,
+    inviterName: gate.principal.name,
+    recipientEmail: email,
+    role: invitedRole,
+    inviteUrl,
+    expiresAt: invite.expires_at,
+  });
+  const emailDelivery = await dispatchWorkspaceEmail(c.env, db, ws.id, {
+    to: [email],
+    subject: emailTpl.subject,
+    html: emailTpl.html,
+    text: emailTpl.text,
+    headers: { "X-Entity-Ref-ID": invite.id },
+  });
+
+  await db
+    .recordAudit({
+      workspaceId: ws.id,
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "workspace.invite.sent",
+      detail: {
+        inviteId: invite.id,
+        email,
+        role: invitedRole,
+        delivered: Boolean(emailDelivery?.delivered),
+        provider: emailDelivery?.provider || "link-only",
+      },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+
   return c.json(
     {
       invite: { id: invite.id, workspaceId: ws.id, email: invite.email, role: invite.role, expiresAt: invite.expires_at },
       inviteToken: rawToken,
-      inviteUrl: `${origin}/?invite=${encodeURIComponent(rawToken)}`,
+      inviteUrl,
+      emailDelivery: emailDelivery ?? {
+        delivered: false,
+        provider: "cloudflare",
+        status: 0,
+        error: "No email transport configured; share the inviteUrl directly.",
+      },
     },
     201,
   );
+});
+
+app.post("/api/v1/workspaces/:id/invites/:inviteId/resend", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const callerRole = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (callerRole !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can resend invitations."), 403);
+  }
+  const existing = await db.getWorkspaceInviteById(ws.id, c.req.param("inviteId"));
+  if (!existing || existing.accepted_at || existing.revoked_at) {
+    return c.json(buildError("invite_not_found", "validation", "Pending invitation not found."), 404);
+  }
+  const rawToken = randomId("ugdoc_inv", 24);
+  const tokenHash = await sha256Hex(rawToken);
+  const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+  const updated = await db.rotateWorkspaceInviteToken(ws.id, existing.id, tokenHash, expiresAt);
+  if (!updated) {
+    return c.json(buildError("invite_not_found", "validation", "Invitation could not be updated."), 404);
+  }
+  const origin = new URL(c.req.url).origin;
+  const inviteUrl = `${origin}/?invite=${encodeURIComponent(rawToken)}`;
+  const emailTpl = renderTeamInviteEmail({
+    workspaceName: ws.name,
+    inviterName: gate.principal.name,
+    recipientEmail: updated.email,
+    role: updated.role,
+    inviteUrl,
+    expiresAt: updated.expires_at,
+  });
+  const emailDelivery = await dispatchWorkspaceEmail(c.env, db, ws.id, {
+    to: [updated.email],
+    subject: emailTpl.subject,
+    html: emailTpl.html,
+    text: emailTpl.text,
+    headers: { "X-Entity-Ref-ID": updated.id },
+  });
+  await db
+    .recordAudit({
+      workspaceId: ws.id,
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "workspace.invite.resent",
+      detail: {
+        inviteId: updated.id,
+        email: updated.email,
+        delivered: Boolean(emailDelivery?.delivered),
+        provider: emailDelivery?.provider || "link-only",
+      },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+
+  return c.json({
+    invite: { id: updated.id, workspaceId: ws.id, email: updated.email, role: updated.role, expiresAt: updated.expires_at },
+    inviteToken: rawToken,
+    inviteUrl,
+    emailDelivery: emailDelivery ?? {
+      delivered: false,
+      provider: "cloudflare",
+      status: 0,
+      error: "No email transport configured; share the inviteUrl directly.",
+    },
+  });
 });
 
 app.delete("/api/v1/workspaces/:id/invites/:inviteId", async (c) => {
@@ -1040,29 +1247,28 @@ app.post("/api/v1/workspaces/:id/mail/test", async (c) => {
   if (role !== "owner") {
     return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can test mail delivery."), 403);
   }
-  const mail = await db.getWorkspaceMail(ws.id);
-  if (!mail || !mail.enabled) {
-    return c.json(
-      buildError("mail_not_configured", "mail", "Transactional mail is not configured or is disabled for this workspace.", {
-        action: "Save mail provider settings via PUT /api/v1/workspaces/:id/mail first.",
-      }),
-      400,
-    );
-  }
   const body = (await c.req.json().catch(() => ({}))) as { to?: string };
   const to = (body.to || "").trim();
   if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
     return c.json(buildError("mail_recipient_invalid", "validation", "A valid `to` email address is required.", { field: "to" }), 400);
   }
-  const apiKey = await decryptSecret(mail.api_key_enc, c.env.GRANT_SIGNING_SECRET, "mail");
-  const result = await sendMail(
-    { provider: mail.provider, fromEmail: mail.from_email, fromName: mail.from_name, endpointUrl: mail.endpoint_url, apiKey },
-    {
-      to: [to],
-      subject: `Ugadocs Mail Test — ${ws.name}`,
-      text: `Transactional mail delivery is working for workspace "${ws.name}" on Ugadocs.`,
-    },
-  );
+  const mail = await db.getWorkspaceMail(ws.id);
+  const activeProvider = mail && mail.enabled ? mail.provider : "cloudflare";
+  const tpl = renderTestMailEmail(ws.name, activeProvider);
+  const result = await dispatchWorkspaceEmail(c.env, db, ws.id, {
+    to: [to],
+    subject: tpl.subject,
+    html: tpl.html,
+    text: tpl.text,
+  });
+  if (!result) {
+    return c.json(
+      buildError("mail_not_configured", "mail", "No transactional mail provider or Cloudflare Email Service binding is active.", {
+        action: "Save mail provider settings via PUT /api/v1/workspaces/:id/mail or bind Cloudflare Email Service.",
+      }),
+      400,
+    );
+  }
   return c.json(result, result.delivered ? 200 : 502);
 });
 
@@ -1256,17 +1462,25 @@ app.post("/api/v1/documents/:id/deliver", async (c) => {
     );
   }
   const db = store(c.env);
-  const mail = await db.getWorkspaceMail(docGate.document.workspace_id);
+  const ws = await db.getWorkspaceById(docGate.document.workspace_id);
   const origin = new URL(c.req.url).origin;
   const docUrl = `${origin}/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}`;
-  const subject = (body.subject || `Document shared: ${docGate.document.title}`).trim().slice(0, 200);
-  const text = [
-    body.message?.trim() || `${gate.principal.name} delivered "${docGate.document.title}" via Ugadocs.`,
-    "",
-    `Open document: ${docUrl}`,
-  ].join("\n");
+  const tpl = renderDocumentDeliveryEmail({
+    workspaceName: ws?.name || "Ugadocs",
+    senderName: gate.principal.name,
+    documentTitle: docGate.document.title,
+    documentUrl: docUrl,
+    message: body.message?.trim(),
+  });
+  const subject = (body.subject || tpl.subject).trim().slice(0, 200);
+  const sent = await dispatchWorkspaceEmail(c.env, db, docGate.document.workspace_id, {
+    to: recipients,
+    subject,
+    html: tpl.html,
+    text: tpl.text,
+  });
 
-  if (!mail || !mail.enabled) {
+  if (!sent) {
     const logged = await db.recordDocumentDelivery({
       documentId: docGate.document.id,
       workspaceId: docGate.document.workspace_id,
@@ -1275,23 +1489,18 @@ app.post("/api/v1/documents/:id/deliver", async (c) => {
       subject,
       channel: "link",
       status: "queued",
-      errorMessage: "Workspace mail is not configured; share the direct link or configure workspace mail settings.",
+      errorMessage: "No mail transport configured; share the direct link or configure workspace mail settings.",
     });
     return c.json(
       {
         delivery: logged,
         documentUrl: docUrl,
-        notice: "Workspace mail is not configured; delivery recorded as queued with shareable link.",
+        notice: "No mail transport configured; delivery recorded as queued with shareable link.",
       },
       202,
     );
   }
 
-  const apiKey = await decryptSecret(mail.api_key_enc, c.env.GRANT_SIGNING_SECRET, "mail");
-  const sent = await sendMail(
-    { provider: mail.provider, fromEmail: mail.from_email, fromName: mail.from_name, endpointUrl: mail.endpoint_url, apiKey },
-    { to: recipients, subject, text },
-  );
   const logged = await db.recordDocumentDelivery({
     documentId: docGate.document.id,
     workspaceId: docGate.document.workspace_id,
