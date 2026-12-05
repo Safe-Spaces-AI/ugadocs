@@ -1,199 +1,1594 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f5f6f2" />
-  <title>Ugadocs: Your Document Workspace</title>
-  <meta name="description" content="Create a document, open a Word file, or continue in your UgaDocs team workspace." />
-  <link rel="canonical" href="https://ugadocs.dev/" />
-  <link rel="stylesheet" href="/src/fonts.css" />
-  <link rel="icon" href="/favicon.png" type="image/png" />
-  <style>
-    :root {
-      color-scheme: light;
-      --ink: #17221d;
-      --muted: #5d6a63;
-      --line: #e1e7e1;
-      --paper: #ffffff;
-      --wash: #f5f6f2;
-      --green: #176b45;
-      --green-dark: #105337;
-      --gold: #f2c94c;
-      --red: #c73532;
-      --shadow: 0 18px 55px rgba(23, 34, 29, .08);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--wash); color: var(--ink); min-height: 100vh; }
-    a { color: inherit; }
-    .flag { display: grid; grid-template-rows: repeat(3, 3px); }
-    .flag span:nth-child(1) { background: #171717; }
-    .flag span:nth-child(2) { background: var(--gold); }
-    .flag span:nth-child(3) { background: var(--red); }
-    .topbar { background: rgba(255,255,255,.9); border-bottom: 1px solid var(--line); }
-    .topbar-inner { width: min(1080px, calc(100% - 40px)); margin: 0 auto; min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-    .brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; }
-    .brand-mark { width: 39px; height: 39px; border-radius: 11px; background: var(--green); color: white; display: grid; place-items: center; font-weight: 800; font-size: 21px; letter-spacing: -.06em; }
-    .brand-copy { display: grid; gap: 1px; }
-    .brand-copy strong { font-size: 19px; letter-spacing: -.04em; }
-    .brand-copy small { color: var(--muted); font-size: 11px; }
-    nav { display: flex; gap: 22px; align-items: center; }
-    nav a { text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 600; }
-    nav a:hover, nav a:focus-visible { color: var(--green); }
-    .wrap { width: min(920px, calc(100% - 40px)); margin: 0 auto; }
-    main { padding: 72px 0 60px; }
-    .intro { max-width: 720px; margin-bottom: 34px; }
-    .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-    .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
-    h1 { margin: 15px 0 13px; font-size: clamp(36px, 5.5vw, 58px); line-height: 1.04; letter-spacing: -.055em; font-weight: 750; }
-    .lede { margin: 0; max-width: 650px; color: var(--muted); font-size: 17px; line-height: 1.65; }
-    .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
-    .action { min-height: 218px; padding: 23px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper); box-shadow: 0 4px 16px rgba(23,34,29,.035); display: flex; flex-direction: column; align-items: flex-start; }
-    .action.primary { border-color: rgba(23,107,69,.35); box-shadow: var(--shadow); }
-    .action-icon { width: 41px; height: 41px; border-radius: 12px; display: grid; place-items: center; background: #edf5ef; color: var(--green); font-size: 20px; font-weight: 800; }
-    .action h2 { margin: 17px 0 7px; font-size: 18px; letter-spacing: -.025em; }
-    .action p { margin: 0 0 20px; color: var(--muted); font-size: 13px; line-height: 1.55; }
-    .action a { margin-top: auto; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; border-radius: 9px; background: var(--green); color: white; font-size: 13px; font-weight: 750; text-decoration: none; }
-    .action a:hover { background: var(--green-dark); }
-    .action:not(.primary) a { background: #f0f3f0; color: var(--ink); }
-    .action:not(.primary) a:hover { background: #e4ebe5; }
-    .status { margin-top: 22px; padding: 15px 17px; display: flex; align-items: flex-start; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
-    .status-dot { margin-top: 5px; width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: #9aa59e; }
-    .status[data-state="online"] .status-dot { background: #278653; }
-    .status[data-state="offline"] .status-dot { background: #c58b2d; }
-    .status strong { display: block; font-size: 13px; margin-bottom: 2px; }
-    .status p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-    .status a { color: var(--green); font-weight: 700; }
-    .explain { margin-top: 49px; display: grid; grid-template-columns: .85fr 1.15fr; gap: 36px; padding-top: 26px; border-top: 1px solid var(--line); }
-    .explain h2 { margin: 0; font-size: 19px; letter-spacing: -.03em; }
-    .explain p { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.65; }
-    .footer { padding: 22px 0 34px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-    .footer-inner { width: min(920px, calc(100% - 40px)); margin: auto; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-    :focus-visible { outline: 3px solid rgba(23,107,69,.35); outline-offset: 3px; }
-    @media (max-width: 760px) {
-      main { padding-top: 48px; }
-      .actions { grid-template-columns: 1fr; }
-      .action { min-height: auto; }
-      .explain { grid-template-columns: 1fr; gap: 12px; }
-      nav { gap: 14px; }
-    }
-    @media (max-width: 480px) {
-      .topbar-inner { width: min(100% - 28px, 1080px); min-height: 67px; }
-      .brand-copy small { display: none; }
-      nav a:first-child { display: none; }
-      nav a { font-size: 12px; }
-      .wrap, .footer-inner { width: calc(100% - 28px); }
-      .lede { font-size: 15px; }
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .action { transition: transform .18s ease, box-shadow .18s ease; }
-      .action:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
-    }
-  </style>
-</head>
-<body>
-  <div class="flag" aria-hidden="true"><span></span><span></span><span></span></div>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="/" aria-label="UgaDocs home">
-        <span class="brand-mark" aria-hidden="true">U</span>
-        <span class="brand-copy"><strong>UgaDocs</strong><small>Documents for work and life</small></span>
-      </a>
-      <nav aria-label="Main navigation">
-        <a href="/editor.html?blank=1">Editor</a>
-        <a href="/hub">Team workspace</a>
-      </nav>
-    </div>
-  </header>
-
-  <main class="wrap">
-    <section class="intro" aria-labelledby="welcome">
-      <span class="eyebrow">Welcome to UgaDocs</span>
-      <h1 id="welcome">What would you like to work on?</h1>
-      <p class="lede">Start a new document, open a file from your device, or continue with your team. You do not need to learn a complicated dashboard to get started.</p>
-    </section>
-
-    <section class="actions" aria-label="Get started">
-      <article class="action primary">
-        <span class="action-icon" aria-hidden="true">＋</span>
-        <h2>Create a document</h2>
-        <p>Open a clean page and start writing. Start with a clean page. Your work stays in this browser until you choose to save or share it.</p>
-        <a href="/editor.html?blank=1">Create document <span aria-hidden="true">→</span></a>
-      </article>
-      <article class="action">
-        <span class="action-icon" aria-hidden="true">↥</span>
-        <h2>Open a file</h2>
-        <p>Open the editor, choose Open in the toolbar, and select a Word, OpenDocument, PDF, or text file from this device.</p>
-        <a href="/editor.html?blank=1">Choose a file <span aria-hidden="true">→</span></a>
-      </article>
-      <article class="action">
-        <span class="action-icon" aria-hidden="true">◎</span>
-        <h2>Work with your team</h2>
-        <p>Sign in or create an account to access your workspace, shared documents, and collaboration features.</p>
-        <a href="/hub">Go to team workspace <span aria-hidden="true">→</span></a>
-      </article>
-    </section>
-
-    <section id="serviceStatus" class="status" data-state="checking" aria-live="polite">
-      <span class="status-dot" aria-hidden="true"></span>
-      <div>
-        <strong id="statusTitle">Checking your workspace connection…</strong>
-        <p id="statusDetail">This checks whether the UgaDocs team service is connected. It does not affect documents you open locally.</p>
-      </div>
-    </section>
-
-    <section class="explain" aria-labelledby="privacyTitle">
-      <h2 id="privacyTitle">A simple note about your files</h2>
-      <div>
-        <p><strong>Working on your device:</strong> the editor can open and edit files in your browser. A file you open locally is not automatically uploaded to a team workspace.</p>
-        <p><strong>Working with others:</strong> accounts, shared workspaces, and live collaboration need the UgaDocs Hub service to be online. The status above tells you whether this site can reach it.</p>
-      </div>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <div class="footer-inner">
-      <span>UgaDocs · Built for clear, practical document work</span>
-      <a href="/docs.html">Product documentation</a>
-    </div>
-  </footer>
-
-  <script>
-    (async function checkWorkspace() {
-      const panel = document.getElementById("serviceStatus");
-      const title = document.getElementById("statusTitle");
-      const detail = document.getElementById("statusDetail");
-      try {
-        const health = await fetch("/healthz", { cache: "no-store", credentials: "same-origin" });
-        if (!health.ok) throw new Error("The UgaDocs Hub did not return a healthy response.");
-        const result = await health.json();
-        if (result.service !== "ugadocs-hub" || result.status !== "ok") {
-          throw new Error("The address responded, but it is not the UgaDocs Hub service.");
-        }
-        panel.dataset.state = "online";
-        const token = (() => { try { return localStorage.getItem("opendoc.hub.token") || ""; } catch { return ""; } })();
-        const meHeaders = token ? { Authorization: "Bearer " + token } : {};
-        const me = await fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin", headers: meHeaders });
-        if (me.ok) {
-          const account = await me.json();
-          const principal = account?.principal;
-          const name = (principal && principal.kind === "user" ? principal.name : null) || account?.user?.name || account?.user?.display_name;
-          title.textContent = name ? "Your team workspace is connected" : "UgaDocs team workspace is online";
-          detail.textContent = name ? "You are signed in as " + name + ". Open the team workspace to continue." : "The team service is online. Open the workspace to see your documents.";
-        } else if (me.status === 401) {
-          title.textContent = "Your team workspace is ready";
-          detail.textContent = "The service is online. Sign in or create an account to use shared documents and collaboration.";
-        } else {
-          title.textContent = "The team service is responding";
-          detail.textContent = "The service is online, but account status could not be checked. Open the team workspace for details.";
-        }
-      } catch (error) {
-        panel.dataset.state = "offline";
-        title.textContent = "Team workspace is not connected";
-        detail.textContent = "You can still use the browser editor for local files. Sign-in, shared storage, and collaboration will be unavailable until the UgaDocs Hub service is deployed and healthy.";
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f6f5" />
+    <title>Ugadocs: Workspace Dashboard</title>
+    <meta name="description" content="Manage your Ugadocs documents, team workspaces, organisational AI, mail delivery, external storage sync, security guardrails, and scoped agent tokens." />
+    <link rel="canonical" href="https://ugadocs.dev/workspace.html" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f4f6f5;
+        --surface: #ffffff;
+        --surface-2: #f8faf9;
+        --surface-3: #eef2f0;
+        --ink: #111915;
+        --ink-2: #2f3b35;
+        --muted: #5c6b63;
+        --line: #dfe6e2;
+        --line-strong: #c9d4ce;
+        --accent: #176b45;
+        --accent-hover: #115435;
+        --accent-soft: #e7f4ee;
+        --blue: #1a73e8;
+        --blue-hover: #1557b0;
+        --blue-soft: #e8f0fe;
+        --danger: #c73532;
+        --danger-soft: #fdecec;
+        --warn: #b4690e;
+        --warn-soft: #fef5e7;
+        --sidebar-w: 264px;
+        --radius: 12px;
+        --radius-sm: 8px;
+        --shadow-sm: 0 1px 2px rgba(17, 25, 21, 0.05);
+        --shadow-md: 0 8px 24px rgba(17, 25, 21, 0.08);
+        --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
-    })();
-  </script>
-</body>
+
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .ug-ribbon {
+        height: 3px;
+        background: linear-gradient(90deg, #111111 0 33.33%, #fcdc04 33.33% 66.66%, #d90000 66.66% 100%);
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 60;
+      }
+
+      .icon {
+        width: 18px;
+        height: 18px;
+        stroke: currentColor;
+        stroke-width: 1.85;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+        flex-shrink: 0;
+      }
+      .icon-sm { width: 15px; height: 15px; }
+      .icon-lg { width: 22px; height: 22px; }
+
+      .shell {
+        display: grid;
+        grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+        min-height: 100vh;
+        padding-top: 3px;
+      }
+
+      /* Sidebar */
+      .sidebar {
+        background: var(--surface);
+        border-right: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: 3px;
+        height: calc(100vh - 3px);
+        overflow-y: auto;
+        z-index: 30;
+      }
+
+      .sidebar-brand {
+        padding: 16px 18px;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        border-bottom: 1px solid var(--line);
+        text-decoration: none;
+        color: inherit;
+      }
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: var(--accent);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 16px;
+        flex-shrink: 0;
+      }
+      .brand-meta strong { display: block; font-size: 0.96rem; letter-spacing: -0.02em; line-height: 1.2; }
+      .brand-meta span { font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+
+      .ws-switcher {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+      .ws-switcher label {
+        margin: 0 0 5px;
+        font-size: 0.69rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        font-weight: 700;
+      }
+
+      .nav-section { padding: 12px 12px 4px; }
+      .nav-label {
+        font-size: 0.69rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        padding: 0 10px 6px;
+      }
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 11px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--ink-2);
+        font: inherit;
+        font-size: 0.87rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background 0.14s, color 0.14s;
+        margin-bottom: 2px;
+      }
+      .nav-item-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .nav-item:hover { background: var(--surface-3); color: var(--ink); }
+      .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+      .nav-count {
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: var(--surface-3);
+        color: var(--muted);
+      }
+      .nav-item.active .nav-count { background: #fff; color: var(--accent); }
+
+      .sidebar-footer {
+        margin-top: auto;
+        padding: 14px;
+        border-top: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+      .user-chip { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+      .avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 0.78rem;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .user-chip-text { min-width: 0; flex: 1; }
+      .user-chip-text strong { display: block; font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .user-chip-text span { display: block; font-size: 0.73rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+      /* Main Column */
+      .main-col { display: flex; flex-direction: column; min-width: 0; }
+      .topbar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+        padding: 14px 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        position: sticky;
+        top: 3px;
+        z-index: 20;
+      }
+      .topbar-title { display: flex; align-items: center; gap: 12px; }
+      .topbar-title h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.02em; }
+      .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .mobile-menu-btn { display: none; }
+
+      .content {
+        padding: 24px 28px 56px;
+        max-width: 1360px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      /* Buttons & Pills */
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .pill.blue { background: var(--blue-soft); color: var(--blue); }
+      .pill.warn { background: var(--warn-soft); color: var(--warn); }
+      .pill.danger { background: var(--danger-soft); color: var(--danger); }
+      .pill.neutral { background: var(--surface-3); color: var(--muted); }
+      .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+      .btn {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        padding: 8px 13px;
+        border-radius: var(--radius-sm);
+        font: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background 0.14s, border-color 0.14s;
+      }
+      .btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--line-strong); }
+      .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+      .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+      .btn.blue { background: var(--blue); color: #fff; border-color: var(--blue); }
+      .btn.blue:hover:not(:disabled) { background: var(--blue-hover); }
+      .btn.danger { color: var(--danger); border-color: #f3c2c1; background: #fff; }
+      .btn.danger:hover:not(:disabled) { background: var(--danger-soft); }
+      .btn.sm { padding: 5px 10px; font-size: 0.78rem; }
+      .btn.full { width: 100%; }
+
+      /* Signed-out notice */
+      .notice-banner {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--accent);
+        border-radius: var(--radius);
+        padding: 16px 20px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        box-shadow: var(--shadow-sm);
+      }
+      .notice-banner h2 { margin: 0 0 2px; font-size: 0.98rem; }
+      .notice-banner p { margin: 0; font-size: 0.84rem; color: var(--muted); }
+
+      /* Quick Actions */
+      .quick-grid {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        margin-bottom: 22px;
+      }
+      .quick-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 18px;
+        text-decoration: none;
+        color: inherit;
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        cursor: pointer;
+        text-align: left;
+        font: inherit;
+        box-shadow: var(--shadow-sm);
+        transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+      }
+      .quick-card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-md); }
+      .quick-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .quick-icon.blue { background: var(--blue-soft); color: var(--blue); }
+      .quick-icon.warn { background: var(--warn-soft); color: var(--warn); }
+      .quick-card strong { display: block; font-size: 0.92rem; margin-bottom: 2px; }
+      .quick-card span { display: block; font-size: 0.79rem; color: var(--muted); line-height: 1.45; }
+
+      /* KPIs */
+      .kpis {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        margin-bottom: 22px;
+      }
+      .kpi {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 16px 18px;
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .kpi-label { font-size: 0.74rem; font-weight: 600; color: var(--muted); }
+      .kpi-value { font-size: 1.45rem; font-weight: 750; letter-spacing: -0.03em; margin-top: 2px; }
+
+      /* Panels & Cards */
+      .panel { display: none; }
+      .panel.active { display: block; }
+      .grid-2 { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 20px;
+        box-shadow: var(--shadow-sm);
+      }
+      .card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+      .card-head h2 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      /* Forms */
+      label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--ink-2); margin: 12px 0 5px; }
+      input, select, textarea {
+        width: 100%;
+        padding: 9px 11px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        font: inherit;
+        font-size: 0.86rem;
+        background: var(--surface);
+        color: var(--ink);
+      }
+      input:focus, select:focus, textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(23, 107, 69, 0.12);
+      }
+      textarea { font-family: var(--mono); font-size: 0.82rem; min-height: 140px; resize: vertical; }
+      .toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .toggle-row:last-of-type { border-bottom: 0; }
+      .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+
+      .search-wrap { position: relative; min-width: 220px; }
+      .search-wrap .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+      .search-wrap input { padding-left: 34px; }
+
+      /* Tables */
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+      th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+      th {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        background: var(--surface-2);
+        white-space: nowrap;
+      }
+      tbody tr:hover { background: #fafcfb; }
+
+      code { font-family: var(--mono); font-size: 0.78rem; background: var(--surface-3); padding: 2px 6px; border-radius: 5px; }
+      pre {
+        background: #141a17;
+        color: #e6ece8;
+        padding: 12px 14px;
+        border-radius: var(--radius-sm);
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 0.79rem;
+        margin: 12px 0 0;
+      }
+      .muted { color: var(--muted); font-size: 0.83rem; }
+      .row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .field-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+
+      .toast-stack {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 80;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: 380px;
+      }
+      .toast {
+        background: #141a17;
+        color: #fff;
+        padding: 11px 14px;
+        border-radius: 10px;
+        font-size: 0.84rem;
+        box-shadow: var(--shadow-md);
+      }
+      .toast.error { background: var(--danger); }
+      .toast.ok { background: var(--accent); }
+
+      @media (max-width: 900px) {
+        .shell { grid-template-columns: 1fr; }
+        .sidebar {
+          position: fixed;
+          left: 0;
+          top: 3px;
+          bottom: 0;
+          width: var(--sidebar-w);
+          transform: translateX(-100%);
+          transition: transform 0.2s ease;
+          box-shadow: var(--shadow-md);
+        }
+        .sidebar.open { transform: translateX(0); }
+        .mobile-menu-btn { display: inline-flex; }
+        .topbar { padding: 12px 16px; }
+        .content { padding: 18px 16px 40px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ug-ribbon"></div>
+
+    <!-- Global SVG Icon Sprite (Lucide standard icons) -->
+    <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+      <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></symbol>
+      <symbol id="i-file-plus" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
+    </svg>
+
+    <div class="shell">
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <a class="sidebar-brand" href="/">
+          <div class="brand-mark">U</div>
+          <div class="brand-meta">
+            <strong>Ugadocs</strong>
+            <span>Document Workspace</span>
+          </div>
+        </a>
+
+        <div class="ws-switcher">
+          <label for="workspace-select">Active Workspace</label>
+          <select id="workspace-select">
+            <option value="default">Personal Workspace</option>
+          </select>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-label">Workspace</div>
+          <button class="nav-item active" data-tab="docs">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> Documents</span>
+            <span class="nav-count" id="nav-count-docs">0</span>
+          </button>
+          <button class="nav-item" data-tab="team">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-users"/></svg> Team &amp; Members</span>
+            <span class="nav-count" id="nav-count-members">0</span>
+          </button>
+          <button class="nav-item" data-tab="ai">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-sparkles"/></svg> AI &amp; Models</span>
+          </button>
+          <button class="nav-item" data-tab="mail">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-mail"/></svg> Mail &amp; Delivery</span>
+          </button>
+          <button class="nav-item" data-tab="storage">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-database"/></svg> External Storage</span>
+          </button>
+          <button class="nav-item" data-tab="security">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-shield"/></svg> Security &amp; Tokens</span>
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-label">Tools &amp; Resources</div>
+          <a class="nav-item" href="/editor.html?blank=1">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-edit"/></svg> Word Editor</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+          <a class="nav-item" href="/studio.html">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-code"/></svg> Developer Studio</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+          <a class="nav-item" href="/blog">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-book"/></svg> Blog &amp; Updates</span>
+          </a>
+          <a class="nav-item" href="/docs.html">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> Documentation</span>
+          </a>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="user-chip">
+            <div class="avatar" id="user-avatar">UG</div>
+            <div class="user-chip-text">
+              <strong id="user-name">Guest</strong>
+              <span id="user-role">Not signed in</span>
+            </div>
+          </div>
+          <div class="row-inline">
+            <a class="btn primary sm full" id="btn-signin-link" href="/?next=/workspace.html">Sign In / Register</a>
+            <button class="btn sm full" id="btn-signout" style="display:none;">
+              <svg class="icon icon-sm"><use href="#i-logout"/></svg> Sign Out
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Column -->
+      <div class="main-col">
+        <header class="topbar">
+          <div class="topbar-title">
+            <button class="btn sm mobile-menu-btn" id="btn-menu" aria-label="Toggle menu">
+              <svg class="icon"><use href="#i-menu"/></svg>
+            </button>
+            <h1 id="page-title">Documents</h1>
+            <span class="pill neutral" id="health-pill"><span class="dot"></span> Checking...</span>
+          </div>
+          <div class="topbar-actions">
+            <a class="btn primary sm" href="/editor.html?blank=1">
+              <svg class="icon icon-sm"><use href="#i-file-plus"/></svg> New Document
+            </a>
+            <button class="btn sm" id="btn-refresh">
+              <svg class="icon icon-sm"><use href="#i-refresh"/></svg> Refresh
+            </button>
+          </div>
+        </header>
+
+        <div class="content">
+          <!-- Signed-out banner -->
+          <section class="notice-banner" id="signed-out-banner" hidden>
+            <div>
+              <h2>You are viewing Ugadocs in local mode</h2>
+              <p>Sign in or create an account to save documents to your workspace, invite teammates, and configure AI or storage sync. Local DOCX editing still works offline.</p>
+            </div>
+            <div class="row-inline">
+              <a class="btn primary" href="/?next=/workspace.html">Sign In or Create Account</a>
+              <a class="btn" href="/editor.html?blank=1">Open Local Editor</a>
+            </div>
+          </section>
+
+          <!-- PANEL 1: Documents -->
+          <section class="panel active" id="panel-docs">
+            <div class="quick-grid">
+              <a class="quick-card" href="/editor.html?blank=1">
+                <div class="quick-icon"><svg class="icon icon-lg"><use href="#i-file-plus"/></svg></div>
+                <div>
+                  <strong>Blank Document</strong>
+                  <span>Start writing in the local-first DOCX editor immediately.</span>
+                </div>
+              </a>
+              <a class="quick-card" href="/editor.html?blank=1">
+                <div class="quick-icon blue"><svg class="icon icon-lg"><use href="#i-upload"/></svg></div>
+                <div>
+                  <strong>Open Local File</strong>
+                  <span>Import DOCX, ODT, RTF, PDF, or text directly on your device.</span>
+                </div>
+              </a>
+              <button class="quick-card" type="button" id="btn-toggle-new-template">
+                <div class="quick-icon"><svg class="icon icon-lg"><use href="#i-file-text"/></svg></div>
+                <div>
+                  <strong>New Cloud Template</strong>
+                  <span>Create a workspace document with structured <code>{{fields}}</code>.</span>
+                </div>
+              </button>
+              <a class="quick-card" href="/studio.html">
+                <div class="quick-icon warn"><svg class="icon icon-lg"><use href="#i-code"/></svg></div>
+                <div>
+                  <strong>MCP &amp; Developer Studio</strong>
+                  <span>Connect AI agents, Code Mode pipelines, and Web SDKs.</span>
+                </div>
+              </a>
+            </div>
+
+            <div class="kpis">
+              <div class="kpi">
+                <div><div class="kpi-label">Workspace Documents</div><div class="kpi-value" id="kpi-docs">0</div></div>
+                <div class="quick-icon"><svg class="icon"><use href="#i-file-text"/></svg></div>
+              </div>
+              <div class="kpi">
+                <div><div class="kpi-label">Team Members</div><div class="kpi-value" id="kpi-members">1</div></div>
+                <div class="quick-icon blue"><svg class="icon"><use href="#i-users"/></svg></div>
+              </div>
+              <div class="kpi">
+                <div><div class="kpi-label">AI Provider Mode</div><div class="kpi-value" id="kpi-ai" style="font-size:1.05rem;">BYOK</div></div>
+                <div class="quick-icon"><svg class="icon"><use href="#i-sparkles"/></svg></div>
+              </div>
+              <div class="kpi">
+                <div><div class="kpi-label">Storage Sync</div><div class="kpi-value" id="kpi-sync" style="font-size:1.05rem;">Default R2</div></div>
+                <div class="quick-icon warn"><svg class="icon"><use href="#i-database"/></svg></div>
+              </div>
+            </div>
+
+            <!-- Inline Create Template Card -->
+            <div class="card" id="new-doc-card" hidden style="margin-bottom:18px;">
+              <div class="card-head">
+                <h2><svg class="icon"><use href="#i-file-plus"/></svg> Create Workspace Document</h2>
+                <button class="btn sm" id="btn-close-new-doc">Close</button>
+              </div>
+              <label for="new-doc-title">Document Title</label>
+              <input id="new-doc-title" placeholder="e.g. Service Agreement" />
+              <label for="new-doc-content">Content (supports Markdown and {{field:type}} placeholders)</label>
+              <textarea id="new-doc-content"># Service Agreement
+
+Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:date}}.</textarea>
+              <div class="row-inline" style="margin-top:12px;">
+                <button class="btn primary" id="btn-create-doc">
+                  <svg class="icon icon-sm"><use href="#i-plus"/></svg> Create Document
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2><svg class="icon"><use href="#i-file-text"/></svg> Workspace Documents</h2>
+                <div class="search-wrap">
+                  <svg class="icon icon-sm"><use href="#i-search"/></svg>
+                  <input id="doc-search" type="search" placeholder="Search documents..." />
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Title</th><th>Fields</th><th>Revision</th><th>Updated</th><th>Actions</th></tr>
+                  </thead>
+                  <tbody id="docs-tbody">
+                    <tr><td colspan="5" class="muted">Loading workspace documents...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- PANEL 2: Team & Members -->
+          <section class="panel" id="panel-team">
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-users"/></svg> Workspace Members</h2>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Member</th><th>Role</th><th>Actions</th></tr></thead>
+                    <tbody id="members-tbody"><tr><td colspan="3" class="muted">Sign in to view members.</td></tr></tbody>
+                  </table>
+                </div>
+
+                <h3 style="margin:22px 0 8px;font-size:0.9rem;">Pending Invitations</h3>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Email</th><th>Role</th><th>Actions</th></tr></thead>
+                    <tbody id="invites-tbody"><tr><td colspan="3" class="muted">No pending invitations.</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <div class="card">
+                  <div class="card-head">
+                    <h2><svg class="icon"><use href="#i-send"/></svg> Invite Teammate</h2>
+                  </div>
+                  <p class="muted" style="margin-top:0;">Invite a colleague to the active team workspace. If Mail is configured, an invite email is dispatched automatically.</p>
+                  <label for="invite-email">Email Address</label>
+                  <input id="invite-email" type="email" placeholder="colleague@company.com" />
+                  <label for="invite-role">Workspace Role</label>
+                  <select id="invite-role">
+                    <option value="viewer">viewer (read-only)</option>
+                    <option value="commenter">commenter</option>
+                    <option value="suggester">suggester</option>
+                    <option value="editor" selected>editor</option>
+                  </select>
+                  <button class="btn primary" id="btn-send-invite" style="margin-top:12px;">
+                    <svg class="icon icon-sm"><use href="#i-send"/></svg> Send Invitation
+                  </button>
+                  <pre id="invite-result" hidden></pre>
+                </div>
+
+                <div class="card">
+                  <div class="card-head">
+                    <h2><svg class="icon"><use href="#i-plus"/></svg> Create Team Workspace</h2>
+                  </div>
+                  <p class="muted" style="margin-top:0;">Create a dedicated team workspace with shared documents, Organisational AI, mail delivery, and external storage sync.</p>
+                  <label for="new-team-name">Team or Organisation Name</label>
+                  <input id="new-team-name" placeholder="e.g. Acme Legal Operations" />
+                  <button class="btn primary" id="btn-create-team" style="margin-top:12px;">
+                    <svg class="icon icon-sm"><use href="#i-plus"/></svg> Create Team Workspace
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- PANEL 3: AI & Models -->
+          <section class="panel" id="panel-ai">
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-sparkles"/></svg> Organisational AI Endpoint</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Workspace owners can configure an HTTPS OpenAI-compatible AI endpoint for all members. Keys are encrypted at rest with AES-256-GCM.</p>
+                <label for="org-ai-url">HTTPS Base URL</label>
+                <input id="org-ai-url" placeholder="https://ai.your-org.example/v1" />
+                <label for="org-ai-model">Default Model</label>
+                <input id="org-ai-model" placeholder="e.g. gpt-4o-mini or llama-3.3-70b" />
+                <label for="org-ai-key">API Key (optional, stored encrypted server-side)</label>
+                <input id="org-ai-key" type="password" placeholder="Leave blank to keep existing key" />
+                <div class="row-inline" style="margin-top:14px;">
+                  <button class="btn primary" id="btn-save-org-ai">Save Organisational AI</button>
+                  <button class="btn danger" id="btn-clear-org-ai">Remove</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-sparkles"/></svg> Test Ugadocs AI</h2>
+                </div>
+                <label for="ai-provider">Provider</label>
+                <select id="ai-provider">
+                  <option value="org">Organisational AI (Workspace Configured)</option>
+                  <option value="gemini">Google Gemini (Personal BYOK)</option>
+                  <option value="openai">OpenAI / ChatGPT (Personal BYOK)</option>
+                  <option value="anthropic">Anthropic Claude (Personal BYOK)</option>
+                  <option value="copilot">GitHub Copilot / Models (Personal BYOK)</option>
+                  <option value="self-hosted">Self-Hosted HTTPS (Personal BYOK)</option>
+                </select>
+                <div class="field-grid">
+                  <div>
+                    <label for="ai-model">Model Override</label>
+                    <input id="ai-model" placeholder="Optional model name" />
+                  </div>
+                  <div>
+                    <label for="ai-key">Personal API Key (BYOK)</label>
+                    <input id="ai-key" type="password" placeholder="Sent per-request only" />
+                  </div>
+                </div>
+                <label for="ai-prompt">Prompt</label>
+                <textarea id="ai-prompt" style="min-height:95px;">Summarize key clauses to include in a mutual NDA.</textarea>
+                <button class="btn primary" id="btn-run-ai" style="margin-top:12px;">
+                  <svg class="icon icon-sm"><use href="#i-sparkles"/></svg> Run Prompt
+                </button>
+                <pre id="ai-output">Ready.</pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- PANEL 4: Mail & Delivery -->
+          <section class="panel" id="panel-mail">
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-mail"/></svg> Workspace Mail Configuration</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Configure outbound email for team invitations and document delivery notifications. Credentials are encrypted with AES-256-GCM.</p>
+                <div class="field-grid">
+                  <div>
+                    <label for="mail-provider">Provider</label>
+                    <select id="mail-provider">
+                      <option value="cloudflare">Cloudflare Email Service (Native, Zero API Key)</option>
+                      <option value="resend">Resend</option>
+                      <option value="postmark">Postmark</option>
+                      <option value="mailgun">Mailgun</option>
+                      <option value="webhook">Custom HTTPS Webhook Relay</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="mail-enabled">Delivery Status</label>
+                    <select id="mail-enabled">
+                      <option value="true">Enabled</option>
+                      <option value="false">Disabled</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field-grid">
+                  <div>
+                    <label for="mail-from-email">From Email</label>
+                    <input id="mail-from-email" type="email" placeholder="docs@yourdomain.com" />
+                  </div>
+                  <div>
+                    <label for="mail-from-name">From Name</label>
+                    <input id="mail-from-name" placeholder="Ugadocs Team" />
+                  </div>
+                </div>
+                <label for="mail-endpoint">Custom Endpoint URL (only for SMTP-HTTP)</label>
+                <input id="mail-endpoint" placeholder="https://mail-bridge.yourdomain.com/send" />
+                <label for="mail-key">Provider API Key</label>
+                <input id="mail-key" type="password" placeholder="Leave blank to keep existing key" />
+                <button class="btn primary" id="btn-save-mail" style="margin-top:14px;">Save Mail Settings</button>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-send"/></svg> Send Test Delivery Email</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Verify your workspace mail provider configuration by sending a live test message.</p>
+                <label for="mail-test-to">Recipient Email</label>
+                <input id="mail-test-to" type="email" placeholder="you@yourdomain.com" />
+                <button class="btn primary" id="btn-test-mail" style="margin-top:12px;">
+                  <svg class="icon icon-sm"><use href="#i-send"/></svg> Send Test Email
+                </button>
+                <pre id="mail-status-out">Configure mail settings and click "Send Test Email".</pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- PANEL 5: External Storage & Sync -->
+          <section class="panel" id="panel-storage">
+            <div class="card" style="max-width:780px;">
+              <div class="card-head">
+                <h2><svg class="icon"><use href="#i-database"/></svg> External Database &amp; Storage Sync</h2>
+                <span class="pill neutral" id="sync-status-pill">Default R2</span>
+              </div>
+              <p class="muted" style="margin-top:0;">Mirror workspace documents automatically to your organisation's own S3 bucket, external R2 bucket, Postgres HTTP endpoint, or Webhook via Cloudflare Queues. All endpoints enforce HTTPS + SSRF protection.</p>
+              <div class="field-grid">
+                <div>
+                  <label for="sync-kind">Target Type</label>
+                  <select id="sync-kind">
+                    <option value="s3">S3-Compatible Object Storage</option>
+                    <option value="r2">External Cloudflare R2</option>
+                    <option value="postgres-http">Postgres HTTP / PostgREST</option>
+                    <option value="webhook">Signed HTTPS Webhook</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="sync-enabled">Sync Status</label>
+                  <select id="sync-enabled">
+                    <option value="true">Enabled</option>
+                    <option value="false">Disabled</option>
+                  </select>
+                </div>
+              </div>
+              <label for="sync-endpoint">HTTPS Endpoint URL</label>
+              <input id="sync-endpoint" placeholder="https://storage.your-org.example/ugadocs" />
+              <div class="field-grid">
+                <div>
+                  <label for="sync-bucket">Bucket / Schema Name</label>
+                  <input id="sync-bucket" placeholder="e.g. corp-documents or public" />
+                </div>
+                <div>
+                  <label for="sync-prefix">Key Prefix (optional)</label>
+                  <input id="sync-prefix" placeholder="ugadocs/" />
+                </div>
+              </div>
+              <label for="sync-token">Auth Token / Bearer Secret (encrypted at rest)</label>
+              <input id="sync-token" type="password" placeholder="Leave blank to keep existing secret" />
+              <div class="row-inline" style="margin-top:14px;">
+                <button class="btn primary" id="btn-save-sync">Save Storage Target</button>
+                <span class="muted" id="sync-meta-text"></span>
+              </div>
+            </div>
+          </section>
+
+          <!-- PANEL 6: Security & Agent Tokens -->
+          <section class="panel" id="panel-security">
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-shield"/></svg> Domain Guardrails &amp; Policies</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Enforce domain-level membership rules, AI policies, and document limits for this workspace.</p>
+                <label for="pol-domains">Allowed Email Domains (comma-separated, blank for any)</label>
+                <input id="pol-domains" placeholder="e.g. acme.com, legal.acme.com" />
+                <label for="pol-max-mb">Max Document Size (MB)</label>
+                <input id="pol-max-mb" type="number" min="1" max="250" value="25" />
+
+                <div style="margin-top:12px;">
+                  <div class="toggle-row">
+                    <div><strong>Allow Personal BYOK AI</strong><div class="muted">Let members use personal API keys alongside Org AI</div></div>
+                    <input type="checkbox" id="pol-byok" checked />
+                  </div>
+                  <div class="toggle-row">
+                    <div><strong>Allow External Sharing</strong><div class="muted">Allow sharing documents outside workspace domains</div></div>
+                    <input type="checkbox" id="pol-ext-share" checked />
+                  </div>
+                  <div class="toggle-row">
+                    <div><strong>Require MFA Flag</strong><div class="muted">Mark workspace as requiring multi-factor authentication</div></div>
+                    <input type="checkbox" id="pol-mfa" />
+                  </div>
+                </div>
+                <button class="btn primary" id="btn-save-policies" style="margin-top:14px;">Save Workspace Policies</button>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-key"/></svg> Scoped AI Agent Tokens</h2>
+                </div>
+                <p class="muted" style="margin-top:0;">Mint least-privilege <code>ugdoc_agt_...</code> tokens for MCP clients and automation pipelines.</p>
+                <label for="agt-name">Agent Name</label>
+                <input id="agt-name" placeholder="e.g. Contract Review Bot" />
+                <div class="field-grid">
+                  <div>
+                    <label for="agt-role">RBAC Role</label>
+                    <select id="agt-role">
+                      <option value="viewer">viewer</option>
+                      <option value="commenter">commenter</option>
+                      <option value="suggester" selected>suggester</option>
+                      <option value="editor">editor</option>
+                      <option value="owner">owner</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="agt-rate">Rate Limit (/min)</label>
+                    <input id="agt-rate" type="number" value="60" min="5" max="1000" />
+                  </div>
+                </div>
+                <button class="btn primary" id="btn-mint-token" style="margin-top:12px;">
+                  <svg class="icon icon-sm"><use href="#i-key"/></svg> Mint Agent Token
+                </button>
+                <pre id="agt-new-output" hidden></pre>
+
+                <h3 style="margin:20px 0 8px;font-size:0.9rem;">Active Agent Tokens</h3>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Name</th><th>Role</th><th>Prefix</th><th>Actions</th></tr></thead>
+                    <tbody id="tokens-tbody"><tr><td colspan="4" class="muted">No active agent tokens.</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+    <script type="module">
+      import { UgadocsEcosystem } from "/sdk/ugadocs.mjs";
+
+      const TOKEN_KEY = "opendoc.hub.token";
+      const sdk = new UgadocsEcosystem({
+        baseUrl: window.location.origin,
+        workspaceId: "default",
+        apiKey: localStorage.getItem(TOKEN_KEY) || "",
+      });
+
+      let cachedDocs = [];
+      let currentWorkspaces = [];
+      let signedIn = false;
+
+      const TAB_TITLES = {
+        docs: "Documents",
+        team: "Team & Members",
+        ai: "AI & Models",
+        mail: "Mail & Delivery",
+        storage: "External Storage & Sync",
+        security: "Security & Agent Tokens",
+      };
+
+      function toast(message, type = "info") {
+        const stack = document.getElementById("toast-stack");
+        const el = document.createElement("div");
+        el.className = `toast ${type}`;
+        el.textContent = message;
+        stack.appendChild(el);
+        setTimeout(() => el.remove(), 4200);
+      }
+
+      function esc(s) {
+        return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      // Navigation
+      document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tab = btn.dataset.tab;
+          document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById(`panel-${tab}`).classList.add("active");
+          document.getElementById("page-title").textContent = TAB_TITLES[tab] || "Workspace";
+          document.getElementById("sidebar").classList.remove("open");
+        });
+      });
+
+      document.getElementById("btn-menu").addEventListener("click", () => {
+        document.getElementById("sidebar").classList.toggle("open");
+      });
+
+      // Health check
+      async function checkHealth() {
+        const pill = document.getElementById("health-pill");
+        try {
+          const r = await fetch("/health", { cache: "no-store" });
+          const h = await r.json();
+          if (r.ok && h.status === "ok") {
+            pill.className = "pill";
+            pill.innerHTML = `<span class="dot"></span> Online · v${esc(h.version || "2.0")}`;
+          } else {
+            throw new Error("unhealthy");
+          }
+        } catch {
+          pill.className = "pill warn";
+          pill.innerHTML = '<span class="dot"></span> Local Offline Mode';
+        }
+      }
+
+      // Sign out
+      document.getElementById("btn-signout").addEventListener("click", async () => {
+        await sdk.auth.logout().catch(() => {});
+        localStorage.removeItem(TOKEN_KEY);
+        sdk.apiKey = "";
+        toast("Signed out.");
+        window.location.href = "/";
+      });
+
+      // Workspace switcher
+      document.getElementById("workspace-select").addEventListener("change", (ev) => {
+        sdk.workspaceId = ev.target.value;
+        loadWorkspaceData();
+      });
+
+      document.getElementById("btn-refresh").addEventListener("click", () => boot(true));
+
+      // Toggle New Cloud Template card
+      document.getElementById("btn-toggle-new-template").addEventListener("click", () => {
+        const card = document.getElementById("new-doc-card");
+        card.hidden = !card.hidden;
+        if (!card.hidden) document.getElementById("new-doc-title").focus();
+      });
+      document.getElementById("btn-close-new-doc").addEventListener("click", () => {
+        document.getElementById("new-doc-card").hidden = true;
+      });
+
+      document.getElementById("btn-create-doc").addEventListener("click", async () => {
+        const title = document.getElementById("new-doc-title").value.trim() || "Untitled Document";
+        const content = document.getElementById("new-doc-content").value;
+        try {
+          await sdk.documents.create({ title, content });
+          document.getElementById("new-doc-title").value = "";
+          document.getElementById("new-doc-card").hidden = true;
+          toast("Document created.", "ok");
+          loadDocs();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      function renderDocs(filter = "") {
+        const tbody = document.getElementById("docs-tbody");
+        const q = filter.trim().toLowerCase();
+        const rows = q ? cachedDocs.filter((d) => (d.title || "").toLowerCase().includes(q) || (d.id || "").toLowerCase().includes(q)) : cachedDocs;
+        document.getElementById("kpi-docs").textContent = String(cachedDocs.length);
+        document.getElementById("nav-count-docs").textContent = String(cachedDocs.length);
+        if (!rows.length) {
+          tbody.innerHTML = signedIn
+            ? '<tr><td colspan="5" class="muted">No documents in this workspace yet. Create one above or open the Word Editor.</td></tr>'
+            : '<tr><td colspan="5" class="muted">Sign in to view your saved workspace documents.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows
+          .map(
+            (d) => `<tr>
+              <td>
+                <strong>${esc(d.title)}</strong>
+                <div class="muted"><code>${esc(d.id)}</code></div>
+              </td>
+              <td><span class="pill blue">${(d.fields || []).length} fields</span></td>
+              <td>v${esc(d.revision ?? 1)}</td>
+              <td class="muted">${esc((d.updatedAt || d.createdAt || "").slice(0, 19).replace("T", " ")) || "-"}</td>
+              <td>
+                <div class="row-inline">
+                  <a class="btn sm primary" href="/editor.html?room=${encodeURIComponent(d.roomId || d.id)}&document=${encodeURIComponent(d.id)}">
+                    <svg class="icon icon-sm"><use href="#i-edit"/></svg> Open
+                  </a>
+                  <button class="btn sm danger" data-del-doc="${esc(d.id)}" title="Delete document">
+                    <svg class="icon icon-sm"><use href="#i-trash"/></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>`,
+          )
+          .join("");
+
+        tbody.querySelectorAll("[data-del-doc]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            if (!confirm("Delete this document permanently?")) return;
+            try {
+              await sdk.documents.delete(btn.dataset.delDoc);
+              toast("Document deleted.", "ok");
+              loadDocs();
+            } catch (err) {
+              toast(err.message, "error");
+            }
+          });
+        });
+      }
+      document.getElementById("doc-search").addEventListener("input", (e) => renderDocs(e.target.value));
+
+      async function loadDocs() {
+        if (!signedIn) {
+          cachedDocs = [];
+          renderDocs();
+          return;
+        }
+        try {
+          const res = await sdk.documents.list();
+          cachedDocs = res.documents || [];
+          renderDocs(document.getElementById("doc-search").value);
+        } catch {
+          cachedDocs = [];
+          renderDocs();
+        }
+      }
+
+      async function loadTeam() {
+        if (!signedIn) return;
+        try {
+          const res = await sdk.workspaces.members(sdk.workspaceId);
+          const members = res.members || [];
+          const invites = res.invites || [];
+          document.getElementById("kpi-members").textContent = String(members.length || 1);
+          document.getElementById("nav-count-members").textContent = String(members.length || 1);
+
+          const mt = document.getElementById("members-tbody");
+          mt.innerHTML = members.length
+            ? members
+                .map(
+                  (m) => `<tr>
+                    <td><strong>${esc(m.name)}</strong><div class="muted">${esc(m.email)}</div></td>
+                    <td><span class="pill ${m.role === "owner" ? "" : "blue"}">${esc(m.role)}</span></td>
+                    <td>${m.role !== "owner" ? `<button class="btn sm danger" data-rm-member="${esc(m.userId || m.id)}">Remove</button>` : '<span class="muted">Owner</span>'}</td>
+                  </tr>`,
+                )
+                .join("")
+            : '<tr><td colspan="3" class="muted">Only you are in this workspace.</td></tr>';
+
+          mt.querySelectorAll("[data-rm-member]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              if (!confirm("Remove this member from the workspace?")) return;
+              try {
+                await sdk.workspaces.removeMember(sdk.workspaceId, btn.dataset.rmMember);
+                toast("Member removed.", "ok");
+                loadTeam();
+              } catch (err) {
+                toast(err.message, "error");
+              }
+            });
+          });
+
+          const it = document.getElementById("invites-tbody");
+          it.innerHTML = invites.length
+            ? invites
+                .map(
+                  (inv) => `<tr>
+                    <td><strong>${esc(inv.email)}</strong><div class="muted">Expires ${esc((inv.expiresAt || "").slice(0, 10))}</div></td>
+                    <td><span class="pill neutral">${esc(inv.role)}</span></td>
+                    <td>
+                      <div class="row-inline">
+                        <button class="btn sm" data-resend-inv="${esc(inv.id)}">Resend</button>
+                        <button class="btn sm danger" data-revoke-inv="${esc(inv.id)}">Revoke</button>
+                      </div>
+                    </td>
+                  </tr>`,
+                )
+                .join("")
+            : '<tr><td colspan="3" class="muted">No pending invitations.</td></tr>';
+
+          it.querySelectorAll("[data-resend-inv]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              btn.disabled = true;
+              try {
+                const res = await sdk.workspaces.resendInvite(sdk.workspaceId, btn.dataset.resendInv);
+                const delivered = res.emailDelivery?.delivered;
+                toast(
+                  delivered
+                    ? `Invitation resent via ${res.emailDelivery.provider}.`
+                    : "Invitation rotated; share the updated invite link.",
+                  delivered ? "ok" : "info",
+                );
+                const pre = document.getElementById("invite-result");
+                pre.hidden = false;
+                pre.textContent = `Delivery: ${delivered ? `Sent via ${res.emailDelivery.provider}` : res.emailDelivery?.error || "Link only"}\nUpdated Invite Link:\n${res.inviteUrl}`;
+                loadTeam();
+              } catch (err) {
+                toast(err.message, "error");
+                btn.disabled = false;
+              }
+            });
+          });
+
+          it.querySelectorAll("[data-revoke-inv]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              try {
+                await sdk.workspaces.revokeInvite(sdk.workspaceId, btn.dataset.revokeInv);
+                toast("Invitation revoked.", "ok");
+                loadTeam();
+              } catch (err) {
+                toast(err.message, "error");
+              }
+            });
+          });
+        } catch {
+          // Non-owner or personal workspace
+        }
+      }
+
+      async function loadEnterpriseSettings() {
+        if (!signedIn) return;
+        const ws = currentWorkspaces.find((w) => w.id === sdk.workspaceId);
+        document.getElementById("kpi-ai").textContent = ws?.orgAiConfigured ? "Org AI" : "BYOK";
+
+        // Mail
+        try {
+          const m = await sdk.workspaces.getMail(sdk.workspaceId);
+          if (m?.mail) {
+            document.getElementById("mail-provider").value = m.mail.provider || "resend";
+            document.getElementById("mail-enabled").value = m.mail.enabled ? "true" : "false";
+            document.getElementById("mail-from-email").value = m.mail.fromEmail || "";
+            document.getElementById("mail-from-name").value = m.mail.fromName || "";
+            document.getElementById("mail-endpoint").value = m.mail.endpointUrl || "";
+          }
+        } catch {}
+
+        // Storage target
+        try {
+          const s = await sdk.workspaces.getStorageTarget(sdk.workspaceId);
+          const pill = document.getElementById("sync-status-pill");
+          const kpiSync = document.getElementById("kpi-sync");
+          if (s?.storageTarget) {
+            const st = s.storageTarget;
+            document.getElementById("sync-kind").value = st.kind || "s3";
+            document.getElementById("sync-enabled").value = st.enabled ? "true" : "false";
+            document.getElementById("sync-endpoint").value = st.endpointUrl || "";
+            document.getElementById("sync-bucket").value = st.bucketOrSchema || "";
+            document.getElementById("sync-prefix").value = st.prefix || "";
+            pill.textContent = st.enabled ? `${st.kind} (Enabled)` : `${st.kind} (Disabled)`;
+            pill.className = `pill ${st.enabled ? "" : "neutral"}`;
+            kpiSync.textContent = st.enabled ? st.kind : "Default R2";
+            document.getElementById("sync-meta-text").textContent = st.lastSyncAt
+              ? `Last sync: ${st.lastSyncStatus || "ok"} at ${st.lastSyncAt.slice(0, 19).replace("T", " ")}`
+              : "";
+          } else {
+            pill.textContent = "Default R2";
+            pill.className = "pill neutral";
+            kpiSync.textContent = "Default R2";
+            document.getElementById("sync-meta-text").textContent = "";
+          }
+        } catch {}
+
+        // Policies
+        try {
+          const p = await sdk.workspaces.getPolicies(sdk.workspaceId);
+          if (p?.policies) {
+            document.getElementById("pol-domains").value = (p.policies.allowedEmailDomains || []).join(", ");
+            document.getElementById("pol-max-mb").value = p.policies.maxDocumentSizeMb ?? 25;
+            document.getElementById("pol-byok").checked = p.policies.allowPersonalByok !== false;
+            document.getElementById("pol-ext-share").checked = p.policies.allowExternalSharing !== false;
+            document.getElementById("pol-mfa").checked = Boolean(p.policies.requireMfa);
+          }
+        } catch {}
+
+        // Agent tokens
+        try {
+          const t = await sdk.auth.listAgentTokens();
+          const tokens = t.tokens || [];
+          const tbody = document.getElementById("tokens-tbody");
+          tbody.innerHTML = tokens.length
+            ? tokens
+                .map(
+                  (tok) => `<tr>
+                    <td><strong>${esc(tok.name)}</strong></td>
+                    <td><span class="pill blue">${esc(tok.role)}</span></td>
+                    <td><code>${esc(tok.prefix || tok.id?.slice(0, 12))}</code></td>
+                    <td><button class="btn sm danger" data-revoke-tok="${esc(tok.id)}">Revoke</button></td>
+                  </tr>`,
+                )
+                .join("")
+            : '<tr><td colspan="4" class="muted">No active agent tokens.</td></tr>';
+
+          tbody.querySelectorAll("[data-revoke-tok]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              try {
+                await sdk.auth.revokeAgentToken(btn.dataset.revokeTok);
+                toast("Agent token revoked.", "ok");
+                loadEnterpriseSettings();
+              } catch (err) {
+                toast(err.message, "error");
+              }
+            });
+          });
+        } catch {}
+      }
+
+      async function loadWorkspaceData() {
+        await Promise.all([loadDocs(), loadTeam(), loadEnterpriseSettings()]);
+      }
+
+      // Team actions
+      document.getElementById("btn-create-team").addEventListener("click", async () => {
+        const name = document.getElementById("new-team-name").value.trim();
+        if (name.length < 2) { toast("Enter a team name (2+ characters).", "error"); return; }
+        try {
+          const res = await sdk.workspaces.create({ name });
+          document.getElementById("new-team-name").value = "";
+          toast(`Team "${res.workspace.name}" created.`, "ok");
+          await boot();
+          document.getElementById("workspace-select").value = res.workspace.id;
+          sdk.workspaceId = res.workspace.id;
+          loadWorkspaceData();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      document.getElementById("btn-send-invite").addEventListener("click", async () => {
+        const email = document.getElementById("invite-email").value.trim();
+        const role = document.getElementById("invite-role").value;
+        if (!email) { toast("Enter a teammate email address.", "error"); return; }
+        try {
+          const res = await sdk.workspaces.invite(sdk.workspaceId, { email, role });
+          document.getElementById("invite-email").value = "";
+          const pre = document.getElementById("invite-result");
+          pre.hidden = false;
+          const delivered = res.emailDelivery?.delivered;
+          const provider = res.emailDelivery?.provider || "cloudflare";
+          pre.textContent = `Email Delivery: ${delivered ? `Sent via ${provider}${res.emailDelivery.messageId ? ` (${res.emailDelivery.messageId})` : ""}` : res.emailDelivery?.error || "Not sent (share link manually)"}\nInvite Link:\n${res.inviteUrl || JSON.stringify(res, null, 2)}`;
+          toast(delivered ? `Invitation emailed to ${email} via ${provider}.` : "Invitation created (copy link below).", "ok");
+          loadTeam();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      // Org AI & Test AI
+      document.getElementById("btn-save-org-ai").addEventListener("click", async () => {
+        try {
+          const baseUrl = document.getElementById("org-ai-url").value.trim();
+          const model = document.getElementById("org-ai-model").value.trim();
+          const apiKey = document.getElementById("org-ai-key").value.trim();
+          await sdk.workspaces.setOrgAi(sdk.workspaceId, { baseUrl, model, ...(apiKey ? { apiKey } : {}) });
+          document.getElementById("org-ai-key").value = "";
+          toast("Organisational AI saved.", "ok");
+          boot();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      document.getElementById("btn-clear-org-ai").addEventListener("click", async () => {
+        try {
+          await sdk.workspaces.setOrgAi(sdk.workspaceId, { baseUrl: null, model: null, apiKey: null });
+          document.getElementById("org-ai-url").value = "";
+          document.getElementById("org-ai-model").value = "";
+          toast("Organisational AI cleared.", "ok");
+          boot();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      document.getElementById("btn-run-ai").addEventListener("click", async () => {
+        const out = document.getElementById("ai-output");
+        out.textContent = "Running prompt...";
+        try {
+          const res = await sdk.ai.complete(
+            {
+              provider: document.getElementById("ai-provider").value,
+              model: document.getElementById("ai-model").value.trim() || undefined,
+              workspaceId: sdk.workspaceId,
+              purpose: "draft",
+              messages: [{ role: "user", content: document.getElementById("ai-prompt").value }],
+            },
+            { providerApiKey: document.getElementById("ai-key").value.trim() || undefined },
+          );
+          out.textContent = `[${res.provider} · ${res.model}]\n\n${res.choices?.[0]?.message?.content || ""}`;
+        } catch (err) {
+          out.textContent = `Error: ${err.message}`;
+        }
+      });
+
+      // Mail
+      document.getElementById("btn-save-mail").addEventListener("click", async () => {
+        try {
+          const apiKey = document.getElementById("mail-key").value.trim();
+          await sdk.workspaces.setMail(sdk.workspaceId, {
+            provider: document.getElementById("mail-provider").value,
+            enabled: document.getElementById("mail-enabled").value === "true",
+            fromEmail: document.getElementById("mail-from-email").value.trim(),
+            fromName: document.getElementById("mail-from-name").value.trim(),
+            endpointUrl: document.getElementById("mail-endpoint").value.trim() || null,
+            ...(apiKey ? { apiKey } : {}),
+          });
+          document.getElementById("mail-key").value = "";
+          toast("Mail settings saved.", "ok");
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      document.getElementById("btn-test-mail").addEventListener("click", async () => {
+        const to = document.getElementById("mail-test-to").value.trim();
+        const out = document.getElementById("mail-status-out");
+        if (!to) { toast("Enter a recipient email.", "error"); return; }
+        out.textContent = "Sending test email...";
+        try {
+          const res = await sdk.workspaces.testMail(sdk.workspaceId, to);
+          out.textContent = JSON.stringify(res, null, 2);
+          toast("Test email dispatched.", "ok");
+        } catch (err) {
+          out.textContent = `Error: ${err.message}`;
+          toast(err.message, "error");
+        }
+      });
+
+      // Storage Sync
+      document.getElementById("btn-save-sync").addEventListener("click", async () => {
+        try {
+          const authToken = document.getElementById("sync-token").value.trim();
+          await sdk.workspaces.setStorageTarget(sdk.workspaceId, {
+            kind: document.getElementById("sync-kind").value,
+            enabled: document.getElementById("sync-enabled").value === "true",
+            endpointUrl: document.getElementById("sync-endpoint").value.trim(),
+            bucketOrSchema: document.getElementById("sync-bucket").value.trim(),
+            prefix: document.getElementById("sync-prefix").value.trim() || null,
+            ...(authToken ? { authToken } : {}),
+          });
+          document.getElementById("sync-token").value = "";
+          toast("External storage target saved.", "ok");
+          loadEnterpriseSettings();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      // Policies
+      document.getElementById("btn-save-policies").addEventListener("click", async () => {
+        try {
+          const domains = document.getElementById("pol-domains").value
+            .split(",")
+            .map((d) => d.trim().toLowerCase())
+            .filter(Boolean);
+          await sdk.workspaces.setPolicies(sdk.workspaceId, {
+            allowedEmailDomains: domains,
+            maxDocumentSizeMb: Number(document.getElementById("pol-max-mb").value || 25),
+            allowPersonalByok: document.getElementById("pol-byok").checked,
+            allowExternalSharing: document.getElementById("pol-ext-share").checked,
+            requireMfa: document.getElementById("pol-mfa").checked,
+          });
+          toast("Workspace policies saved.", "ok");
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      // Agent Token Mint
+      document.getElementById("btn-mint-token").addEventListener("click", async () => {
+        const name = document.getElementById("agt-name").value.trim() || "Ugadocs Agent";
+        try {
+          const res = await sdk.auth.createAgentToken({
+            name,
+            role: document.getElementById("agt-role").value,
+            rateLimitPerMin: Number(document.getElementById("agt-rate").value || 60),
+            workspaceId: sdk.workspaceId,
+          });
+          document.getElementById("agt-name").value = "";
+          const pre = document.getElementById("agt-new-output");
+          pre.hidden = false;
+          pre.textContent = `Token (shown once):\n${res.token || JSON.stringify(res, null, 2)}`;
+          toast("Agent token minted.", "ok");
+          loadEnterpriseSettings();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+
+      async function boot(notify = false) {
+        checkHealth();
+        try {
+          const me = await sdk.auth.me();
+          const p = me?.principal;
+          signedIn = Boolean(p && p.kind !== "anonymous");
+          if (signedIn) {
+            document.getElementById("signed-out-banner").hidden = true;
+            document.getElementById("btn-signin-link").style.display = "none";
+            document.getElementById("btn-signout").style.display = "inline-flex";
+            document.getElementById("user-name").textContent = p.name || "Ugadocs User";
+            document.getElementById("user-role").textContent = `${p.platformRole || p.role || "member"} · ${p.kind}`;
+            document.getElementById("user-avatar").textContent = (p.name || "UG").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "UG";
+
+            currentWorkspaces = me.workspaces || (await sdk.workspaces.list().then((r) => r.workspaces).catch(() => []));
+            const sel = document.getElementById("workspace-select");
+            if (currentWorkspaces.length) {
+              const joinedId = new URLSearchParams(window.location.search).get("joined") || "";
+              const prev = sel.value;
+              sel.innerHTML = "";
+              for (const ws of currentWorkspaces) {
+                const opt = document.createElement("option");
+                opt.value = ws.id;
+                opt.textContent = `${ws.name} (${ws.kind})`;
+                sel.appendChild(opt);
+              }
+              if (joinedId && currentWorkspaces.some((w) => w.id === joinedId)) {
+                sel.value = joinedId;
+                const joinedWs = currentWorkspaces.find((w) => w.id === joinedId);
+                toast(`Welcome to ${joinedWs?.name || "your team workspace"}!`, "ok");
+              } else {
+                sel.value = currentWorkspaces.some((w) => w.id === prev) ? prev : currentWorkspaces[0].id;
+              }
+              sdk.workspaceId = sel.value;
+            }
+            await loadWorkspaceData();
+          } else {
+            document.getElementById("signed-out-banner").hidden = false;
+            document.getElementById("btn-signin-link").style.display = "inline-flex";
+            document.getElementById("btn-signout").style.display = "none";
+            renderDocs();
+          }
+          if (notify) toast("Workspace refreshed.", "ok");
+        } catch {
+          signedIn = false;
+          document.getElementById("signed-out-banner").hidden = false;
+          renderDocs();
+        }
+      }
+
+      boot();
+    </script>
+  </body>
 </html>

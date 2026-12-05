@@ -100,6 +100,7 @@ export function migrationFiles(): string[] {
     "0003_workspaces_teams_org_ai.sql",
     "0004_enterprise_team_controls.sql",
     "0005_cms_blog_and_changelog.sql",
+    "0006_cloudflare_email_provider.sql",
   ];
 }
 
