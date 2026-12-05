@@ -385,10 +385,10 @@
           <button class="nav-item" data-tab="ai">
             <span class="nav-item-left"><svg class="icon"><use href="#i-sparkles"/></svg> AI &amp; Models</span>
           </button>
-          <button class="nav-item" data-tab="mail">
+          <button class="nav-item" data-tab="mail" data-owner-only="true">
             <span class="nav-item-left"><svg class="icon"><use href="#i-mail"/></svg> Mail &amp; Delivery</span>
           </button>
-          <button class="nav-item" data-tab="storage">
+          <button class="nav-item" data-tab="storage" data-owner-only="true">
             <span class="nav-item-left"><svg class="icon"><use href="#i-database"/></svg> External Storage</span>
           </button>
           <button class="nav-item" data-tab="security">
@@ -498,7 +498,7 @@
           <!-- TAB 2: AI & Models -->
           <section class="panel" id="panel-ai">
             <div class="grid">
-              <div class="card">
+              <div class="card" id="owner-org-ai-card" data-owner-only="true">
                 <div class="card-head">
                   <h2><svg class="icon"><use href="#i-sparkles"/></svg> Company AI Setup (Owners)</h2>
                 </div>
@@ -658,7 +658,7 @@
           <!-- TAB 5: Security & Access Keys -->
           <section class="panel" id="panel-security">
             <div class="grid">
-              <div class="card">
+              <div class="card" id="owner-policies-card" data-owner-only="true">
                 <div class="card-head">
                   <h2><svg class="icon"><use href="#i-shield"/></svg> Workspace Safety Rules</h2>
                 </div>
@@ -898,8 +898,30 @@ const { document: doc } = await ugadocs.documents.create({
   content: "Hello {{full_name}}!",
 });`;
 
+      let workspaceList = [];
+
+      function applyOwnerVisibility() {
+        const ws = workspaceList.find((w) => w.id === sdk.workspaceId);
+        const isOwner = Boolean(ws && ws.role === "owner");
+        document.querySelectorAll("[data-owner-only]").forEach((el) => {
+          el.hidden = !isOwner;
+        });
+        const badge = document.getElementById("health-badge");
+        if (badge && ws) {
+          badge.textContent = isOwner ? "Owner" : `Member (${ws.role})`;
+          badge.className = `pill ${isOwner ? "" : "blue"}`;
+        }
+        // If user was on an owner-only tab and switched to a team where they are a member, move to Agents tab
+        const activeTab = document.querySelector(".nav-item.active");
+        if (activeTab && activeTab.hidden) {
+          document.querySelector('.nav-item[data-tab="agents"]')?.click();
+        }
+        return isOwner;
+      }
+
       document.getElementById("workspace-select").addEventListener("change", (ev) => {
         sdk.workspaceId = ev.target.value;
+        applyOwnerVisibility();
         loadStudioSettings();
         refreshDocs();
       });
@@ -940,41 +962,44 @@ const { document: doc } = await ugadocs.documents.create({
       }
 
       async function loadStudioSettings() {
-        try {
-          const m = await sdk.workspaces.getMail(sdk.workspaceId);
-          if (m?.mail) {
-            document.getElementById("mail-provider").value = m.mail.provider || "cloudflare";
-            document.getElementById("mail-enabled").value = m.mail.enabled ? "true" : "false";
-            document.getElementById("mail-from-email").value = m.mail.fromEmail || "";
-            document.getElementById("mail-from-name").value = m.mail.fromName || "";
-            document.getElementById("mail-endpoint").value = m.mail.endpointUrl || "";
-          }
-        } catch {}
+        const isOwner = applyOwnerVisibility();
+        if (isOwner) {
+          try {
+            const m = await sdk.workspaces.getMail(sdk.workspaceId);
+            if (m?.mail) {
+              document.getElementById("mail-provider").value = m.mail.provider || "cloudflare";
+              document.getElementById("mail-enabled").value = m.mail.enabled ? "true" : "false";
+              document.getElementById("mail-from-email").value = m.mail.fromEmail || "";
+              document.getElementById("mail-from-name").value = m.mail.fromName || "";
+              document.getElementById("mail-endpoint").value = m.mail.endpointUrl || "";
+            }
+          } catch {}
 
-        try {
-          const s = await sdk.workspaces.getStorageTarget(sdk.workspaceId);
-          const pill = document.getElementById("sync-status-pill");
-          if (s?.storageTarget) {
-            const st = s.storageTarget;
-            document.getElementById("sync-kind").value = st.kind || "s3-compatible";
-            document.getElementById("sync-enabled").value = st.enabled ? "true" : "false";
-            document.getElementById("sync-endpoint").value = st.endpointUrl || "";
-            document.getElementById("sync-bucket").value = st.bucketOrSchema || "";
-            document.getElementById("sync-prefix").value = st.prefix || "";
-            pill.textContent = st.enabled ? "Connected" : "Paused";
-            pill.className = `pill ${st.enabled ? "" : "neutral"}`;
-            document.getElementById("sync-meta-text").textContent = st.lastSyncAt ? `Last backup: ${st.lastSyncStatus || "ok"}` : "";
-          }
-        } catch {}
+          try {
+            const s = await sdk.workspaces.getStorageTarget(sdk.workspaceId);
+            const pill = document.getElementById("sync-status-pill");
+            if (s?.storageTarget) {
+              const st = s.storageTarget;
+              document.getElementById("sync-kind").value = st.kind || "s3-compatible";
+              document.getElementById("sync-enabled").value = st.enabled ? "true" : "false";
+              document.getElementById("sync-endpoint").value = st.endpointUrl || "";
+              document.getElementById("sync-bucket").value = st.bucketOrSchema || "";
+              document.getElementById("sync-prefix").value = st.prefix || "";
+              pill.textContent = st.enabled ? "Connected" : "Paused";
+              pill.className = `pill ${st.enabled ? "" : "neutral"}`;
+              document.getElementById("sync-meta-text").textContent = st.lastSyncAt ? `Last backup: ${st.lastSyncStatus || "ok"}` : "";
+            }
+          } catch {}
 
-        try {
-          const p = await sdk.workspaces.getPolicies(sdk.workspaceId);
-          if (p?.policies) {
-            document.getElementById("pol-domains").value = (p.policies.allowedEmailDomains || []).join(", ");
-            document.getElementById("pol-byok").checked = p.policies.allowPersonalByok !== false;
-            document.getElementById("pol-public").checked = p.policies.allowPublicLinks !== false;
-          }
-        } catch {}
+          try {
+            const p = await sdk.workspaces.getPolicies(sdk.workspaceId);
+            if (p?.policies) {
+              document.getElementById("pol-domains").value = (p.policies.allowedEmailDomains || []).join(", ");
+              document.getElementById("pol-byok").checked = p.policies.allowPersonalByok !== false;
+              document.getElementById("pol-public").checked = p.policies.allowPublicLinks !== false;
+            }
+          } catch {}
+        }
 
         try {
           const t = await sdk.auth.listAgentTokens();
@@ -1179,18 +1204,19 @@ const { document: doc } = await ugadocs.documents.create({
           const p = me?.principal;
           if (p && p.kind !== "anonymous") {
             document.getElementById("access-status").textContent = `Signed in as ${p.name}`;
-            const workspaces = me.workspaces || [];
+            workspaceList = me.workspaces || [];
             const sel = document.getElementById("workspace-select");
-            if (workspaces.length) {
+            if (workspaceList.length) {
               sel.innerHTML = "";
-              for (const ws of workspaces) {
+              for (const ws of workspaceList) {
                 const opt = document.createElement("option");
                 opt.value = ws.id;
-                opt.textContent = ws.kind === "team" ? `${ws.name} (Team)` : `${ws.name} (Personal)`;
+                opt.textContent = ws.kind === "team" ? `${ws.name} (Team · ${ws.role})` : `${ws.name} (Personal)`;
                 sel.appendChild(opt);
               }
               sdk.workspaceId = sel.value;
             }
+            applyOwnerVisibility();
             await loadStudioSettings();
             await refreshDocs();
           } else {

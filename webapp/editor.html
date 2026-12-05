@@ -310,6 +310,8 @@
       <div class="controls" inert data-boot-inert>
         <!-- Row 1, with the title: what STATE this document is in. -->
         <div class="controls-doc">
+          <a id="ugBackToDashboard" href="/workspace.html" title="Back to Dashboard" style="display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:8px;border:1px solid #d5dcd8;background:#fff;color:#17221d;font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap;">&#8592; Dashboard</a>
+          <button id="ugEditorShareBtn" type="button" title="Share this document by email or domain" style="display:inline-flex;align-items:center;gap:5px;padding:4px 13px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;">Share</button>
           <span id="documentState" class="document-state" data-state="opened" aria-live="polite">
             <span class="ms" aria-hidden="true">check_circle</span>
             <span data-i18n="documentState.opened" id="documentStateText">Opened</span>
@@ -5145,5 +5147,107 @@
     <!-- Chrome that binds to markup and needs no editor state: the header's
          editing-mode selector, the status line's hover text, Alt key tips. -->
     <script type="module" src="./src/chrome_wiring.mjs"></script>
+    <dialog id="ugShareDialog" style="border:1px solid #dfe6e2;border-radius:14px;padding:0;width:min(480px,calc(100% - 28px));box-shadow:0 20px 55px rgba(17,25,21,0.22);font-family:Inter,system-ui,sans-serif;color:#111915;">
+      <div style="padding:18px 22px;border-bottom:1px solid #eef2f0;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <strong style="font-size:16px;">Share Document</strong>
+        <button id="ugShareClose" type="button" aria-label="Close" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:#5c6b63;line-height:1;">&times;</button>
+      </div>
+      <div style="padding:18px 22px;">
+        <p id="ugShareDocLabel" style="margin:0 0 14px;font-size:13px;color:#5c6b63;">Invite people by email or allow everyone on a company domain to open this document.</p>
+        <label for="ugShareEmails" style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">Invite by Email (comma-separated)</label>
+        <input id="ugShareEmails" type="text" placeholder="ada@company.com, bob@company.com" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
+        <label for="ugShareDomain" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Or Allow a Company Domain (optional)</label>
+        <input id="ugShareDomain" type="text" placeholder="e.g. company.com" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
+        <label for="ugShareRole" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Permission</label>
+        <select id="ugShareRole" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;background:#fff;box-sizing:border-box;">
+          <option value="viewer" selected>Can View (read only)</option>
+          <option value="commenter">Can Comment</option>
+          <option value="suggester">Can Suggest Edits</option>
+          <option value="editor">Can Edit</option>
+        </select>
+        <label for="ugShareNote" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Personal Note (optional)</label>
+        <input id="ugShareNote" type="text" placeholder="Please review this document." style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
+        <div id="ugShareStatus" style="margin-top:12px;font-size:12.5px;color:#176b45;min-height:18px;word-break:break-all;"></div>
+        <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+          <button id="ugShareCopyBtn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #dfe6e2;background:#fff;color:#111915;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Copy Link</button>
+          <button id="ugShareSubmit" type="button" style="padding:8px 16px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Send Invite &amp; Share</button>
+        </div>
+      </div>
+    </dialog>
+    <script type="module">
+      (function wireUgadocsShare() {
+        const shareBtn = document.getElementById("ugEditorShareBtn");
+        const dlg = document.getElementById("ugShareDialog");
+        const closeBtn = document.getElementById("ugShareClose");
+        const submitBtn = document.getElementById("ugShareSubmit");
+        const copyBtn = document.getElementById("ugShareCopyBtn");
+        const statusEl = document.getElementById("ugShareStatus");
+        if (!shareBtn || !dlg) return;
+        let lastShareUrl = window.location.href;
+        const getToken = () => { try { return localStorage.getItem("opendoc.hub.token") || ""; } catch { return ""; } };
+        shareBtn.addEventListener("click", () => { statusEl.textContent = ""; statusEl.style.color = "#176b45"; dlg.showModal(); });
+        closeBtn.addEventListener("click", () => dlg.close());
+        copyBtn.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(lastShareUrl); statusEl.style.color = "#176b45"; statusEl.textContent = "Share link copied to clipboard."; }
+          catch { statusEl.textContent = lastShareUrl; }
+        });
+        submitBtn.addEventListener("click", async () => {
+          const token = getToken();
+          if (!token) {
+            statusEl.style.color = "#c73532";
+            statusEl.innerHTML = 'Please <a href="/?next=' + encodeURIComponent(window.location.pathname + window.location.search) + '" style="color:#176b45;font-weight:600;">sign in</a> to share documents by email or domain.';
+            return;
+          }
+          const emails = document.getElementById("ugShareEmails").value.split(/[,\s]+/).map((e) => e.trim()).filter(Boolean);
+          const domain = document.getElementById("ugShareDomain").value.trim();
+          const role = document.getElementById("ugShareRole").value;
+          const message = document.getElementById("ugShareNote").value.trim();
+          submitBtn.disabled = true;
+          statusEl.style.color = "#5c6b63";
+          statusEl.textContent = "Sharing document...";
+          try {
+            const headers = { "Content-Type": "application/json", Authorization: "Bearer " + token };
+            let docId = new URLSearchParams(window.location.search).get("document") || "";
+            if (!docId) {
+              const titleInput = document.getElementById("docTitle");
+              const title = (titleInput && titleInput.value.trim()) || "Shared Document";
+              const meRes = await fetch("/api/auth/me", { headers }).then((r) => r.json());
+              const wsId = meRes?.workspaces?.[0]?.id || "default";
+              const createRes = await fetch("/api/v1/documents?workspaceId=" + encodeURIComponent(wsId), {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ title, content: "# " + title }),
+              }).then((r) => r.json());
+              if (!createRes?.document?.id) throw new Error(createRes?.error?.message || "Could not save document before sharing.");
+              docId = createRes.document.id;
+              const nextUrl = "/editor.html?room=" + encodeURIComponent(createRes.document.roomId || docId) + "&document=" + encodeURIComponent(docId);
+              window.history.replaceState({}, "", nextUrl);
+            }
+            const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId) + "/share", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ emails, domain: domain || undefined, role, message: message || undefined, enableLink: true }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error?.message || "Could not share document.");
+            lastShareUrl = data.documentUrl || window.location.href;
+            const sentCount = (data.emailed || []).filter((x) => x.delivered).length;
+            const parts = [];
+            if (emails.length) parts.push("Emailed " + sentCount + "/" + emails.length + " recipient" + (emails.length === 1 ? "" : "s"));
+            if (data.domain) parts.push("Allowed domain " + data.domain);
+            if (!parts.length) parts.push("Share link enabled");
+            statusEl.style.color = "#176b45";
+            statusEl.textContent = parts.join(" · ") + ". Link ready to copy.";
+            document.getElementById("ugShareEmails").value = "";
+            document.getElementById("ugShareDomain").value = "";
+          } catch (err) {
+            statusEl.style.color = "#c73532";
+            statusEl.textContent = err.message;
+          } finally {
+            submitBtn.disabled = false;
+          }
+        });
+      })();
+    </script>
   </body>
 </html>

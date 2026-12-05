@@ -1388,7 +1388,9 @@ app.get("/api/v1/workspaces/:id/policies", async (c) => {
   const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
   if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
   const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
-  if (!role) return c.json(buildError("workspace_access_denied", "authorization", "No access to this workspace."), 403);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can view team safety rules and policies."), 403);
+  }
   const p = await db.getWorkspacePolicy(ws.id);
   return c.json({
     policies: p
@@ -1633,6 +1635,130 @@ app.post("/api/v1/documents/:id/deliver", async (c) => {
     })
     .catch(() => undefined);
   return c.json({ delivery: logged, documentUrl: docUrl }, sent.delivered ? 200 : 502);
+});
+
+app.post("/api/v1/documents/:id/share", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!docGate.ok) return docGate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    emails?: string[];
+    domain?: string;
+    role?: EmbedRole;
+    message?: string;
+    enableLink?: boolean;
+  };
+  const db = store(c.env);
+  const ws = await db.getWorkspaceById(docGate.document.workspace_id);
+  const shareRole = delegableRole(body.role || "viewer", docGate.role);
+  const origin = new URL(c.req.url).origin;
+  const docUrl = `${origin}/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}`;
+
+  const emails = Array.isArray(body.emails)
+    ? body.emails.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))
+    : [];
+  const rawDomain = (body.domain || "").trim().toLowerCase().replace(/^@+/, "");
+  const validDomain = rawDomain && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain) ? rawDomain : "";
+
+  if (!emails.length && !validDomain && !body.enableLink) {
+    return c.json(
+      buildError("share_target_required", "validation", "Enter at least one email address, a domain (e.g. company.com), or enable link sharing."),
+      400,
+    );
+  }
+
+  // Enable document link access at the requested (clamped) role so invited readers can open it cleanly
+  if (body.enableLink || validDomain || emails.length) {
+    const currentPublic = docGate.document.public_role as EmbedRole | null;
+    if (!currentPublic || roleRank(currentPublic) < roleRank(shareRole)) {
+      await documentsService(c.env).updateDocument(
+        docGate.document.id,
+        { publicRole: shareRole, actor: gate.principal.name },
+        { workspaceId: docGate.document.workspace_id },
+      );
+    }
+  }
+
+  // If a domain was provided and caller is workspace owner, also record it on workspace domain guardrails
+  const wsRole = ws ? await effectiveWorkspaceRole(db, gate.principal, ws.id) : null;
+  let domainAdded = false;
+  if (validDomain && ws && wsRole === "owner") {
+    const existingPolicy = await db.getWorkspacePolicy(ws.id);
+    const prevDomains: string[] = existingPolicy ? JSON.parse(existingPolicy.allowed_email_domains_json || "[]") : [];
+    const merged = Array.from(new Set([...prevDomains, validDomain]));
+    await db.upsertWorkspacePolicy({
+      workspaceId: ws.id,
+      allowedEmailDomains: merged,
+      allowPublicLinks: existingPolicy ? Boolean(existingPolicy.allow_public_links) : true,
+      allowPersonalByok: existingPolicy ? Boolean(existingPolicy.allow_personal_byok) : true,
+      requireEncryption: existingPolicy ? Boolean(existingPolicy.require_encryption) : false,
+      syncRetentionDays: existingPolicy?.sync_retention_days ?? 90,
+      updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
+    });
+    domainAdded = true;
+  }
+
+  // Send individual invitation emails via Cloudflare Email Service (or workspace mail)
+  const emailed: Array<{ email: string; delivered: boolean; inviteUrl: string; error?: string }> = [];
+  for (const email of emails.slice(0, 20)) {
+    let targetUrl = `${origin}/?next=${encodeURIComponent(`/editor.html?room=${docGate.document.room_id}&document=${docGate.document.id}`)}`;
+    // If this is a team workspace and caller is owner, also mint a real team invite token so accepting joins them!
+    if (ws && ws.kind === "team" && wsRole === "owner") {
+      const rawToken = randomId("ugdoc_inv", 24);
+      const tokenHash = await sha256Hex(rawToken);
+      const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+      await db.createWorkspaceInvite({
+        workspaceId: ws.id,
+        email,
+        role: shareRole,
+        tokenHash,
+        invitedBy: gate.principal.id,
+        expiresAt,
+      });
+      targetUrl = `${origin}/?invite=${encodeURIComponent(rawToken)}&next=${encodeURIComponent(`/editor.html?room=${docGate.document.room_id}&document=${docGate.document.id}`)}`;
+    }
+    const tpl = renderDocumentDeliveryEmail({
+      workspaceName: ws?.name || "Ugadocs",
+      senderName: gate.principal.name,
+      documentTitle: docGate.document.title,
+      documentUrl: targetUrl,
+      message: body.message?.trim() || `You have been invited (${shareRole}) to open "${docGate.document.title}".`,
+    });
+    const sent = await dispatchWorkspaceEmail(c.env, db, docGate.document.workspace_id, {
+      to: [email],
+      subject: tpl.subject,
+      html: tpl.html,
+      text: tpl.text,
+    });
+    emailed.push({
+      email,
+      delivered: Boolean(sent?.delivered),
+      inviteUrl: targetUrl,
+      ...(sent?.error ? { error: sent.error } : {}),
+    });
+  }
+
+  await db
+    .recordAudit({
+      workspaceId: docGate.document.workspace_id,
+      documentId: docGate.document.id,
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "document.shared",
+      detail: { title: docGate.document.title, emails, domain: validDomain || null, role: shareRole },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+
+  return c.json({
+    shared: true,
+    role: shareRole,
+    documentUrl: docUrl,
+    domain: validDomain || null,
+    domainAdded,
+    emailed,
+  });
 });
 
 app.get("/api/v1/documents/:id/deliveries", async (c) => {

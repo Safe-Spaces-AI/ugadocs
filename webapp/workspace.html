@@ -513,6 +513,10 @@
             <span class="nav-item-left"><svg class="icon"><use href="#i-activity"/></svg> Activity &amp; Views</span>
             <span class="nav-count" id="nav-count-activity">0</span>
           </button>
+          <button class="nav-item" data-tab="profile">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-users"/></svg> My Profile &amp; Teams</span>
+            <span class="nav-count" id="nav-count-teams">1</span>
+          </button>
         </div>
 
         <div class="nav-section">
@@ -534,7 +538,7 @@
         </div>
 
         <div class="sidebar-footer">
-          <div class="user-chip">
+          <div class="user-chip" id="profile-chip-btn" role="button" tabindex="0" title="View your profile and teams" style="cursor:pointer;padding:6px;margin:-6px -6px 8px;border-radius:8px;">
             <div class="avatar" id="user-avatar">UG</div>
             <div class="user-chip-text">
               <strong id="user-name">Guest</strong>
@@ -774,6 +778,36 @@ Start writing your document here.</textarea>
               </div>
             </div>
           </section>
+          <!-- PANEL 4: My Profile & Teams -->
+          <section class="panel" id="panel-profile">
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-users"/></svg> Your Account</h2>
+                </div>
+                <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">
+                  <div class="avatar" id="profile-avatar" style="width:48px;height:48px;font-size:1.05rem;">UG</div>
+                  <div>
+                    <strong id="profile-name" style="font-size:1.05rem;display:block;">Guest</strong>
+                    <span class="muted" id="profile-email">Not signed in</span>
+                  </div>
+                </div>
+                <div class="muted" id="profile-summary">Sign in to view your account details and team memberships.</div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-users"/></svg> Teams &amp; Workspaces You Are In</h2>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Workspace / Team</th><th>Type</th><th>Your Role</th><th>Action</th></tr></thead>
+                    <tbody id="profile-teams-tbody"><tr><td colspan="4" class="muted">Loading your teams...</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -801,6 +835,7 @@ Start writing your document here.</textarea>
         docs: "Documents",
         team: "Team & Invites",
         activity: "Activity & Document Views",
+        profile: "My Profile & Teams",
       };
 
       function toast(message, type = "info") {
@@ -854,6 +889,45 @@ Start writing your document here.</textarea>
       document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
         btn.addEventListener("click", () => switchTab(btn.dataset.tab));
       });
+      document.getElementById("profile-chip-btn").addEventListener("click", () => switchTab("profile"));
+
+      function renderProfileTeams(principal) {
+        if (principal) {
+          document.getElementById("profile-name").textContent = principal.name || "User";
+          document.getElementById("profile-email").textContent = principal.email || "Signed in";
+          document.getElementById("profile-avatar").textContent =
+            (principal.name || "UG").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "UG";
+          const teamCount = currentWorkspaces.filter((w) => w.kind === "team").length;
+          document.getElementById("profile-summary").textContent =
+            `You belong to ${currentWorkspaces.length} workspace${currentWorkspaces.length === 1 ? "" : "s"} (${teamCount} team${teamCount === 1 ? "" : "s"}).`;
+        }
+        document.getElementById("nav-count-teams").textContent = String(currentWorkspaces.length || 1);
+        const tbody = document.getElementById("profile-teams-tbody");
+        if (!currentWorkspaces.length) {
+          tbody.innerHTML = '<tr><td colspan="4" class="muted">No workspaces found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = currentWorkspaces
+          .map(
+            (ws) => `<tr>
+              <td><strong>${esc(ws.name)}</strong>${ws.id === sdk.workspaceId ? ' <span class="pill">Active</span>' : ""}</td>
+              <td><span class="pill ${ws.kind === "team" ? "blue" : "neutral"}">${ws.kind === "team" ? "Team" : "Personal"}</span></td>
+              <td><span class="pill ${ws.role === "owner" ? "" : "blue"}">${esc(ws.role || "member")}</span></td>
+              <td><button class="btn sm ${ws.id === sdk.workspaceId ? "" : "primary"}" data-open-ws="${esc(ws.id)}">${ws.id === sdk.workspaceId ? "Open Docs" : "Switch"}</button></td>
+            </tr>`,
+          )
+          .join("");
+        tbody.querySelectorAll("[data-open-ws]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.openWs;
+            document.getElementById("workspace-select").value = id;
+            sdk.workspaceId = id;
+            renderProfileTeams();
+            loadWorkspaceData();
+            switchTab("docs");
+          });
+        });
+      }
 
       document.getElementById("btn-menu").addEventListener("click", () => {
         document.getElementById("sidebar").classList.toggle("open");
@@ -1236,6 +1310,7 @@ Start writing your document here.</textarea>
               }
               sdk.workspaceId = sel.value;
             }
+            renderProfileTeams({ ...p, email: me?.user?.email || "" });
             await loadWorkspaceData();
           } else {
             document.getElementById("signed-out-banner").hidden = false;
