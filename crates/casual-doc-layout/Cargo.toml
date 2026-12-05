@@ -39,15 +39,15 @@ casual-doc-model.workspace = true
 # segmenters. Without it, ICU falls back to character breaking but also reports
 # one missing-model error per complex-script segmentation pass (2,150 warnings
 # for the SDS fidelity probe), flooding hosts during otherwise-successful layout.
-parley = { version = "0.11", default-features = false, features = ["std", "complex-scripts"] }
+parley = { version = "0.13", default-features = false, features = ["std", "complex-scripts"] }
 # Re-exported by `parley` (same 0.11 crate); a direct dependency here so the
 # `system-fonts` feature can select fontique's `fontconfig-dlopen`, and so the
 # shaper/registry can name `fontique::{Blob, Script}` directly.
-fontique = { version = "0.11", default-features = false, features = ["std"] }
+fontique = { version = "0.13", default-features = false, features = ["std"] }
 # Parse-only OpenType reader (fontations) for glyph-coverage checks in the font
 # resolver. No system/`fontconfig` access — WASM-clean. Already in the tree via
 # `parley`/`fontique`, so no new version is introduced.
-skrifa = { version = "0.46", default-features = false }
+skrifa = { version = "0.49", default-features = false }
 serde.workspace = true
 # Grapheme-cluster segmentation for coverage reporting: an emoji ZWJ sequence,
 # an emoji-presentation sequence and a regional-indicator pair are each ONE
@@ -62,7 +62,7 @@ serde_json.workspace = true
 # covered rather than name-matched (`tests/cjk_coverage.rs`). Integration tests
 # do not inherit `[dependencies]`, so the same already-present version is
 # declared here; no new crate enters the tree.
-skrifa = { version = "0.46", default-features = false }
+skrifa = { version = "0.49", default-features = false }
 
 [lints]
 workspace = true
