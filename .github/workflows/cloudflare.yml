@@ -22,12 +22,14 @@ on:
   pull_request:
     paths:
       - "cloudflare/**"
+      - "webapp/**"
       - ".github/workflows/cloudflare.yml"
   push:
     branches:
       - main
     paths:
       - "cloudflare/**"
+      - "webapp/**"
       - ".github/workflows/cloudflare.yml"
   workflow_dispatch:
 
@@ -73,19 +75,22 @@ jobs:
       - name: Stage static assets
         run: npm run stage
 
-      - name: Worker bundle dry run
+      - name: Worker bundle dry run (ugadocs)
         run: npx wrangler deploy --dry-run --outdir dist-dry-run
+
+      - name: Worker bundle dry run (ugadocs-admin)
+        run: npx wrangler deploy --config admin-worker/wrangler.jsonc --dry-run --outdir dist-admin-dry-run
 
       - name: Verify the bundle contains no secrets
         shell: bash
         run: |
           # A crude but honest guard: the bundle must not contain a live token, an
           # API key value, or a .env file's contents. Placeholder words are fine.
-          if grep -rIlE "(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|UGADOCS_API_KEY|GRANT_SIGNING_SECRET)=" dist-dry-run; then
+          if grep -rIlE "(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|UGADOCS_API_KEY|GRANT_SIGNING_SECRET)=" dist-dry-run dist-admin-dry-run; then
             echo "::error::secret assignment found in the built bundle"
             exit 1
           fi
-          echo "no secret assignments in the bundle"
+          echo "no secret assignments in the bundles"
 
   migrate:
     name: d1-migrate
@@ -155,8 +160,20 @@ jobs:
       - name: Stage static assets
         run: npm run stage
 
-      - name: Deploy the Worker
+      - name: Deploy the main Worker (ugadocs)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy
+
+      - name: Deploy the isolated Superadmin Worker (ugadocs-admin)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --config admin-worker/wrangler.jsonc
+
+      - name: Post-deploy health verification
+        shell: bash
+        run: |
+          curl -fsSL https://ugadocs.dev/health | grep -q '"status":"ok"'
+          echo "ugadocs.dev/health OK"
