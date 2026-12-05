@@ -27,6 +27,11 @@
     "not_found_handling": "404-page",
     "run_worker_first": [
       "/",
+      "/signin",
+      "/features",
+      "/mcp-docs",
+      "/self-hosting",
+      "/demo",
       "/api/*",
       "/mcp",
       "/mcp/*",

@@ -35,6 +35,7 @@ import {
   resolveRoomAccess,
 } from "./authorization.ts";
 import { renderBlogIndexPage, renderBlogPostPage, renderChangelogPage } from "./cms.ts";
+import { DOCUMENT_TEMPLATES } from "./templates.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
 import { decryptSecret, encryptSecret } from "./crypto.ts";
 import { D1Store, type DocumentRow } from "./db/d1.ts";
@@ -441,10 +442,22 @@ function setSessionCookie(c: { header: (k: string, v: string) => void }, token: 
 // Landing Page, Studio UI, Health, OpenAPI & MCP Discovery
 // ---------------------------------------------------------------------------
 
-app.get("/", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
+app.get("/", (c) => c.env.ASSETS.fetch(new Request(new URL("/landing.html", c.req.url), c.req.raw)));
+app.get("/signin", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/ecosystem", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/hub", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
+app.get("/features", (c) => c.env.ASSETS.fetch(new Request(new URL("/features.html", c.req.url), c.req.raw)));
+app.get("/mcp-docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/mcp-docs.html", c.req.url), c.req.raw)));
+app.get("/self-hosting", (c) => c.env.ASSETS.fetch(new Request(new URL("/self-hosting.html", c.req.url), c.req.raw)));
+app.get("/demo", (c) => c.env.ASSETS.fetch(new Request(new URL("/demo.html", c.req.url), c.req.raw)));
 app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
+
+app.get("/api/v1/templates", (c) => {
+  return c.json({
+    count: DOCUMENT_TEMPLATES.length,
+    templates: DOCUMENT_TEMPLATES,
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Public Blog (`/blog`, `/blog/:slug`) & Changelog (`/changelog`) CMS pages

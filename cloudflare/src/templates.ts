@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: Apache-2.0
+// Curated institutional structured document templates for Ugadocs.
+
+import type { FieldDefinition } from "./types.ts";
+
+export interface DocumentTemplate {
+  id: string;
+  name: string;
+  category: "government" | "research" | "operations" | "legal";
+  description: string;
+  tags: string[];
+  title: string;
+  content: string;
+  fields: FieldDefinition[];
+}
+
+export const DOCUMENT_TEMPLATES: readonly DocumentTemplate[] = [
+  {
+    id: "gov-cabinet-memo",
+    name: "Government Cabinet Memo",
+    category: "government",
+    description: "Structured ministerial submission with reference ID, classification, budget, and accounting officer sign-off.",
+    tags: ["template", "government", "memo"],
+    title: "Cabinet Memorandum: {{subject}}",
+    content: [
+      "# Cabinet Memorandum ({{memo_ref|CAB/2026/001}})",
+      "",
+      "**Submitting Ministry:** {{ministry_name}}",
+      "**Submission Date:** {{submission_date:date}}",
+      "**Classification:** {{classification:dropDownList|Official}}",
+      "**Estimated Budget (UGX):** {{budget_ugx:number|0}}",
+      "**Accounting Officer:** {{officer_email:email}}",
+      "**Domestic DR Verified:** {{dr_verified:checkbox}}",
+      "",
+      "## 1. Purpose",
+      "{{purpose:richText}}",
+      "",
+      "## 2. Background & Policy Alignment",
+      "{{background:richText}}",
+      "",
+      "## 3. Recommendations for Cabinet Approval",
+      "{{recommendations:richText}}",
+    ].join("\n"),
+    fields: [
+      { key: "memo_ref", label: "Reference Number", kind: "plainText", required: true, defaultValue: "CAB/2026/001" },
+      { key: "subject", label: "Subject", kind: "plainText", required: true },
+      { key: "ministry_name", label: "Submitting Ministry", kind: "plainText", required: true },
+      { key: "submission_date", label: "Submission Date", kind: "date", required: true },
+      {
+        key: "classification",
+        label: "Classification",
+        kind: "dropDownList",
+        required: true,
+        defaultValue: "Official",
+        options: [
+          { display: "Official", value: "Official" },
+          { display: "Restricted", value: "Restricted" },
+          { display: "Confidential", value: "Confidential" },
+        ],
+      },
+      { key: "budget_ugx", label: "Estimated Budget (UGX)", kind: "number", required: true, defaultValue: 0 },
+      { key: "officer_email", label: "Accounting Officer Email", kind: "email", required: true },
+      { key: "dr_verified", label: "Domestic DR Verified", kind: "checkbox", required: false, defaultValue: false },
+      { key: "purpose", label: "Purpose", kind: "richText", required: true },
+      { key: "background", label: "Background & Policy Alignment", kind: "richText", required: false },
+      { key: "recommendations", label: "Recommendations", kind: "richText", required: true },
+    ],
+  },
+  {
+    id: "university-research-note",
+    name: "University Research Note",
+    category: "research",
+    description: "Structured academic protocol and ethics note with PI metadata, grant ID, and data governance terms.",
+    tags: ["template", "research", "university"],
+    title: "Research Note: {{project_title}}",
+    content: [
+      "# Research Note ({{project_code}})",
+      "",
+      "**Project Title:** {{project_title}}",
+      "**Principal Investigator:** {{principal_investigator}} ({{pi_email:email}})",
+      "**Faculty / Department:** {{department}}",
+      "**IRB / Ethics Review Date:** {{review_date:date}}",
+      "**Sample Size:** {{sample_size:number|0}}",
+      "",
+      "## Methodology & Data Sovereignty",
+      "{{methodology:richText}}",
+      "",
+      "## Key Findings & Next Steps",
+      "{{findings:richText}}",
+    ].join("\n"),
+    fields: [
+      { key: "project_code", label: "Grant / Protocol Code", kind: "plainText", required: true },
+      { key: "project_title", label: "Project Title", kind: "plainText", required: true },
+      { key: "principal_investigator", label: "Principal Investigator", kind: "plainText", required: true },
+      { key: "pi_email", label: "PI Institutional Email", kind: "email", required: true },
+      { key: "department", label: "Faculty / Department", kind: "plainText", required: true },
+      { key: "review_date", label: "IRB Review Date", kind: "date", required: true },
+      { key: "sample_size", label: "Sample Size", kind: "number", required: false, defaultValue: 0 },
+      { key: "methodology", label: "Methodology & Data Sovereignty", kind: "richText", required: true },
+      { key: "findings", label: "Key Findings", kind: "richText", required: false },
+    ],
+  },
+  {
+    id: "meeting-minutes-actions",
+    name: "Meeting Minutes with Action Items",
+    category: "operations",
+    description: "Executive committee minutes with structured chairperson, date, approval status, and accountable action owners.",
+    tags: ["template", "minutes", "operations"],
+    title: "Minutes: {{committee_name}} ({{meeting_date}})",
+    content: [
+      "# Meeting Minutes ({{meeting_id}})",
+      "",
+      "**Committee / Team:** {{committee_name}}",
+      "**Chairperson:** {{chairperson}}",
+      "**Meeting Date:** {{meeting_date:date}}",
+      "**Status:** {{approval_status:dropDownList|Draft}}",
+      "**Lead Action Owner:** {{action_owner_email:email}}",
+      "",
+      "## Key Decisions",
+      "{{decisions:richText}}",
+      "",
+      "## Action Items",
+      "{{action_items:richText}}",
+    ].join("\n"),
+    fields: [
+      { key: "meeting_id", label: "Meeting ID", kind: "plainText", required: true },
+      { key: "committee_name", label: "Committee / Team", kind: "plainText", required: true },
+      { key: "chairperson", label: "Chairperson", kind: "plainText", required: true },
+      { key: "meeting_date", label: "Meeting Date", kind: "date", required: true },
+      {
+        key: "approval_status",
+        label: "Approval Status",
+        kind: "dropDownList",
+        required: true,
+        defaultValue: "Draft",
+        options: [
+          { display: "Draft", value: "Draft" },
+          { display: "Pending Review", value: "Pending Review" },
+          { display: "Approved", value: "Approved" },
+        ],
+      },
+      { key: "action_owner_email", label: "Lead Action Owner Email", kind: "email", required: true },
+      { key: "decisions", label: "Key Decisions", kind: "richText", required: true },
+      { key: "action_items", label: "Action Items", kind: "richText", required: true },
+    ],
+  },
+  {
+    id: "contract-review-sheet",
+    name: "Vendor Contract Review Sheet",
+    category: "legal",
+    description: "Legal and procurement review template capturing counterparty, annual value, risk rating, and redlines.",
+    tags: ["template", "legal", "contract"],
+    title: "Contract Review: {{vendor_name}}",
+    content: [
+      "# Contract Review ({{contract_ref}})",
+      "",
+      "**Counterparty / Vendor:** {{vendor_name}}",
+      "**Effective Date:** {{effective_date:date}}",
+      "**Annual Value (USD):** {{annual_value_usd:number|0}}",
+      "**Risk Rating:** {{risk_rating:dropDownList|Medium}}",
+      "**Reviewing Counsel:** {{counsel_email:email}}",
+      "",
+      "## Clause Notes & Redlines",
+      "{{redlines:richText}}",
+    ].join("\n"),
+    fields: [
+      { key: "contract_ref", label: "Contract Reference", kind: "plainText", required: true },
+      { key: "vendor_name", label: "Counterparty / Vendor", kind: "plainText", required: true },
+      { key: "effective_date", label: "Effective Date", kind: "date", required: true },
+      { key: "annual_value_usd", label: "Annual Value (USD)", kind: "number", required: true, defaultValue: 0 },
+      {
+        key: "risk_rating",
+        label: "Risk Rating",
+        kind: "dropDownList",
+        required: true,
+        defaultValue: "Medium",
+        options: [
+          { display: "Low", value: "Low" },
+          { display: "Medium", value: "Medium" },
+          { display: "High", value: "High" },
+        ],
+      },
+      { key: "counsel_email", label: "Reviewing Counsel Email", kind: "email", required: true },
+      { key: "redlines", label: "Clause Notes & Redlines", kind: "richText", required: true },
+    ],
+  },
+];

@@ -449,6 +449,11 @@
         document.getElementById("su-name").focus();
       });
 
+      // Open registration directly when linked via /signin?mode=register
+      if (new URLSearchParams(location.search).get("mode") === "register") {
+        tabSignup.click();
+      }
+
       function setStatus(msg, type = "") {
         const el = document.getElementById("auth-status");
         el.textContent = msg;

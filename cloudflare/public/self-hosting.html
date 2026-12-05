@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Self-Hosting &amp; Deployment Guide: Ugadocs</title>
+    <meta
+      name="description"
+      content="Honest, production-ready deployment guide for Ugadocs: Cloudflare Workers + D1 + R2, standalone Rust Hub with Docker/Systemd, MinIO/Ceph storage, local Ollama/vLLM AI, and disaster recovery."
+    />
+    <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <div class="ug-ribbon" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/opendoc-mark.svg" alt="" width="28" height="28" />
+          <span>Ugadocs</span>
+          <span class="brand-badge">Beta</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/features">Features</a>
+          <a href="/demo">Live Demo</a>
+          <a href="/mcp-docs">MCP Docs</a>
+          <a href="/self-hosting" class="active">Self-Hosting</a>
+          <a href="/blog">Blog</a>
+          <a href="/changelog">Changelog</a>
+        </nav>
+
+        <div class="header-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
+          <a class="btn btn-ghost btn-sm" href="/signin">Sign in</a>
+          <a class="btn btn-primary btn-sm" href="/signin?mode=register">Start Free</a>
+          <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="section section-tight">
+      <div class="container docs-layout">
+        <aside class="docs-toc" aria-label="Table of contents">
+          <h4>Deployment Guide</h4>
+          <ul>
+            <li><a href="#honest-matrix">1. Today vs Roadmap</a></li>
+            <li><a href="#cloudflare">2. Cloudflare Deployment</a></li>
+            <li><a href="#docker">3. Self-Hosted Rust Hub</a></li>
+            <li><a href="#storage">4. Storage Options</a></li>
+            <li><a href="#ai">5. AI Configuration</a></li>
+            <li><a href="#topologies">6. Reference Topologies</a></li>
+            <li><a href="#security-dr">7. Security &amp; DR</a></li>
+          </ul>
+        </aside>
+
+        <article>
+          <div class="eyebrow">Infrastructure Independence</div>
+          <h1>Self-Hosting &amp; Sovereign Deployment</h1>
+          <p class="lede">
+            Ugadocs is built so organisations are never trapped in a single cloud. Below is an
+            exact, honest breakdown of what you can self-host today, how the Cloudflare deployment
+            works, and recommended architectures for teams, universities, and government ministries.
+          </p>
+
+          <!-- 1. HONEST MATRIX -->
+          <section id="honest-matrix" style="margin-bottom:44px;">
+            <h2>1. Honest Sovereignty Matrix: Today vs Roadmap</h2>
+            <p>
+              We do not overstate parity. Ugadocs currently ships two production runtimes from the
+              same monorepo: the <strong>Rust Hub (<code class="inline">opendoc-hub</code>)</strong>
+              for 100% self-hosted deployments, and the <strong>Cloudflare Worker (<code class="inline">cloudflare/</code>)</strong>
+              powering <code class="inline">ugadocs.dev</code>.
+            </p>
+
+            <div class="table-wrap">
+              <table class="compare">
+                <thead>
+                  <tr>
+                    <th>Capability</th>
+                    <th>Self-Hosted Rust Hub Today</th>
+                    <th>Cloudflare Stack Today</th>
+                    <th>Independence Roadmap</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Rust/WASM Editor &amp; DOCX/ODT/PDF</strong></td>
+                    <td><span class="badge-yes">100% Self-Hosted</span></td>
+                    <td><span class="badge-yes">Workers Static Assets + R2</span></td>
+                    <td>Identical engine on both</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Real-Time WebSocket Collaboration</strong></td>
+                    <td><span class="badge-yes">100% Self-Hosted</span> (Append-only OT journal)</td>
+                    <td><span class="badge-yes">Durable Objects</span> (<code class="inline">CollaborationRoom</code>)</td>
+                    <td>Active on both</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Accounts, RBAC &amp; Audit Log</strong></td>
+                    <td><span class="badge-yes">100% Self-Hosted</span> (Local SQLite/JSON store)</td>
+                    <td><span class="badge-yes">Cloudflare D1</span></td>
+                    <td>Unified Postgres/SQLite adapter in Rust Hub</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Object Storage &amp; Vault Backups</strong></td>
+                    <td><span class="badge-yes">Local Disk / MinIO / Ceph / S3</span></td>
+                    <td><span class="badge-yes">R2 + External S3 Sync</span></td>
+                    <td>Bidirectional S3 vault replication</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Local AI (Ollama / vLLM)</strong></td>
+                    <td><span class="badge-yes">Direct LAN / Localhost</span> (Air-gap ready)</td>
+                    <td><span class="badge-part">HTTPS Only</span> (Public TLS gateway required)</td>
+                    <td>Cloudflare Tunnel / private VPC connector</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Remote MCP + Code Mode</strong></td>
+                    <td><span class="badge-part">In progress</span> (HTTP API available; MCP port planned)</td>
+                    <td><span class="badge-yes">Full 16-tool Streamable HTTP MCP</span></td>
+                    <td>Port identical MCP server into Rust Hub (60-day target)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- 2. CLOUDFLARE DEPLOYMENT -->
+          <section id="cloudflare" style="margin-bottom:44px;">
+            <h2>2. Cloudflare-Native Deployment (Own Cloudflare Account)</h2>
+            <p>
+              Deploy the full agentic ecosystem (Workers, Durable Objects, D1, R2, Email) into your
+              own Cloudflare account with zero dependency on Safe Spaces infrastructure:
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span>Deploy cloudflare/ to your own Cloudflare account</span>
+                <button class="copy-btn" type="button" data-copy-target="sh-cf">Copy</button>
+              </div>
+              <pre id="sh-cf">git clone https://github.com/Safe-Spaces-AI/ugadocs.git
+cd ugadocs/cloudflare
+npm install
+
+# 1. Create your D1 database & R2 bucket and update wrangler.jsonc
+npx wrangler d1 create ugadocs-metadata
+npx wrangler r2 bucket create ugadocs-documents
+npx wrangler d1 migrations apply ugadocs-metadata --remote
+
+# 2. Set required signing and encryption secrets
+npx wrangler secret put GRANT_SIGNING_SECRET
+npx wrangler secret put SECRETS_MASTER_KEY
+
+# 3. Stage zero-tracker assets and deploy
+npm run deploy</pre>
+            </div>
+          </section>
+
+          <!-- 3. SELF-HOSTED RUST HUB -->
+          <section id="docker" style="margin-bottom:44px;" data-tab-group>
+            <h2>3. Self-Hosted Rust Hub (Docker, Bare Metal, Kubernetes)</h2>
+            <p>
+              Run Ugadocs completely inside your own data centre, campus network, or air-gapped
+              environment with zero external cloud dependencies.
+            </p>
+
+            <div class="tabs" role="tablist">
+              <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="sh-docker">Docker Compose</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="sh-domestic">Uganda Sovereign Stack</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="sh-binary">Native Rust Binary</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="sh-proxy">Caddy / Nginx TLS</button>
+            </div>
+
+            <div data-tab-panel="sh-docker">
+              <div class="code-block">
+                <div class="code-head">
+                  <span>Standalone Docker Compose</span>
+                  <button class="copy-btn" type="button" data-copy-target="cmd-docker">Copy</button>
+                </div>
+                <pre id="cmd-docker">git clone https://github.com/Safe-Spaces-AI/ugadocs.git
+cd ugadocs
+cp deploy/.env.example .env
+# Edit UGADOCS_ADMIN_EMAIL and UGADOCS_ADMIN_PASSWORD (strong random secret)
+
+docker compose -f docker-compose.ugadocs.yml up --build -d
+# Hub: http://127.0.0.1:8787/hub | Editor: http://127.0.0.1:8787/editor.html</pre>
+              </div>
+            </div>
+
+            <div data-tab-panel="sh-domestic" hidden>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>Domestic S3 / MinIO Topology (Local Dev Simulation)</span>
+                  <button class="copy-btn" type="button" data-copy-target="cmd-domestic">Copy</button>
+                </div>
+                <pre id="cmd-domestic">cp deploy/.env.example .env
+# Set unique credentials for UGADOCS_ADMIN_*, MINIO_KLA_*, and MINIO_JJA_*
+docker compose -f docker-compose.uganda-sovereign.yml up --build -d
+
+# Note: In production, deploy primary and DR MinIO/Ceph nodes in separate physical facilities
+# (e.g. NITA-U or Raxio primary + separately powered domestic secondary facility).</pre>
+              </div>
+            </div>
+
+            <div data-tab-panel="sh-binary" hidden>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>Build &amp; run native Rust binary (Linux / macOS / Windows)</span>
+                  <button class="copy-btn" type="button" data-copy-target="cmd-binary">Copy</button>
+                </div>
+                <pre id="cmd-binary">cargo build --release -p opendoc-relay --bin opendoc-hub
+UGADOCS_ADMIN_EMAIL=admin@org.example \
+UGADOCS_ADMIN_PASSWORD="replace-with-long-random-secret" \
+  ./target/release/opendoc-hub serve /var/lib/ugadocs 127.0.0.1:8787 ./webapp</pre>
+              </div>
+            </div>
+
+            <div data-tab-panel="sh-proxy" hidden>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>Caddyfile (Automatic HTTPS + WebSocket Upgrade)</span>
+                  <button class="copy-btn" type="button" data-copy-target="cmd-caddy">Copy</button>
+                </div>
+                <pre id="cmd-caddy">docs.your-institution.ug {
+    encode gzip zstd
+    reverse_proxy 127.0.0.1:8787 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}</pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. STORAGE OPTIONS -->
+          <section id="storage" style="margin-bottom:44px;">
+            <h2>4. Storage Options</h2>
+            <div class="grid-2">
+              <article class="card">
+                <h3>Cloudflare R2 (Zero-Egress Cloud)</h3>
+                <p>Default payload store for the Cloudflare Worker. Stores immutable per-revision document bytes, version snapshots, uploads, and WASM bundles.</p>
+              </article>
+              <article class="card">
+                <h3>MinIO / Ceph / Wasabi (S3-Compatible)</h3>
+                <p>Supported both as the primary backup/vault target in <code class="inline">opendoc-hub</code> and as an automatic per-workspace external sync mirror from Cloudflare.</p>
+              </article>
+              <article class="card">
+                <h3>Local NVMe / Block Storage</h3>
+                <p>Zero-dependency <code class="inline">UGADOCS_DATA_DIR</code> for single-node deployments, storing SQLite/JSON state, append-only OT journals, and vault archives.</p>
+              </article>
+              <article class="card">
+                <h3>Immutable Backup Vaults</h3>
+                <p>Export complete workspace snapshots (<code class="inline">ugadocs_vault_&lt;timestamp&gt;.json</code>) for off-site archival or air-gapped migration.</p>
+              </article>
+            </div>
+          </section>
+
+          <!-- 5. AI CONFIGURATION -->
+          <section id="ai" style="margin-bottom:44px;">
+            <h2>5. Sovereign AI Model Configuration</h2>
+            <div class="code-block">
+              <div class="code-head">
+                <span>Local Ollama / vLLM on Self-Hosted Hub</span>
+                <button class="copy-btn" type="button" data-copy-target="cmd-ollama">Copy</button>
+              </div>
+              <pre id="cmd-ollama"># On the same host or private LAN (zero internet egress required)
+UGADOCS_AI_PROVIDER=ollama
+UGADOCS_AI_BASE_URL=http://127.0.0.1:11434/v1
+UGADOCS_AI_MODEL=llama3.1:8b
+
+# On Cloudflare Worker (HTTPS TLS endpoint required)
+# Configure per workspace in Studio -> Organisational AI, or via env:
+# ORG_AI_BASE_URL=https://llm.your-institution.ug/v1
+# ORG_AI_MODEL=qwen2.5:14b</pre>
+            </div>
+          </section>
+
+          <!-- 6. REFERENCE TOPOLOGIES -->
+          <section id="topologies" style="margin-bottom:44px;">
+            <h2>6. Recommended Architectures by Organisation Size</h2>
+            <div class="grid-3">
+              <article class="card">
+                <span class="pill-tag green">Small Team (5-50 users)</span>
+                <h3 style="margin-top:10px;">Single VPS + Caddy</h3>
+                <p>1x 4 vCPU / 8 GB RAM Linux VM running <code class="inline">docker-compose.ugadocs.yml</code> behind Caddy TLS, with nightly encrypted Restic/S3 backups to R2 or MinIO.</p>
+              </article>
+
+              <article class="card">
+                <span class="pill-tag blue">University (500-10,000 users)</span>
+                <h3 style="margin-top:10px;">Campus Cluster + Local GPU</h3>
+                <p>Rust Hub behind campus SSO/reverse proxy, dedicated MinIO object cluster on campus SAN, and local vLLM/Ollama GPU node for research &amp; faculty drafting.</p>
+              </article>
+
+              <article class="card">
+                <span class="pill-tag warn">Government Ministry</span>
+                <h3 style="margin-top:10px;">Domestic Dual-Site DR</h3>
+                <p>Primary deployment in NITA-U or contracted domestic DC (e.g., Raxio), secondary warm DR site with Ceph/MinIO replication, strict domain allowlists, and hardware-backed TLS.</p>
+              </article>
+            </div>
+          </section>
+
+          <!-- 7. SECURITY & DR -->
+          <section id="security-dr">
+            <h2>7. Security, Compliance &amp; Disaster Recovery</h2>
+            <div class="callout warn">
+              <strong>Operational Honesty:</strong> Release builds refuse to initialize a new Hub
+              without an explicit strong <code class="inline">UGADOCS_ADMIN_PASSWORD</code>. Bind
+              Hub and MinIO ports to <code class="inline">127.0.0.1</code> behind TLS; never expose
+              MinIO admin consoles to the public internet.
+            </div>
+            <ul style="padding-left:20px; color:var(--ink-2); display:flex; flex-direction:column; gap:10px;">
+              <li><strong>Encryption at rest:</strong> Workspace AI keys, SMTP credentials, and S3 sync secrets are AES-256-GCM envelope-encrypted with <code class="inline">SECRETS_MASTER_KEY</code>.</li>
+              <li><strong>Audit log integrity:</strong> Export and replicate activity logs to an external append-only SIEM or WORM bucket; do not rely solely on local mutable disk for legal non-repudiation.</li>
+              <li><strong>Backup &amp; RPO/RTO drill:</strong> Schedule hourly D1 / SQLite snapshots plus continuous R2/MinIO object versioning. Test full vault restoration quarterly onto an isolated staging node.</li>
+            </ul>
+          </section>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom" style="border-top:0; padding-top:0;">
+          <span>&copy; Ugadocs &middot; <a href="/">Home</a> &middot; <a href="/features">Features</a> &middot; <a href="/demo">Live Demo</a> &middot; <a href="/mcp-docs">MCP Docs</a></span>
+          <span>Apache-2.0 &middot; Zero third-party trackers</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ugadocs: Sovereign Collaborative Documents Built for Teams and AI Agents</title>
+    <meta
+      name="description"
+      content="Real-time collaborative editing, typed structured fields, organisational and personal AI models, native remote MCP server, and zero third-party trackers. Built in Rust, deployable on Cloudflare or your own infrastructure."
+    />
+    <meta property="og:title" content="Ugadocs: Sovereign Collaborative Documents Built for Teams and AI Agents" />
+    <meta
+      property="og:description"
+      content="Agent-native, data-sovereign document platform built in Rust. Real-time collaboration, structured fields, BYOK/local AI, and native remote MCP."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ugadocs.dev/" />
+    <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <div class="ug-ribbon" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/opendoc-mark.svg" alt="" width="28" height="28" />
+          <span>Ugadocs</span>
+          <span class="brand-badge">Beta</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/features">Features</a>
+          <a href="/demo">Live Demo</a>
+          <a href="/mcp-docs">MCP Docs</a>
+          <a href="/self-hosting">Self-Hosting</a>
+          <a href="/blog">Blog</a>
+          <a href="/changelog">Changelog</a>
+        </nav>
+
+        <div class="header-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
+          <a class="btn btn-ghost btn-sm" href="/signin">Sign in</a>
+          <a class="btn btn-primary btn-sm" href="/signin?mode=register">Start Free</a>
+          <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="container">
+          <div class="eyebrow">Built in Rust &middot; Cloudflare &amp; Self-Hosted &middot; Zero Trackers</div>
+          <h1>Collaborative documents built for humans, AI agents, and data sovereignty.</h1>
+          <p class="lede">
+            Ugadocs combines familiar real-time document editing with typed structured fields,
+            organisational or personal AI models, and a native remote MCP server. Keep your documents
+            under your own rules, on Cloudflare or your own servers.
+          </p>
+
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="/signin?mode=register">Start Free</a>
+            <a class="btn btn-secondary btn-lg" href="/demo">Try Live Demo</a>
+            <a class="btn btn-ghost btn-lg" href="/mcp-docs">Read MCP Docs &rarr;</a>
+          </div>
+
+          <div class="trust-bar" aria-label="Key architectural guarantees">
+            <span><i class="dot"></i> Zero third-party trackers</span>
+            <span><i class="dot"></i> Apache-2.0 open source</span>
+            <span><i class="dot"></i> Native Streamable HTTP MCP</span>
+            <span><i class="dot"></i> High-fidelity DOCX &amp; PDF</span>
+            <span><i class="dot"></i> Org &amp; BYOK AI only</span>
+          </div>
+
+          <div class="showcase-frame">
+            <div class="showcase-chrome">
+              <div class="chrome-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <span>ugadocs.dev/editor.html &middot; Rust/WASM engine + Real-time Collaboration</span>
+              <a href="/demo" style="font-weight:600;">Open interactive demo &rarr;</a>
+            </div>
+            <img
+              class="showcase-img"
+              src="/assets/site-editor.webp"
+              alt="Ugadocs collaborative document editor showing paginated layout, formatting toolbar, comments, and structured fields"
+              width="1280"
+              height="720"
+              loading="eager"
+            />
+          </div>
+        </div>
+      </section>
+
+      <!-- THREE PILLARS -->
+      <section class="section section-alt">
+        <div class="container">
+          <div class="section-head center">
+            <div class="eyebrow">Why Ugadocs</div>
+            <h2>Three guarantees modern document platforms fail to combine.</h2>
+            <p class="lede">
+              Most office suites force you to choose between familiar editing, AI automation, and
+              control over your own data. Ugadocs is engineered from the ground up so you never have to.
+            </p>
+          </div>
+
+          <div class="grid-3">
+            <article class="card">
+              <div class="card-icon">01</div>
+              <h3>Agent-Native by Design</h3>
+              <p>
+                Every document exposes typed structured fields and a permissioned remote MCP server
+                with Cloudflare Code Mode. Claude, Cursor, and custom agents read, validate, and
+                fill institutional documents reliably without brittle HTML scraping.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-icon">02</div>
+              <h3>Infrastructure &amp; AI Sovereignty</h3>
+              <p>
+                Run on Cloudflare (Workers, D1, R2, Durable Objects) or deploy the Rust Hub on your
+                own Docker, Kubernetes, or bare-metal servers with MinIO or Ceph. Use your
+                organisation's private LLM or personal BYOK keys. Zero mandatory SaaS lock-in.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-icon">03</div>
+              <h3>Familiar Collaborative Editing</h3>
+              <p>
+                A deterministic Rust/WebAssembly layout engine delivers paginated editing, comments,
+                suggestions, version history, and serious DOCX/ODT/PDF fidelity in a clean,
+                Google Docs-familiar interface your team already knows how to use.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEATURE GRID -->
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <div class="eyebrow">Capabilities</div>
+            <h2>Everything teams and agents need to produce high-stakes documents.</h2>
+            <p class="lede">
+              Every capability is backed by strict workspace isolation, per-document RBAC, and
+              complete auditability.
+            </p>
+          </div>
+
+          <div class="grid-3">
+            <article class="card card-hover">
+              <h3>Real-Time Collaborative Editing</h3>
+              <p>
+                Multi-user co-authoring over WebSockets backed by Durable Objects or the native
+                Rust Hub, with five granular roles: viewer, commenter, suggester, editor, and owner.
+              </p>
+            </article>
+
+            <article class="card card-hover">
+              <h3>Typed Structured Fields</h3>
+              <p>
+                Embed <code class="inline">{{field_key:type|default}}</code> tokens across 11 field
+                types (text, number, date, dropdown, email, signature, checkbox). Auto-discover
+                schemas, enforce validation, and merge cleanly.
+              </p>
+            </article>
+
+            <article class="card card-hover">
+              <h3>Organisational &amp; Personal AI</h3>
+              <p>
+                Admins pin an approved Organisational AI endpoint (Ollama, vLLM, or enterprise API).
+                Users can optionally bring personal keys for Claude, OpenAI, Gemini, or Copilot.
+                Never silently falls back to unapproved models.
+              </p>
+            </article>
+
+            <article class="card card-hover">
+              <h3>Native Remote MCP Server</h3>
+              <p>
+                Connect Claude Desktop, Claude Code, Cursor, or Continue directly to
+                <code class="inline">https://ugadocs.dev/mcp</code> with scoped Bearer tokens,
+                16 document/field/AI tools, and multi-step Code Mode execution.
+              </p>
+            </article>
+
+            <article class="card card-hover">
+              <h3>Self-Hostable &amp; Portable</h3>
+              <p>
+                Sync documents to your own S3-compatible object storage (MinIO, Ceph, R2, Wasabi)
+                or run the full standalone Rust Hub inside national or private-cloud perimeters.
+              </p>
+            </article>
+
+            <article class="card card-hover">
+              <h3>Zero Third-Party Trackers</h3>
+              <p>
+                No Google Analytics, no ad pixels, no third-party font beacons, no silent telemetry.
+                Security audit trails stay strictly inside your workspace database.
+              </p>
+            </article>
+          </div>
+
+          <div style="margin-top:28px;">
+            <a class="btn btn-secondary" href="/features">Explore all features in detail &rarr;</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- QUICK MCP PREVIEW -->
+      <section class="section section-alt">
+        <div class="container">
+          <div class="grid-2" style="align-items:center; gap:32px;">
+            <div>
+              <div class="eyebrow">Native MCP + Code Mode</div>
+              <h2>Connect your AI assistant in 30 seconds.</h2>
+              <p class="lede" style="margin-bottom:18px;">
+                Mint a scoped agent token in Ugadocs Studio, paste one JSON block into Claude or
+                Cursor, and let your agent list workspaces, fill validated structured fields, add
+                anchored review comments, or run multi-step pipelines with dry-run validation.
+              </p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a class="btn btn-primary" href="/mcp-docs">Read MCP Documentation</a>
+                <a class="btn btn-secondary" href="/demo">Inspect Live MCP Payloads</a>
+              </div>
+            </div>
+
+            <div>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>mcp-config.json (Claude Desktop / Cursor)</span>
+                  <button class="copy-btn" type="button" data-copy-target="home-mcp-snippet">Copy</button>
+                </div>
+                <pre id="home-mcp-snippet">{
+  "mcpServers": {
+    "ugadocs": {
+      "url": "https://ugadocs.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer uga_agt_your_scoped_token"
+      }
+    }
+  }
+}</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WHO IT'S FOR -->
+      <section class="section">
+        <div class="container">
+          <div class="section-head center">
+            <div class="eyebrow">Who It's For</div>
+            <h2>Built for organisations where document control is non-negotiable.</h2>
+          </div>
+
+          <div class="grid-4">
+            <article class="card">
+              <h3>Governments &amp; Public Institutions</h3>
+              <p>
+                Draft Cabinet memos, policy briefs, and regulatory filings with domestic storage,
+                domain allowlists, resharing restrictions, and full activity audit trails.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Universities &amp; Research Orgs</h3>
+              <p>
+                Collaborate on grant proposals, ethics reviews, and research notes using
+                structured metadata fields and self-hosted campus LLM infrastructure.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Regulated Enterprises</h3>
+              <p>
+                Legal, finance, and healthcare teams managing sensitive contracts with strict RBAC,
+                envelope-encrypted credentials, and external S3/MinIO mirroring.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>AI-Forward Teams</h3>
+              <p>
+                Product and engineering teams who want Claude, Cursor, and internal agents working
+                directly on living documents without leaking data to opaque third-party clouds.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMPARISON TABLE -->
+      <section class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <div class="eyebrow">Comparison</div>
+            <h2>How Ugadocs compares to legacy cloud suites.</h2>
+            <p class="lede">
+              An honest comparison focused on data sovereignty, AI model choice, deployment
+              flexibility, and native agent integration.
+            </p>
+          </div>
+
+          <div class="table-wrap">
+            <table class="compare">
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th class="col-ugadocs">Ugadocs</th>
+                  <th>Google Docs</th>
+                  <th>Notion</th>
+                  <th>Microsoft 365</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Self-hosting &amp; domestic deployment</strong></td>
+                  <td class="col-ugadocs"><span class="badge-yes">Yes</span> (Rust Hub + Docker/K8s or Cloudflare)</td>
+                  <td><span class="badge-no">No</span> (Google Cloud only)</td>
+                  <td><span class="badge-no">No</span> (Notion SaaS only)</td>
+                  <td><span class="badge-part">Limited</span> (SharePoint Server legacy)</td>
+                </tr>
+                <tr>
+                  <td><strong>Bring your own / local AI models</strong></td>
+                  <td class="col-ugadocs"><span class="badge-yes">Yes</span> (Org Ollama/vLLM or personal BYOK)</td>
+                  <td><span class="badge-no">No</span> (Gemini locked)</td>
+                  <td><span class="badge-no">No</span> (Notion AI locked)</td>
+                  <td><span class="badge-no">No</span> (Copilot locked)</td>
+                </tr>
+                <tr>
+                  <td><strong>Native remote MCP server</strong></td>
+                  <td class="col-ugadocs"><span class="badge-yes">Native</span> (16 tools + Code Mode + RBAC)</td>
+                  <td><span class="badge-no">No</span> (Third-party wrappers)</td>
+                  <td><span class="badge-part">Partial</span> (Limited toolset)</td>
+                  <td><span class="badge-part">Partial</span> (Graph API / Copilot)</td>
+                </tr>
+                <tr>
+                  <td><strong>Typed structured fields in documents</strong></td>
+                  <td class="col-ugadocs"><span class="badge-yes">Built-in</span> (11 types + schema validation)</td>
+                  <td><span class="badge-part">Basic</span> (Smart chips / variables)</td>
+                  <td><span class="badge-part">Databases</span> (Not inline DOCX)</td>
+                  <td><span class="badge-part">Content Controls</span> (Desktop Word)</td>
+                </tr>
+                <tr>
+                  <td><strong>High-fidelity DOCX round-trip</strong></td>
+                  <td class="col-ugadocs"><span class="badge-yes">Core engine</span> (Rust/WASM runtime)</td>
+                  <td><span class="badge-part">Convert on import</span></td>
+                  <td><span class="badge-no">No</span> (Markdown/HTML export)</td>
+                  <td><span class="badge-yes">Native</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Zero third-party trackers</strong></td>
+                  <td class="col-ugadocs"><span class="badge-yes">Guaranteed</span> (Auditable open source)</td>
+                  <td><span class="badge-no">No</span></td>
+                  <td><span class="badge-no">No</span></td>
+                  <td><span class="badge-no">No</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- EARLY ADOPTERS / SOVEREIGNTY PROOF -->
+      <section class="section">
+        <div class="container">
+          <div class="section-head center">
+            <div class="eyebrow">Built in the Open</div>
+            <h2>Engineered in Uganda for global digital sovereignty.</h2>
+            <p class="lede">
+              Ugadocs is actively in public beta with open-source Rust and TypeScript repositories,
+              verifiable test suites, and published digital sovereignty policy architecture.
+            </p>
+          </div>
+
+          <div class="grid-3">
+            <article class="card">
+              <h3>Open-Source &amp; Auditable</h3>
+              <p>
+                Licensed under Apache-2.0. Inspect the Rust document runtime, Cloudflare Worker
+                source, RBAC authorization layer, and zero-tracker asset staging pipeline directly
+                on GitHub.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Uganda Digital Sovereignty Ready</h3>
+              <p>
+                Designed for domestic deployment profiles (NITA-U, Raxio, or private campus data
+                centres) with S3-compatible MinIO/Ceph backup vaults and in-country DR patterns.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Design Partner Programme (Open)</h3>
+              <p>
+                We are onboarding early government ministries, African universities, and technical
+                teams into our beta cohort with direct architecture and self-hosting support.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- FINAL CTA -->
+      <section class="section section-tight">
+        <div class="container">
+          <div class="cta-banner">
+            <h2>Take back control of your organisation's documents.</h2>
+            <p>
+              Try the interactive structured-fields demo right now, create a free workspace on
+              ugadocs.dev, or deploy the Rust Hub on your own servers today.
+            </p>
+            <div class="hero-cta" style="margin-bottom:0;">
+              <a class="btn btn-primary btn-lg" href="/signin?mode=register">Start Free Workspace</a>
+              <a class="btn btn-secondary btn-lg" href="/demo">Launch Interactive Demo</a>
+              <a class="btn btn-secondary btn-lg" href="/self-hosting">Self-Hosting Guide</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-col">
+            <a class="brand" href="/" style="margin-bottom:10px;">
+              <img src="/opendoc-mark.svg" alt="" width="24" height="24" />
+              <span>Ugadocs</span>
+            </a>
+            <p style="margin:8px 0 0; max-width:34ch;">
+              Sovereign, agent-native collaborative document platform built in Rust. Zero third-party
+              trackers. Apache-2.0 licensed.
+            </p>
+          </div>
+
+          <div class="footer-col">
+            <h4>Product</h4>
+            <ul>
+              <li><a href="/features">Features</a></li>
+              <li><a href="/demo">Live Demo</a></li>
+              <li><a href="/editor.html">Editor</a></li>
+              <li><a href="/signin">Sign in / Studio</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h4>Developers</h4>
+            <ul>
+              <li><a href="/mcp-docs">MCP Documentation</a></li>
+              <li><a href="/self-hosting">Self-Hosting Guide</a></li>
+              <li><a href="/api/v1/openapi.json">OpenAPI Spec</a></li>
+              <li><a href="/.well-known/mcp.json">MCP Discovery JSON</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h4>Resources</h4>
+            <ul>
+              <li><a href="/blog">Blog &amp; Manifesto</a></li>
+              <li><a href="/changelog">Changelog</a></li>
+              <li><a href="https://github.com/Safe-Spaces-AI/ugadocs" rel="noopener noreferrer">GitHub Repository</a></li>
+              <li><a href="https://github.com/Safe-Spaces-AI/ugadocs/blob/main/LICENSE" rel="noopener noreferrer">Apache-2.0 License</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span>&copy; Ugadocs &middot; Built for Teams, Agents, and Digital Sovereignty.</span>
+          <span>Zero third-party trackers &middot; <a href="/health">System Health</a></span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

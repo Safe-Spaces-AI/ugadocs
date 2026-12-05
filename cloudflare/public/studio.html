@@ -437,6 +437,47 @@
         </header>
 
         <div class="content">
+          <!-- FIRST-RUN ONBOARDING CHECKLIST & STARTER TEMPLATES -->
+          <section class="card" id="onboarding-card" style="margin-bottom:20px; border-color:var(--accent); background:linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 48%);">
+            <div class="card-head" style="margin-bottom:8px;">
+              <h2 style="margin:0; font-size:1.05rem;">Getting Started with Ugadocs (5-Step Checklist)</h2>
+              <button class="btn sm" type="button" id="btn-dismiss-onboarding">Hide</button>
+            </div>
+            <p class="muted" style="margin:0 0 14px;">Set up your sovereign workspace in under 2 minutes: create a structured document from a template, configure AI, connect MCP, and invite your team.</p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; margin-bottom:12px;">
+              <div style="background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px;">
+                <strong style="font-size:0.86rem;">1. First Structured Document</strong>
+                <p class="muted" style="font-size:0.8rem; margin:4px 0 8px;">Start from an institutional template with typed fields.</p>
+                <select id="onboarding-template-select" style="width:100%; margin-bottom:6px; font-size:0.82rem; padding:6px;">
+                  <option value="gov-cabinet-memo">Government Cabinet Memo</option>
+                  <option value="university-research-note">University Research Note</option>
+                  <option value="meeting-minutes-actions">Meeting Minutes + Actions</option>
+                  <option value="contract-review-sheet">Contract Review Sheet</option>
+                </select>
+                <button class="btn primary sm" type="button" id="btn-create-from-template" style="width:100%;">Create Document</button>
+              </div>
+              <div style="background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px;">
+                <strong style="font-size:0.86rem;">2. Inspect Structured Fields</strong>
+                <p class="muted" style="font-size:0.8rem; margin:4px 0 8px;">Validate and fill typed <code style="font-size:0.78rem;">{{field}}</code> tokens.</p>
+                <button class="btn sm" type="button" data-jump-tab="templates" style="width:100%;">Open Smart Templates</button>
+              </div>
+              <div style="background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px;">
+                <strong style="font-size:0.86rem;">3. Select AI Model</strong>
+                <p class="muted" style="font-size:0.8rem; margin:4px 0 8px;">Set Organisational AI or test your personal BYOK key.</p>
+                <button class="btn sm" type="button" data-jump-tab="ai" style="width:100%;">Configure AI Models</button>
+              </div>
+              <div style="background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px;">
+                <strong style="font-size:0.86rem;">4. Connect MCP &amp; Team</strong>
+                <p class="muted" style="font-size:0.8rem; margin:4px 0 8px;">Link Claude/Cursor via MCP or invite teammates.</p>
+                <div style="display:flex; gap:6px;">
+                  <a class="btn sm" href="/mcp-docs" style="flex:1; text-align:center;">MCP Docs</a>
+                  <a class="btn sm" href="/workspace.html" style="flex:1; text-align:center;">Invite Team</a>
+                </div>
+              </div>
+            </div>
+            <div id="onboarding-status" class="muted" style="font-size:0.82rem;"></div>
+          </section>
+
           <!-- TAB 1: Connect AI Agents -->
           <section class="panel active" id="panel-agents">
             <p class="muted" style="margin-top:0;">Choose an AI assistant below to connect it to your Ugadocs documents. Each agent uses a safe, limited access key that you can cancel anytime.</p>
@@ -1220,10 +1261,55 @@ const { document: doc } = await ugadocs.documents.create({
             await loadStudioSettings();
             await refreshDocs();
           } else {
-            document.getElementById("access-status").innerHTML = 'Not signed in. <a href="/?next=/studio.html">Sign in</a>';
+            document.getElementById("access-status").innerHTML = 'Not signed in. <a href="/signin?next=/studio.html">Sign in</a>';
           }
         } catch {}
       }
+
+      // First-run onboarding interactions
+      (function initOnboarding() {
+        const card = document.getElementById("onboarding-card");
+        if (!card) return;
+        try {
+          if (localStorage.getItem("ugadocs_onboarding_dismissed") === "1") card.hidden = true;
+        } catch {}
+        document.getElementById("btn-dismiss-onboarding")?.addEventListener("click", () => {
+          card.hidden = true;
+          try { localStorage.setItem("ugadocs_onboarding_dismissed", "1"); } catch {}
+        });
+        card.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const tab = btn.getAttribute("data-jump-tab");
+            document.querySelector(`.nav-item[data-tab="${tab}"]`)?.click();
+          });
+        });
+        document.getElementById("btn-create-from-template")?.addEventListener("click", async () => {
+          const status = document.getElementById("onboarding-status");
+          const tplId = document.getElementById("onboarding-template-select")?.value;
+          status.textContent = "Creating structured document from template...";
+          try {
+            const res = await fetch(`${location.origin}/api/v1/templates`);
+            const data = await res.json();
+            const tpl = (data.templates || []).find((t) => t.id === tplId);
+            if (!tpl) throw new Error("Template not found.");
+            const created = await sdk.documents.create({
+              title: tpl.name,
+              content: tpl.content,
+              tags: tpl.tags,
+            });
+            const docId = created?.document?.id || created?.id;
+            const roomId = created?.document?.roomId || created?.roomId;
+            if (docId && roomId) {
+              status.innerHTML = `Created <strong>${tpl.name}</strong>. <a href="/editor.html?room=${encodeURIComponent(roomId)}&document=${encodeURIComponent(docId)}">Open in Editor &rarr;</a>`;
+              await refreshDocs();
+            } else {
+              status.textContent = "Template created. Refresh workspace to open.";
+            }
+          } catch (err) {
+            status.textContent = `Could not create template: ${err.message}. Sign in first if needed.`;
+          }
+        });
+      })();
 
       boot();
     </script>

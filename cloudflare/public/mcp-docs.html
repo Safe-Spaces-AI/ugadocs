@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MCP Documentation: Connect AI Agents to Ugadocs</title>
+    <meta
+      name="description"
+      content="Complete documentation for the Ugadocs Remote MCP Server (Streamable HTTP): client setup for Claude, Cursor, Continue, exact tool schemas, RBAC scopes, Code Mode, and workflow prompts."
+    />
+    <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <div class="ug-ribbon" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/opendoc-mark.svg" alt="" width="28" height="28" />
+          <span>Ugadocs</span>
+          <span class="brand-badge">Beta</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/features">Features</a>
+          <a href="/demo">Live Demo</a>
+          <a href="/mcp-docs" class="active">MCP Docs</a>
+          <a href="/self-hosting">Self-Hosting</a>
+          <a href="/blog">Blog</a>
+          <a href="/changelog">Changelog</a>
+        </nav>
+
+        <div class="header-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
+          <a class="btn btn-ghost btn-sm" href="/signin">Sign in</a>
+          <a class="btn btn-primary btn-sm" href="/signin?mode=register">Start Free</a>
+          <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="section section-tight">
+      <div class="container docs-layout">
+        <aside class="docs-toc" aria-label="Table of contents">
+          <h4>MCP Reference</h4>
+          <ul>
+            <li><a href="#overview">1. Overview &amp; Endpoint</a></li>
+            <li><a href="#auth">2. Auth &amp; RBAC Scopes</a></li>
+            <li><a href="#clients">3. Client Setup</a></li>
+            <li><a href="#tools">4. Tool Reference (16)</a></li>
+            <li><a href="#codemode">5. Cloudflare Code Mode</a></li>
+            <li><a href="#workflows">6. Institutional Workflows</a></li>
+            <li><a href="#errors">7. Errors &amp; Rate Limits</a></li>
+          </ul>
+        </aside>
+
+        <article>
+          <div class="eyebrow">Model Context Protocol (Streamable HTTP)</div>
+          <h1>Ugadocs Remote MCP Server</h1>
+          <p class="lede">
+            Connect Claude Desktop, Claude Code, Cursor, Continue, or custom agent runtimes
+            directly to your Ugadocs workspaces. Every tool enforces D1-authoritative workspace
+            membership, per-document RBAC, optimistic revision concurrency, and scoped Bearer tokens.
+          </p>
+
+          <!-- 1. OVERVIEW -->
+          <section id="overview" style="margin-bottom:44px;">
+            <h2>1. Endpoint &amp; Discovery</h2>
+            <div class="grid-2" style="margin-bottom:16px;">
+              <div class="card">
+                <h3>Remote MCP Endpoint</h3>
+                <p><code class="inline">https://ugadocs.dev/mcp</code></p>
+                <p style="margin-top:6px;">Transport: Streamable HTTP (JSON-RPC 2.0 over HTTPS POST/GET with <code class="inline">Mcp-Session-Id</code>).</p>
+              </div>
+              <div class="card">
+                <h3>Machine Discovery</h3>
+                <p><a href="/.well-known/mcp.json"><code class="inline">/.well-known/mcp.json</code></a></p>
+                <p style="margin-top:6px;">Protected resource metadata: <a href="/.well-known/oauth-protected-resource"><code class="inline">/.well-known/oauth-protected-resource</code></a>.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. AUTH & RBAC -->
+          <section id="auth" style="margin-bottom:44px;">
+            <h2>2. Authentication, Scopes &amp; Permission Model</h2>
+            <p>
+              Mint a scoped agent token in <strong>Ugadocs Studio &rarr; Agent Tokens</strong>
+              (<code class="inline">POST /api/v1/agent-tokens</code>). Pass it as a Bearer token in
+              the <code class="inline">Authorization</code> header. Tokens are hashed with SHA-256
+              before storage and can be revoked at any time.
+            </p>
+
+            <div class="callout">
+              <strong>No Privilege Escalation:</strong> An agent token can never exceed its creator's
+              workspace role or scopes. Every tool checks BOTH the token's scope AND the caller's
+              effective role on the target document (<code class="inline">viewer</code> &lt;
+              <code class="inline">commenter</code> &lt; <code class="inline">suggester</code> &lt;
+              <code class="inline">editor</code> &lt; <code class="inline">owner</code>).
+            </div>
+
+            <div class="table-wrap">
+              <table class="compare" style="min-width:520px;">
+                <thead>
+                  <tr>
+                    <th>Scope</th>
+                    <th>Permitted Operations</th>
+                    <th>Recommended For</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code class="inline">documents:read</code></td>
+                    <td>List workspaces/documents, get document content, list versions, list/extract fields, embed snippet</td>
+                    <td>Read-only research &amp; audit agents</td>
+                  </tr>
+                  <tr>
+                    <td><code class="inline">documents:write</code></td>
+                    <td>Create/update/delete documents, upsert field schemas, add anchored comments</td>
+                    <td>Drafting &amp; review assistants</td>
+                  </tr>
+                  <tr>
+                    <td><code class="inline">fields:fill</code></td>
+                    <td>Validate and merge structured field values into document templates</td>
+                    <td>Form-filling &amp; workflow automation agents</td>
+                  </tr>
+                  <tr>
+                    <td><code class="inline">files:read</code></td>
+                    <td>List files stored in the caller's isolated R2 storage prefix</td>
+                    <td>Attachment lookup</td>
+                  </tr>
+                  <tr>
+                    <td><code class="inline">ai:invoke</code></td>
+                    <td>Invoke Organisational AI or Personal BYOK via <code class="inline">ai_document_assist</code> or AI field extraction</td>
+                    <td>Agents delegating extraction/summarization to org LLM</td>
+                  </tr>
+                  <tr>
+                    <td><code class="inline">codemode:exec</code></td>
+                    <td>Execute multi-step tool pipelines in a single round-trip via <code class="inline">codemode_execute</code></td>
+                    <td>High-efficiency multi-document workflows</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- 3. CLIENT SETUP -->
+          <section id="clients" style="margin-bottom:44px;" data-tab-group>
+            <h2>3. Client Connection Instructions</h2>
+            <p>Select your MCP client and replace <code class="inline">uga_agt_YOUR_TOKEN</code> with a token minted in Ugadocs Studio.</p>
+
+            <div class="tabs" role="tablist">
+              <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="claude-code">Claude Code</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="claude-desktop">Claude Desktop</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="cursor">Cursor</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="continue">Continue</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="curl">Raw HTTP / curl</button>
+            </div>
+
+            <div data-tab-panel="claude-code">
+              <div class="code-block">
+                <div class="code-head">
+                  <span>Terminal (Claude Code CLI)</span>
+                  <button class="copy-btn" type="button" data-copy-target="cfg-claude-code">Copy</button>
+                </div>
+                <pre id="cfg-claude-code">claude mcp add --transport http ugadocs https://ugadocs.dev/mcp \
+  --header "Authorization: Bearer uga_agt_YOUR_TOKEN"</pre>
+              </div>
+            </div>
+
+            <div data-tab-panel="claude-desktop" hidden>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>claude_desktop_config.json (via mcp-remote or native HTTP)</span>
+                  <button class="copy-btn" type="button" data-copy-target="cfg-claude-desktop">Copy</button>
+                </div>
+                <pre id="cfg-claude-desktop">{
+  "mcpServers": {
+    "ugadocs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://ugadocs.dev/mcp",
+        "--header",
+        "Authorization: Bearer ${UGADOCS_TOKEN}"
+      ],
+      "env": {
+        "UGADOCS_TOKEN": "uga_agt_YOUR_TOKEN"
+      }
+    }
+  }
+}</pre>
+              </div>
+            </div>
+
+            <div data-tab-panel="cursor" hidden>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>.cursor/mcp.json</span>
+                  <button class="copy-btn" type="button" data-copy-target="cfg-cursor">Copy</button>
+                </div>
+                <pre id="cfg-cursor">{
+  "mcpServers": {
+    "ugadocs": {
+      "url": "https://ugadocs.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer uga_agt_YOUR_TOKEN"
+      }
+    }
+  }
+}</pre>
+              </div>
+            </div>
+
+            <div data-tab-panel="continue" hidden>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>.continue/mcpServers/ugadocs.yaml</span>
+                  <button class="copy-btn" type="button" data-copy-target="cfg-continue">Copy</button>
+                </div>
+                <pre id="cfg-continue">name: Ugadocs
+version: 0.0.1
+schema: v1
+mcpServers:
+  - name: ugadocs
+    type: streamable-http
+    url: https://ugadocs.dev/mcp
+    requestOptions:
+      headers:
+        Authorization: Bearer uga_agt_YOUR_TOKEN</pre>
+              </div>
+            </div>
+
+            <div data-tab-panel="curl" hidden>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>Initialize &amp; list tools via Streamable HTTP</span>
+                  <button class="copy-btn" type="button" data-copy-target="cfg-curl">Copy</button>
+                </div>
+                <pre id="cfg-curl">curl -sS -X POST https://ugadocs.dev/mcp \
+  -H "Authorization: Bearer uga_agt_YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/list",
+    "params": {}
+  }'</pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. TOOL REFERENCE -->
+          <section id="tools" style="margin-bottom:44px;">
+            <h2>4. Complete Tool Reference (16 Tools)</h2>
+            <p>
+              All schemas below match the exact Zod validation definitions in
+              <code class="inline">cloudflare/src/mcp.ts</code>.
+            </p>
+
+            <div class="table-wrap" style="margin-bottom:24px;">
+              <table class="compare">
+                <thead>
+                  <tr>
+                    <th>Tool Name</th>
+                    <th>Scope</th>
+                    <th>Min Doc Role</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code class="inline">list_workspaces</code></td><td><code class="inline">documents:read</code></td><td>member</td><td>List personal &amp; team workspaces with Org AI status</td></tr>
+                  <tr><td><code class="inline">list_documents</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>List workspace documents with revision, roomId, tags, fieldCount</td></tr>
+                  <tr><td><code class="inline">create_document</code></td><td><code class="inline">documents:write</code></td><td>editor</td><td>Create a document with optional <code class="inline">{{field}}</code> placeholders</td></tr>
+                  <tr><td><code class="inline">get_document</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>Fetch full document content, revision, field schema &amp; values</td></tr>
+                  <tr><td><code class="inline">update_document</code></td><td><code class="inline">documents:write</code></td><td>editor</td><td>Replace or append content with <code class="inline">baseRevision</code> concurrency check</td></tr>
+                  <tr><td><code class="inline">delete_document</code></td><td><code class="inline">documents:write</code></td><td>owner</td><td>Soft-delete a document (retains bytes for recovery)</td></tr>
+                  <tr><td><code class="inline">list_versions</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>List saved version snapshots for a document</td></tr>
+                  <tr><td><code class="inline">list_fields</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>Return all structured field definitions and current values</td></tr>
+                  <tr><td><code class="inline">upsert_field</code></td><td><code class="inline">documents:write</code></td><td>editor</td><td>Define or update a typed structured field schema</td></tr>
+                  <tr><td><code class="inline">fill_fields</code></td><td><code class="inline">fields:fill</code></td><td>editor</td><td>Validate and merge field values into markdown/html/text/json</td></tr>
+                  <tr><td><code class="inline">extract_fields</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>Discover placeholders and optionally extract values via Org AI</td></tr>
+                  <tr><td><code class="inline">add_comment</code></td><td><code class="inline">documents:write</code></td><td>commenter</td><td>Attach an anchored review comment to a field or text quote</td></tr>
+                  <tr><td><code class="inline">list_files</code></td><td><code class="inline">files:read</code></td><td>owner</td><td>List files owned by the authenticated principal in R2</td></tr>
+                  <tr><td><code class="inline">ai_document_assist</code></td><td><code class="inline">ai:invoke</code></td><td>n/a</td><td>Run draft/summarize/proofread/review/translate via Org or BYOK AI</td></tr>
+                  <tr><td><code class="inline">get_embed_snippet</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>Generate iframe HTML and <code class="inline">ugadocs.mjs</code> SDK mount snippet</td></tr>
+                  <tr><td><code class="inline">codemode_search</code> / <code class="inline">codemode_execute</code></td><td><code class="inline">codemode:exec</code></td><td>per-step</td><td>Fetch TS SDK defs &amp; run up to 20 chained steps in one call</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Key Tool JSON Schemas</h3>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span>create_document / update_document</span>
+                <button class="copy-btn" type="button" data-copy-target="schema-doc">Copy</button>
+              </div>
+              <pre id="schema-doc">// create_document
+{
+  "type": "object",
+  "required": ["title"],
+  "properties": {
+    "workspaceId": { "type": "string", "description": "Workspace ID or slug (defaults to 'default')" },
+    "title":       { "type": "string", "minLength": 1 },
+    "content":     { "type": "string", "description": "Initial Markdown/text with {{key:type|default}} tokens" },
+    "publicRole":  { "type": "string", "enum": ["viewer", "commenter", "suggester", "editor", "owner"] },
+    "tags":        { "type": "array", "items": { "type": "string" } }
+  }
+}
+
+// update_document
+{
+  "type": "object",
+  "required": ["documentId"],
+  "properties": {
+    "documentId":    { "type": "string" },
+    "title":         { "type": "string" },
+    "content":       { "type": "string" },
+    "appendContent": { "type": "string" },
+    "baseRevision":  { "type": "integer", "description": "Optimistic concurrency guard; rejects stale writes" }
+  }
+}</pre>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head">
+                <span>upsert_field / fill_fields / extract_fields</span>
+                <button class="copy-btn" type="button" data-copy-target="schema-fields">Copy</button>
+              </div>
+              <pre id="schema-fields">// upsert_field
+{
+  "type": "object",
+  "required": ["documentId", "key", "label", "kind"],
+  "properties": {
+    "documentId":   { "type": "string" },
+    "key":          { "type": "string" },
+    "label":        { "type": "string" },
+    "kind":         { "type": "string", "enum": ["plainText","richText","number","date","checkbox","dropDownList","comboBox","email","url","signature","picture"] },
+    "required":     { "type": "boolean" },
+    "defaultValue": { "type": ["string", "number", "boolean"] },
+    "placeholder":  { "type": "string" },
+    "options":      { "type": "array", "items": { "type": "object", "properties": { "display": { "type": "string" }, "value": { "type": "string" } } } }
+  }
+}
+
+// fill_fields
+{
+  "type": "object",
+  "required": ["documentId", "values"],
+  "properties": {
+    "documentId":    { "type": "string" },
+    "values":        { "type": "object", "additionalProperties": true },
+    "format":        { "type": "string", "enum": ["markdown", "html", "text", "opendoc-json"], "default": "markdown" },
+    "persistValues": { "type": "boolean", "default": true }
+  }
+}</pre>
+            </div>
+          </section>
+
+          <!-- 5. CODE MODE -->
+          <section id="codemode" style="margin-bottom:44px;">
+            <h2>5. Cloudflare Code Mode (Multi-Step Pipelines)</h2>
+            <p>
+              Instead of burning 6 LLM turns to create a document, inspect its fields, fill them,
+              and attach a review comment, agents can call <code class="inline">codemode_execute</code>
+              with up to 20 steps referencing previous outputs via <code class="inline">$stepId.path</code>.
+              Use <code class="inline">"dryRun": true</code> to validate step references and RBAC before mutating state.
+            </p>
+            <div class="code-block">
+              <div class="code-head">
+                <span>codemode_execute example (single round-trip)</span>
+                <button class="copy-btn" type="button" data-copy-target="schema-codemode">Copy</button>
+              </div>
+              <pre id="schema-codemode">{
+  "workspaceId": "ministry-ict",
+  "dryRun": false,
+  "steps": [
+    {
+      "id": "doc",
+      "tool": "createDocument",
+      "args": {
+        "title": "Q4 Digital Infrastructure Brief",
+        "content": "# Brief {{ref|ICT/2026/Q4}}\nAuthor: {{author}}\nDate: {{date:date}}\nBudget: {{budget_ugx:number}}",
+        "tags": ["brief", "q4"]
+      }
+    },
+    {
+      "id": "filled",
+      "tool": "fillFields",
+      "args": {
+        "documentId": "$doc.id",
+        "values": {
+          "ref": "ICT/2026/088",
+          "author": "Directorate of E-Government",
+          "date": "2026-12-05",
+          "budget_ugx": 120000000
+        }
+      }
+    },
+    {
+      "id": "note",
+      "tool": "addComment",
+      "args": {
+        "documentId": "$doc.id",
+        "fieldKey": "budget_ugx",
+        "body": "Verified against FY2026/27 vote allocation. Ready for Permanent Secretary review."
+      }
+    }
+  ]
+}</pre>
+            </div>
+          </section>
+
+          <!-- 6. WORKFLOWS -->
+          <section id="workflows" style="margin-bottom:44px;">
+            <h2>6. Ready-to-Use Institutional Agent Prompts</h2>
+            <div class="grid-2">
+              <article class="card">
+                <span class="pill-tag green">Workflow 1 &middot; Government</span>
+                <h3 style="margin-top:10px;">Cabinet Memo Drafting &amp; Validation</h3>
+                <p style="margin-bottom:10px;">Copy this prompt into Claude or Cursor:</p>
+                <div class="code-block" style="margin:0;">
+                  <pre style="white-space:pre-wrap; font-size:0.8rem;">Use Ugadocs MCP to list documents tagged "cabinet-template" in workspace "ministry-ict". Read the template fields with list_fields, then create a new memo for the National Data Centre Expansion using create_document and fill_fields. Ensure budget_ugx is numeric and submission_date is ISO YYYY-MM-DD. Return the editorUrl.</pre>
+                </div>
+              </article>
+
+              <article class="card">
+                <span class="pill-tag blue">Workflow 2 &middot; Legal / Procurement</span>
+                <h3 style="margin-top:10px;">Contract Clause Extraction &amp; Review</h3>
+                <p style="margin-bottom:10px;">Copy this prompt into Claude or Cursor:</p>
+                <div class="code-block" style="margin:0;">
+                  <pre style="white-space:pre-wrap; font-size:0.8rem;">Fetch document "doc_vendor_sla_2026" using get_document. Run extract_fields against the pasted vendor email, flag any missing required fields, and use add_comment anchored to "indemnity_cap" if the vendor liability cap is below UGX 500,000,000.</pre>
+                </div>
+              </article>
+
+              <article class="card">
+                <span class="pill-tag green">Workflow 3 &middot; Executive Ops</span>
+                <h3 style="margin-top:10px;">Meeting Minutes to Action Items</h3>
+                <p style="margin-bottom:10px;">Copy this prompt into Claude or Cursor:</p>
+                <div class="code-block" style="margin:0;">
+                  <pre style="white-space:pre-wrap; font-size:0.8rem;">Using codemode_execute, create a new Meeting Minutes document from our transcript, extract attendees, decisions, and action_owner fields, fill all validated fields, and post one anchored comment per overdue action item.</pre>
+                </div>
+              </article>
+
+              <article class="card">
+                <span class="pill-tag blue">Workflow 4 &middot; Research</span>
+                <h3 style="margin-top:10px;">University Grant Compliance Check</h3>
+                <p style="margin-bottom:10px;">Copy this prompt into Claude or Cursor:</p>
+                <div class="code-block" style="margin:0;">
+                  <pre style="white-space:pre-wrap; font-size:0.8rem;">List all documents in workspace "makerere-ai-lab" tagged "grant-2026". For each document, call list_fields and verify that principal_investigator, ethics_clearance_id, and submission_deadline are populated. Summarize missing fields in a single table.</pre>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- 7. ERRORS & RATE LIMITS -->
+          <section id="errors">
+            <h2>7. Error Handling, Concurrency &amp; Rate Limits</h2>
+            <div class="table-wrap">
+              <table class="compare" style="min-width:520px;">
+                <thead>
+                  <tr>
+                    <th>Condition</th>
+                    <th>Behaviour</th>
+                    <th>Agent Best Practice</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Missing RBAC scope or insufficient doc role</td>
+                    <td>Returns MCP tool error (<code class="inline">isError: true</code>) with required scope/role</td>
+                    <td>Do not retry; inform user which scope or workspace role is needed</td>
+                  </tr>
+                  <tr>
+                    <td>Document not found / unauthorized workspace</td>
+                    <td>Returns uniform <code class="inline">Document "..." not found.</code> (prevents existence probing)</td>
+                    <td>Call <code class="inline">list_workspaces</code> and <code class="inline">list_documents</code> to verify IDs</td>
+                  </tr>
+                  <tr>
+                    <td>Stale <code class="inline">baseRevision</code> on <code class="inline">update_document</code></td>
+                    <td>Refuses write to prevent clobbering concurrent human edits</td>
+                    <td>Re-fetch via <code class="inline">get_document</code>, merge changes, retry with latest revision</td>
+                  </tr>
+                  <tr>
+                    <td>Invalid field values on <code class="inline">fill_fields</code></td>
+                    <td>Returns structured <code class="inline">validation.errors[]</code> without corrupting document</td>
+                    <td>Inspect per-field error code (<code class="inline">required</code>, <code class="inline">invalid_date</code>, <code class="inline">invalid_option</code>) and correct</td>
+                  </tr>
+                  <tr>
+                    <td>Rate limit exceeded</td>
+                    <td>HTTP 429 with <code class="inline">X-RateLimit-Limit</code>, <code class="inline">X-RateLimit-Remaining</code>, <code class="inline">X-RateLimit-Reset</code></td>
+                    <td>Prefer <code class="inline">codemode_execute</code> to batch multi-step operations and respect reset window</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom" style="border-top:0; padding-top:0;">
+          <span>&copy; Ugadocs &middot; <a href="/">Home</a> &middot; <a href="/features">Features</a> &middot; <a href="/demo">Live Demo</a> &middot; <a href="/self-hosting">Self-Hosting</a></span>
+          <span><a href="/.well-known/mcp.json">/.well-known/mcp.json</a> &middot; <a href="/api/v1/openapi.json">OpenAPI</a></span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -116,11 +116,22 @@ if (fs.existsSync(webappSrc)) {
   copyDir(webappSrc, distPublic);
 }
 
-// Copy Ugadocs public UI (served at /, /ecosystem, /hub, /studio.html, /404.html) and Ugadocs SDK.
+// Copy Ugadocs public UI (served at /, /signin, /features, /mcp-docs, /self-hosting, /demo, /ecosystem, /hub, /studio.html, /404.html) and Ugadocs SDK.
 // The Superadmin console is deployed on its own separate Worker (`cloudflare/admin-worker/`), never on ugadocs.dev.
-fs.copyFileSync(path.join(cfRoot, "public", "ecosystem.html"), path.join(distPublic, "ecosystem.html"));
-fs.copyFileSync(path.join(cfRoot, "public", "studio.html"), path.join(distPublic, "studio.html"));
-fs.copyFileSync(path.join(cfRoot, "public", "404.html"), path.join(distPublic, "404.html"));
+for (const publicFile of [
+  "landing.html",
+  "features.html",
+  "mcp-docs.html",
+  "self-hosting.html",
+  "demo.html",
+  "site.css",
+  "site.js",
+  "ecosystem.html",
+  "studio.html",
+  "404.html",
+]) {
+  fs.copyFileSync(path.join(cfRoot, "public", publicFile), path.join(distPublic, publicFile));
+}
 
 // Cloudflare Workers Static Assets `_headers`:
 // Sandboxed plugin iframes (`sandbox="allow-scripts"`, opaque `null` origin) fetch

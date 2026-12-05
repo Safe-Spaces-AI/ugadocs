@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Features: Ugadocs Sovereign Document Platform</title>
+    <meta
+      name="description"
+      content="Explore Ugadocs capabilities: Rust/WASM collaborative editing, typed structured fields, organisational and personal AI models, native remote MCP server, and sovereign storage."
+    />
+    <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <div class="ug-ribbon" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/opendoc-mark.svg" alt="" width="28" height="28" />
+          <span>Ugadocs</span>
+          <span class="brand-badge">Beta</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/features" class="active">Features</a>
+          <a href="/demo">Live Demo</a>
+          <a href="/mcp-docs">MCP Docs</a>
+          <a href="/self-hosting">Self-Hosting</a>
+          <a href="/blog">Blog</a>
+          <a href="/changelog">Changelog</a>
+        </nav>
+
+        <div class="header-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
+          <a class="btn btn-ghost btn-sm" href="/signin">Sign in</a>
+          <a class="btn btn-primary btn-sm" href="/signin?mode=register">Start Free</a>
+          <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section section-tight">
+        <div class="container">
+          <div class="eyebrow">Product Architecture</div>
+          <h1>Built like an operating system for institutional documents.</h1>
+          <p class="lede">
+            Every layer of Ugadocs, from the Rust/WebAssembly layout engine to the typed field
+            validator and AI provider router, is designed for deterministic execution, strict
+            permissions, and zero silent data loss.
+          </p>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <a class="btn btn-primary" href="/demo">Try Interactive Demo</a>
+            <a class="btn btn-secondary" href="/mcp-docs">MCP Reference</a>
+            <a class="btn btn-secondary" href="/self-hosting">Self-Hosting Guide</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- DEEP DIVE 1: STRUCTURED FIELDS -->
+      <section class="section section-alt" id="structured-fields">
+        <div class="container">
+          <div class="grid-2" style="gap:32px; align-items:start;">
+            <div>
+              <div class="eyebrow">Deep Dive 01</div>
+              <h2>Typed Structured Fields</h2>
+              <p class="lede" style="margin-bottom:16px;">
+                Institutional documents are never just prose. Memos have reference numbers,
+                contracts have effective dates and currency totals, and minutes have owners and
+                deadlines. Ugadocs makes those fields first-class citizens.
+              </p>
+              <ul style="padding-left:20px; color:var(--ink-2); display:flex; flex-direction:column; gap:10px;">
+                <li><strong>Inline token syntax:</strong> Write <code class="inline">{{ministry_name}}</code>, <code class="inline">{{effective_date:date}}</code>, or <code class="inline">{{budget_ugx:number|0}}</code> directly in document content.</li>
+                <li><strong>11 supported field kinds:</strong> <code class="inline">plainText</code>, <code class="inline">richText</code>, <code class="inline">number</code>, <code class="inline">date</code>, <code class="inline">checkbox</code>, <code class="inline">dropDownList</code>, <code class="inline">comboBox</code>, <code class="inline">email</code>, <code class="inline">url</code>, <code class="inline">signature</code>, and <code class="inline">picture</code>.</li>
+                <li><strong>Schema inference &amp; strict validation:</strong> Auto-discovers placeholders in O(n), infers sensible types, enforces required flags, numeric min/max, regex patterns, ISO dates, and enum choices before merging.</li>
+                <li><strong>Deterministic agent read/write:</strong> AI agents call <code class="inline">list_fields</code>, <code class="inline">extract_fields</code>, and <code class="inline">fill_fields</code> over MCP or REST without ever corrupting surrounding formatting.</li>
+              </ul>
+            </div>
+
+            <div>
+              <div class="code-block">
+                <div class="code-head">
+                  <span>Document template with typed tokens</span>
+                </div>
+                <pre># Cabinet Memorandum {{memo_ref|CAB/2026/001}}
+
+**Ministry:** {{ministry_name}}
+**Submission Date:** {{submission_date:date}}
+**Requested Budget (UGX):** {{budget_ugx:number|0}}
+**Classification:** {{classification:dropDownList|Official}}
+**Accounting Officer Email:** {{officer_email:email}}
+
+## Executive Summary
+{{executive_summary:richText}}</pre>
+              </div>
+
+              <div class="code-block">
+                <div class="code-head">
+                  <span>Validated fill_fields payload (MCP / REST)</span>
+                </div>
+                <pre>{
+  "values": {
+    "memo_ref": "CAB/2026/042",
+    "ministry_name": "Ministry of ICT & National Guidance",
+    "submission_date": "2026-12-10",
+    "budget_ugx": 450000000,
+    "classification": "Restricted",
+    "officer_email": "ps@ict.go.ug"
+  },
+  "format": "markdown",
+  "persistValues": true
+}</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DEEP DIVE 2: AI MODEL ARCHITECTURE -->
+      <section class="section" id="ai-architecture">
+        <div class="container">
+          <div class="grid-2" style="gap:32px; align-items:start;">
+            <div>
+              <div class="eyebrow">Deep Dive 02</div>
+              <h2>Organisational &amp; Personal AI Architecture</h2>
+              <p class="lede" style="margin-bottom:16px;">
+                Ugadocs never silently routes your confidential drafts through an unapproved cloud
+                model. Every AI completion uses either your Organisation's configured endpoint or a
+                user's explicitly supplied personal key.
+              </p>
+
+              <div class="callout">
+                <strong>Hard Privacy Guarantee:</strong> If neither an Organisational AI endpoint
+                nor a personal BYOK key is configured, Ugadocs returns an explicit configuration
+                error rather than falling back to third-party or shared platform models.
+              </div>
+
+              <ul style="padding-left:20px; color:var(--ink-2); display:flex; flex-direction:column; gap:10px;">
+                <li><strong>Organisational AI (<code class="inline">org</code>):</strong> Workspace admins configure an approved HTTPS OpenAI-compatible endpoint (local Ollama behind TLS, vLLM, LiteLLM, or private enterprise gateway). Credentials are AES-256-GCM envelope-encrypted at rest.</li>
+                <li><strong>Personal BYOK:</strong> Individual users can supply personal API keys for OpenAI, Anthropic Claude, Google Gemini, GitHub Copilot/Models, or a personal self-hosted HTTPS server.</li>
+                <li><strong>SSRF &amp; egress protection:</strong> All external AI endpoints require HTTPS and reject loopback, link-local metadata (<code class="inline">169.254.x.x</code>), and private RFC1918 targets on the public Worker.</li>
+                <li><strong>Local-first on Self-Hosted Hub:</strong> When running the standalone Rust <code class="inline">opendoc-hub</code> on-premises, connect directly to local Ollama (<code class="inline">http://127.0.0.1:11434</code>) so prompts never leave your building.</li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <h3>Supported AI Providers &amp; Routing</h3>
+              <p style="margin-bottom:16px;">Exact provider routing enforced by <code class="inline">cloudflare/src/ai.ts</code>:</p>
+              <div class="table-wrap">
+                <table class="compare" style="min-width:0;">
+                  <thead>
+                    <tr>
+                      <th>Provider ID</th>
+                      <th>Auth Mode</th>
+                      <th>Default Model</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code class="inline">org</code></td>
+                      <td>Org-configured (Encrypted D1 / Env)</td>
+                      <td>Admin-defined</td>
+                    </tr>
+                    <tr>
+                      <td><code class="inline">self-hosted</code></td>
+                      <td>HTTPS OpenAI-compatible URL</td>
+                      <td><code class="inline">llama3.1</code> / vLLM</td>
+                    </tr>
+                    <tr>
+                      <td><code class="inline">anthropic</code></td>
+                      <td>Personal BYOK API Key</td>
+                      <td><code class="inline">claude-sonnet-4-20250514</code></td>
+                    </tr>
+                    <tr>
+                      <td><code class="inline">openai</code></td>
+                      <td>Personal BYOK API Key</td>
+                      <td><code class="inline">gpt-4o-mini</code></td>
+                    </tr>
+                    <tr>
+                      <td><code class="inline">gemini</code></td>
+                      <td>Personal BYOK API Key</td>
+                      <td><code class="inline">gemini-2.5-flash</code></td>
+                    </tr>
+                    <tr>
+                      <td><code class="inline">copilot</code></td>
+                      <td>Personal GitHub Models Token</td>
+                      <td><code class="inline">gpt-4o</code></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CORE CAPABILITIES GRID -->
+      <section class="section section-alt" id="platform-capabilities">
+        <div class="container">
+          <div class="section-head">
+            <div class="eyebrow">Platform Stack</div>
+            <h2>Engineered for high-assurance document workflows.</h2>
+          </div>
+
+          <div class="grid-3">
+            <article class="card">
+              <h3>Rust/WASM Document Engine</h3>
+              <p>
+                Deterministic layout, pagination, tables, headers/footers, comments, tracked
+                changes, and high-fidelity DOCX/ODT/PDF import and export without relying on the
+                browser DOM as source of truth.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Granular Workspace &amp; Document RBAC</h3>
+              <p>
+                Every HTTP route, WebSocket room, and MCP tool resolves the caller's effective role
+                (<code class="inline">viewer</code>, <code class="inline">commenter</code>,
+                <code class="inline">suggester</code>, <code class="inline">editor</code>,
+                <code class="inline">owner</code>) directly from authoritative D1 records.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Scoped Agent Tokens &amp; Code Mode</h3>
+              <p>
+                Issue least-privilege Bearer tokens (<code class="inline">documents:read</code>,
+                <code class="inline">fields:fill</code>, <code class="inline">ai:invoke</code>,
+                <code class="inline">codemode:exec</code>) that never escalate beyond the creator's
+                own permissions.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>External S3 / MinIO / Ceph Sync</h3>
+              <p>
+                Configure per-workspace S3-compatible sync targets so every document revision is
+                automatically mirrored to your organisation's own MinIO, Ceph, or Wasabi bucket.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Audit Trail &amp; Security Policies</h3>
+              <p>
+                Track document creation, edits, field fills, shares, downloads, and sync events.
+                Enforce approved email domain allowlists and resharing restrictions per workspace.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Embeddable SDK &amp; WebMCP</h3>
+              <p>
+                Embed live collaborative documents into internal portals with signed HS256 room
+                grants and the zero-dependency <code class="inline">/sdk/ugadocs.mjs</code> client.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-tight">
+        <div class="container">
+          <div class="cta-banner">
+            <h2>See structured fields and MCP tools in action.</h2>
+            <p>
+              Launch the interactive browser demo with pre-loaded institutional templates, or jump
+              straight into the MCP documentation.
+            </p>
+            <div class="hero-cta" style="margin-bottom:0;">
+              <a class="btn btn-primary btn-lg" href="/demo">Try Interactive Demo</a>
+              <a class="btn btn-secondary btn-lg" href="/mcp-docs">Read MCP Docs</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom" style="border-top:0; padding-top:0;">
+          <span>&copy; Ugadocs &middot; <a href="/">Home</a> &middot; <a href="/mcp-docs">MCP Docs</a> &middot; <a href="/self-hosting">Self-Hosting</a> &middot; <a href="/blog">Blog</a></span>
+          <span>Apache-2.0 &middot; Zero third-party trackers</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
