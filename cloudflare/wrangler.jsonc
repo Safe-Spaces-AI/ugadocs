@@ -106,5 +106,6 @@
     "REQUIRE_AUTH": "true",
     "EMAIL_FROM": "invites@ugadocs.dev",
     "EMAIL_FROM_NAME": "Ugadocs"
-  }
+  },
+  "previews": {}
 }

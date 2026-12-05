@@ -15,5 +15,6 @@
   },
   "vars": {
     "UGADOCS_API_ORIGIN": "https://ugadocs.dev"
-  }
+  },
+  "previews": {}
 }
