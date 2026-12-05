@@ -340,6 +340,7 @@
         </div>
 
         <div class="auth-status" id="auth-status" aria-live="polite"></div>
+        <button type="button" id="btn-decline-invite" hidden style="margin-top:10px;width:100%;padding:9px;border:1px solid #f3c2c1;border-radius:8px;background:#fff;color:#c73532;font:inherit;font-size:0.86rem;font-weight:600;cursor:pointer;">Decline Invitation</button>
       </div>
 
       <!-- Description + links -->
@@ -509,6 +510,7 @@
         suTeamWrap.hidden = suType.value !== "team";
       });
       if (INVITE_TOKEN) {
+        const declineBtn = document.getElementById("btn-decline-invite");
         fetch(`${BASE}/api/v1/workspaces/invites/preview?token=${encodeURIComponent(INVITE_TOKEN)}`)
           .then(r => r.json())
           .then(info => {
@@ -517,17 +519,41 @@
                 `Invited by ${info.inviterName} to join "${info.workspaceName}" as ${info.role} (${info.maskedEmail}). Sign in or create an account with that email.`,
                 "ok",
               );
+              if (declineBtn) declineBtn.hidden = false;
+            } else if (info?.rejected) {
+              setStatus("You have declined this team invitation.", "error");
             } else if (info?.expired) {
-              setStatus("This invitation link has expired. Ask the workspace owner to resend it.", "error");
+              setStatus("This invitation link has expired. Ask the workspace owner to send a new one.", "error");
             } else if (info?.used) {
               setStatus("This invitation has already been accepted. Sign in to open your workspace.", "ok");
             } else {
-              setStatus("This invitation link is invalid or revoked.", "error");
+              setStatus("This invitation link is invalid or cancelled.", "error");
             }
           })
           .catch(() => {
-            setStatus("You have a team workspace invitation. Sign in or create an account with the invited email to join.", "ok");
+            setStatus("You have a team invitation. Sign in or create an account with the invited email to join.", "ok");
           });
+
+        if (declineBtn) {
+          declineBtn.addEventListener("click", async () => {
+            if (!confirm("Decline this team invitation?")) return;
+            declineBtn.disabled = true;
+            try {
+              const r = await fetch(`${BASE}/api/v1/workspaces/invites/reject`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token: INVITE_TOKEN }),
+              });
+              const d = await r.json();
+              if (!r.ok) throw new Error(d?.error?.message || "Could not decline invitation.");
+              declineBtn.hidden = true;
+              setStatus("Invitation declined. The workspace owner has been updated.", "error");
+            } catch (err) {
+              setStatus(err.message, "error");
+              declineBtn.disabled = false;
+            }
+          });
+        }
       }
 
       // Create account

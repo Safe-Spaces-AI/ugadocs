@@ -821,9 +821,10 @@ app.get("/api/v1/workspaces/invites/preview", async (c) => {
   const inviter = inv.invited_by ? await db.getUserById(inv.invited_by) : null;
   const expired = new Date(inv.expires_at).getTime() < Date.now();
   const used = Boolean(inv.accepted_at);
+  const rejected = Boolean(inv.rejected_at);
   const revoked = Boolean(inv.revoked_at);
   return c.json({
-    valid: !expired && !used && !revoked,
+    valid: !expired && !used && !rejected && !revoked,
     workspaceName: ws?.name || "Ugadocs Team Workspace",
     inviterName: inviter?.name || "A workspace owner",
     role: inv.role,
@@ -831,8 +832,38 @@ app.get("/api/v1/workspaces/invites/preview", async (c) => {
     expiresAt: inv.expires_at,
     expired,
     used,
+    rejected,
     revoked,
   });
+});
+
+app.post("/api/v1/workspaces/invites/reject", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { token?: string };
+  const rawToken = (body.token || "").trim();
+  if (!rawToken || rawToken.length < 12) {
+    return c.json({ error: { code: "invalid_request", message: "Invitation token is required." } }, 400);
+  }
+  const db = store(c.env);
+  const hash = await sha256Hex(rawToken);
+  const inv = await db.getWorkspaceInviteByHash(hash);
+  if (!inv) return c.json({ error: { code: "not_found", message: "Invitation not found." } }, 404);
+  if (inv.accepted_at) return c.json({ error: { code: "invite_already_accepted", message: "This invitation was already accepted." } }, 409);
+  if (inv.revoked_at) return c.json({ error: { code: "invite_revoked", message: "This invitation was cancelled." } }, 410);
+  if (inv.rejected_at) return c.json({ rejected: true, alreadyRejected: true });
+
+  await db.markWorkspaceInviteRejected(inv.id);
+  await db
+    .recordAudit({
+      workspaceId: inv.workspace_id,
+      actorUserId: null,
+      actorLabel: inv.email,
+      action: "workspace.invite.rejected",
+      detail: { inviteId: inv.id, email: inv.email, role: inv.role },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+
+  return c.json({ rejected: true, email: maskEmail(inv.email) });
 });
 
 app.post("/api/v1/workspaces/invites/accept", async (c) => {
@@ -850,6 +881,16 @@ app.post("/api/v1/workspaces/invites/accept", async (c) => {
   if (!user) return c.json({ error: { code: "unauthorized", message: "User not found." } }, 401);
   try {
     const joined = await authService(c.env).acceptWorkspaceInvite(user, body.token);
+    await db
+      .recordAudit({
+        workspaceId: joined.workspace.id,
+        actorUserId: user.id,
+        actorLabel: user.name,
+        action: "workspace.invite.accepted",
+        detail: { email: user.email, role: joined.role },
+        ip: clientIp(c.req.raw),
+      })
+      .catch(() => undefined);
     const origin = new URL(c.req.url).origin;
     const welcome = renderTeamJoinedEmail({
       workspaceName: joined.workspace.name,
@@ -887,11 +928,79 @@ app.get("/api/v1/workspaces/:id/members", async (c) => {
   const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
   if (!role) return c.json({ error: { code: "forbidden", message: "No access to this workspace." } }, 403);
   const members = await db.listMembers(ws.id);
-  const invites = role === "owner" ? await db.listWorkspaceInvites(ws.id) : [];
+  const isOwner = role === "owner";
+  const allInvites = isOwner ? await db.listAllWorkspaceInvites(ws.id) : [];
+  const nowMs = Date.now();
+  const serializeInvite = (i: {
+    id: string;
+    email: string;
+    role: string;
+    expires_at: string;
+    created_at: string;
+    accepted_at: string | null;
+    rejected_at: string | null;
+    revoked_at: string | null;
+  }) => {
+    let status: "pending" | "accepted" | "rejected" | "revoked" | "expired" = "pending";
+    if (i.accepted_at) status = "accepted";
+    else if (i.rejected_at) status = "rejected";
+    else if (i.revoked_at) status = "revoked";
+    else if (new Date(i.expires_at).getTime() < nowMs) status = "expired";
+    return {
+      id: i.id,
+      email: i.email,
+      role: i.role,
+      status,
+      expiresAt: i.expires_at,
+      createdAt: i.created_at,
+      acceptedAt: i.accepted_at,
+      rejectedAt: i.rejected_at,
+      revokedAt: i.revoked_at,
+    };
+  };
   return c.json({
     workspace: serializeWorkspace({ ...ws, member_role: role }),
+    isOwner,
     members: members.map((m) => ({ userId: m.user_id, email: m.email, name: m.name, role: m.role, joinedAt: m.created_at })),
-    invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, expiresAt: i.expires_at, createdAt: i.created_at })),
+    invites: allInvites.map(serializeInvite),
+  });
+});
+
+app.get("/api/v1/workspaces/:id/activity", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(
+      buildError("workspace_owner_required", "authorization", "Only workspace owners can view the document views and activity log."),
+      403,
+    );
+  }
+  const limit = Math.max(1, Math.min(200, Number(c.req.query("limit") || 100)));
+  const events = await db.listWorkspaceAudit(ws.id, limit);
+  const docs = await db.listDocuments(ws.id);
+  const docTitleById = new Map(docs.map((d) => [d.id, d.title]));
+  return c.json({
+    workspaceId: ws.id,
+    events: events.map((e) => {
+      let detail: Record<string, unknown> = {};
+      try {
+        detail = JSON.parse(e.detail_json || "{}") as Record<string, unknown>;
+      } catch {}
+      const docTitle = (typeof detail.title === "string" && detail.title) || (e.document_id ? docTitleById.get(e.document_id) || null : null);
+      return {
+        id: e.id,
+        action: e.action,
+        actor: e.actor_label,
+        documentId: e.document_id,
+        documentTitle: docTitle,
+        detail,
+        createdAt: e.created_at,
+      };
+    }),
   });
 });
 
@@ -1801,6 +1910,22 @@ app.get("/api/v1/documents/:id", async (c) => {
   if (!docGate.ok) return docGate.response;
   const doc = await documentsService(c.env).getDocument(c.req.param("id"), docGate.document.workspace_id);
   if (!doc) return c.json({ error: { code: "not_found", message: "Document not found." } }, 404);
+  const logView = store(c.env)
+    .recordAudit({
+      workspaceId: docGate.document.workspace_id,
+      documentId: doc.id,
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "document.viewed",
+      detail: { title: doc.title },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+  try {
+    c.executionCtx.waitUntil(logView);
+  } catch {
+    await logView;
+  }
   return c.json({ document: doc });
 });
 

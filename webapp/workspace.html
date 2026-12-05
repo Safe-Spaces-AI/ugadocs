@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f4f6f5" />
-    <title>Ugadocs: Workspace Dashboard</title>
-    <meta name="description" content="Manage your Ugadocs documents, team workspaces, organisational AI, mail delivery, external storage sync, security guardrails, and scoped agent tokens." />
+    <title>Ugadocs: Your Workspace</title>
+    <meta name="description" content="Create documents, work with your team, track invitations, and view document activity in Ugadocs." />
     <link rel="canonical" href="https://ugadocs.dev/workspace.html" />
     <link rel="stylesheet" href="/src/fonts.css" />
     <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
@@ -25,22 +25,21 @@
         --accent-hover: #115435;
         --accent-soft: #e7f4ee;
         --blue: #1a73e8;
-        --blue-hover: #1557b0;
         --blue-soft: #e8f0fe;
         --danger: #c73532;
         --danger-soft: #fdecec;
         --warn: #b4690e;
         --warn-soft: #fef5e7;
-        --sidebar-w: 264px;
+        --sidebar-w: 260px;
         --radius: 12px;
         --radius-sm: 8px;
         --shadow-sm: 0 1px 2px rgba(17, 25, 21, 0.05);
         --shadow-md: 0 8px 24px rgba(17, 25, 21, 0.08);
-        --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
 
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
       html, body { height: 100%; }
       body {
         margin: 0;
@@ -103,19 +102,14 @@
         text-decoration: none;
         color: inherit;
       }
-      .brand-mark {
+      .brand-logo {
         width: 34px;
         height: 34px;
         border-radius: 9px;
-        background: var(--accent);
-        color: #fff;
-        display: grid;
-        place-items: center;
-        font-weight: 800;
-        font-size: 16px;
         flex-shrink: 0;
+        display: block;
       }
-      .brand-meta strong { display: block; font-size: 0.96rem; letter-spacing: -0.02em; line-height: 1.2; }
+      .brand-meta strong { display: block; font-size: 0.98rem; letter-spacing: -0.02em; line-height: 1.2; }
       .brand-meta span { font-size: 0.72rem; color: var(--muted); font-weight: 600; }
 
       .ws-switcher {
@@ -125,9 +119,9 @@
       }
       .ws-switcher label {
         margin: 0 0 5px;
-        font-size: 0.69rem;
+        font-size: 0.7rem;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.07em;
         color: var(--muted);
         font-weight: 700;
       }
@@ -153,7 +147,7 @@
         background: transparent;
         color: var(--ink-2);
         font: inherit;
-        font-size: 0.87rem;
+        font-size: 0.88rem;
         font-weight: 500;
         cursor: pointer;
         text-decoration: none;
@@ -217,7 +211,7 @@
 
       .content {
         padding: 24px 28px 56px;
-        max-width: 1360px;
+        max-width: 1260px;
         width: 100%;
         margin: 0 auto;
       }
@@ -261,8 +255,6 @@
       .btn:disabled { opacity: 0.5; cursor: not-allowed; }
       .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
       .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
-      .btn.blue { background: var(--blue); color: #fff; border-color: var(--blue); }
-      .btn.blue:hover:not(:disabled) { background: var(--blue-hover); }
       .btn.danger { color: var(--danger); border-color: #f3c2c1; background: #fff; }
       .btn.danger:hover:not(:disabled) { background: var(--danger-soft); }
       .btn.sm { padding: 5px 10px; font-size: 0.78rem; }
@@ -284,13 +276,13 @@
         box-shadow: var(--shadow-sm);
       }
       .notice-banner h2 { margin: 0 0 2px; font-size: 0.98rem; }
-      .notice-banner p { margin: 0; font-size: 0.84rem; color: var(--muted); }
+      .notice-banner p { margin: 0; font-size: 0.85rem; color: var(--muted); }
 
       /* Quick Actions */
       .quick-grid {
         display: grid;
         gap: 14px;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
         margin-bottom: 22px;
       }
       .quick-card {
@@ -311,8 +303,8 @@
       }
       .quick-card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-md); }
       .quick-icon {
-        width: 40px;
-        height: 40px;
+        width: 42px;
+        height: 42px;
         border-radius: 10px;
         background: var(--accent-soft);
         color: var(--accent);
@@ -322,14 +314,14 @@
       }
       .quick-icon.blue { background: var(--blue-soft); color: var(--blue); }
       .quick-icon.warn { background: var(--warn-soft); color: var(--warn); }
-      .quick-card strong { display: block; font-size: 0.92rem; margin-bottom: 2px; }
-      .quick-card span { display: block; font-size: 0.79rem; color: var(--muted); line-height: 1.45; }
+      .quick-card strong { display: block; font-size: 0.93rem; margin-bottom: 3px; }
+      .quick-card span { display: block; font-size: 0.81rem; color: var(--muted); line-height: 1.45; }
 
       /* KPIs */
       .kpis {
         display: grid;
         gap: 14px;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
         margin-bottom: 22px;
       }
       .kpi {
@@ -343,8 +335,8 @@
         justify-content: space-between;
         gap: 12px;
       }
-      .kpi-label { font-size: 0.74rem; font-weight: 600; color: var(--muted); }
-      .kpi-value { font-size: 1.45rem; font-weight: 750; letter-spacing: -0.03em; margin-top: 2px; }
+      .kpi-label { font-size: 0.76rem; font-weight: 600; color: var(--muted); }
+      .kpi-value { font-size: 1.5rem; font-weight: 750; letter-spacing: -0.03em; margin-top: 2px; }
 
       /* Panels & Cards */
       .panel { display: none; }
@@ -375,7 +367,7 @@
       }
 
       /* Forms */
-      label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--ink-2); margin: 12px 0 5px; }
+      label { display: block; font-size: 0.79rem; font-weight: 600; color: var(--ink-2); margin: 12px 0 5px; }
       input, select, textarea {
         width: 100%;
         padding: 9px 11px;
@@ -391,17 +383,7 @@
         border-color: var(--accent);
         box-shadow: 0 0 0 3px rgba(23, 107, 69, 0.12);
       }
-      textarea { font-family: var(--mono); font-size: 0.82rem; min-height: 140px; resize: vertical; }
-      .toggle-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 10px 0;
-        border-bottom: 1px solid var(--line);
-      }
-      .toggle-row:last-of-type { border-bottom: 0; }
-      .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+      textarea { min-height: 130px; resize: vertical; }
 
       .search-wrap { position: relative; min-width: 220px; }
       .search-wrap .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
@@ -422,20 +404,17 @@
       }
       tbody tr:hover { background: #fafcfb; }
 
-      code { font-family: var(--mono); font-size: 0.78rem; background: var(--surface-3); padding: 2px 6px; border-radius: 5px; }
-      pre {
-        background: #141a17;
-        color: #e6ece8;
-        padding: 12px 14px;
-        border-radius: var(--radius-sm);
-        overflow-x: auto;
-        font-family: var(--mono);
-        font-size: 0.79rem;
-        margin: 12px 0 0;
-      }
       .muted { color: var(--muted); font-size: 0.83rem; }
       .row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-      .field-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+      .copy-box {
+        margin-top: 12px;
+        padding: 12px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        font-size: 0.82rem;
+        word-break: break-all;
+      }
 
       .toast-stack {
         position: fixed;
@@ -486,12 +465,10 @@
       <symbol id="i-file-plus" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></symbol>
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
       <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
-      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
       <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
-      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
-      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
-      <symbol id="i-key" viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></symbol>
-      <symbol id="i-code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
       <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
@@ -507,16 +484,16 @@
     <div class="shell">
       <!-- Sidebar -->
       <aside class="sidebar" id="sidebar">
-        <a class="sidebar-brand" href="/">
-          <div class="brand-mark">U</div>
+        <a class="sidebar-brand" href="/workspace.html">
+          <img class="brand-logo" src="/opendoc-mark.svg" alt="Ugadocs" width="34" height="34" />
           <div class="brand-meta">
             <strong>Ugadocs</strong>
-            <span>Document Workspace</span>
+            <span>Your Workspace</span>
           </div>
         </a>
 
         <div class="ws-switcher">
-          <label for="workspace-select">Active Workspace</label>
+          <label for="workspace-select">Current Workspace</label>
           <select id="workspace-select">
             <option value="default">Personal Workspace</option>
           </select>
@@ -529,38 +506,30 @@
             <span class="nav-count" id="nav-count-docs">0</span>
           </button>
           <button class="nav-item" data-tab="team">
-            <span class="nav-item-left"><svg class="icon"><use href="#i-users"/></svg> Team &amp; Members</span>
-            <span class="nav-count" id="nav-count-members">0</span>
+            <span class="nav-item-left"><svg class="icon"><use href="#i-users"/></svg> Team &amp; Invites</span>
+            <span class="nav-count" id="nav-count-members">1</span>
           </button>
-          <button class="nav-item" data-tab="ai">
-            <span class="nav-item-left"><svg class="icon"><use href="#i-sparkles"/></svg> AI &amp; Models</span>
-          </button>
-          <button class="nav-item" data-tab="mail">
-            <span class="nav-item-left"><svg class="icon"><use href="#i-mail"/></svg> Mail &amp; Delivery</span>
-          </button>
-          <button class="nav-item" data-tab="storage">
-            <span class="nav-item-left"><svg class="icon"><use href="#i-database"/></svg> External Storage</span>
-          </button>
-          <button class="nav-item" data-tab="security">
-            <span class="nav-item-left"><svg class="icon"><use href="#i-shield"/></svg> Security &amp; Tokens</span>
+          <button class="nav-item" data-tab="activity" id="nav-activity-btn" hidden>
+            <span class="nav-item-left"><svg class="icon"><use href="#i-activity"/></svg> Activity &amp; Views</span>
+            <span class="nav-count" id="nav-count-activity">0</span>
           </button>
         </div>
 
         <div class="nav-section">
-          <div class="nav-label">Tools &amp; Resources</div>
+          <div class="nav-label">Tools</div>
           <a class="nav-item" href="/editor.html?blank=1">
             <span class="nav-item-left"><svg class="icon"><use href="#i-edit"/></svg> Word Editor</span>
             <svg class="icon icon-sm"><use href="#i-external"/></svg>
           </a>
           <a class="nav-item" href="/studio.html">
-            <span class="nav-item-left"><svg class="icon"><use href="#i-code"/></svg> Developer Studio</span>
+            <span class="nav-item-left"><svg class="icon"><use href="#i-sliders"/></svg> User Studio</span>
             <svg class="icon icon-sm"><use href="#i-external"/></svg>
           </a>
           <a class="nav-item" href="/blog">
             <span class="nav-item-left"><svg class="icon"><use href="#i-book"/></svg> Blog &amp; Updates</span>
           </a>
           <a class="nav-item" href="/docs.html">
-            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> Documentation</span>
+            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> Help &amp; Guides</span>
           </a>
         </div>
 
@@ -573,8 +542,8 @@
             </div>
           </div>
           <div class="row-inline">
-            <a class="btn primary sm full" id="btn-signin-link" href="/?next=/workspace.html">Sign In / Register</a>
-            <button class="btn sm full" id="btn-signout" style="display:none;">
+            <a class="btn primary sm full" id="btn-signin-link" href="/?next=/workspace.html">Sign In or Sign Up</a>
+            <button class="btn sm full" id="btn-signout" hidden>
               <svg class="icon icon-sm"><use href="#i-logout"/></svg> Sign Out
             </button>
           </div>
@@ -589,7 +558,7 @@
               <svg class="icon"><use href="#i-menu"/></svg>
             </button>
             <h1 id="page-title">Documents</h1>
-            <span class="pill neutral" id="health-pill"><span class="dot"></span> Checking...</span>
+            <span class="pill neutral" id="health-pill"><span class="dot"></span> Connecting...</span>
           </div>
           <div class="topbar-actions">
             <a class="btn primary sm" href="/editor.html?blank=1">
@@ -602,15 +571,15 @@
         </header>
 
         <div class="content">
-          <!-- Signed-out banner -->
+          <!-- Signed-out banner (only shown when actually signed out) -->
           <section class="notice-banner" id="signed-out-banner" hidden>
             <div>
-              <h2>You are viewing Ugadocs in local mode</h2>
-              <p>Sign in or create an account to save documents to your workspace, invite teammates, and configure AI or storage sync. Local DOCX editing still works offline.</p>
+              <h2>Sign in to save documents and work with your team</h2>
+              <p>You can still open and edit Word files on your device without an account. Sign in to save to your workspace and invite teammates.</p>
             </div>
             <div class="row-inline">
               <a class="btn primary" href="/?next=/workspace.html">Sign In or Create Account</a>
-              <a class="btn" href="/editor.html?blank=1">Open Local Editor</a>
+              <a class="btn" href="/editor.html?blank=1">Open Editor</a>
             </div>
           </section>
 
@@ -620,74 +589,67 @@
               <a class="quick-card" href="/editor.html?blank=1">
                 <div class="quick-icon"><svg class="icon icon-lg"><use href="#i-file-plus"/></svg></div>
                 <div>
-                  <strong>Blank Document</strong>
-                  <span>Start writing in the local-first DOCX editor immediately.</span>
+                  <strong>Start a Blank Document</strong>
+                  <span>Open a clean page and start writing right away.</span>
                 </div>
               </a>
               <a class="quick-card" href="/editor.html?blank=1">
                 <div class="quick-icon blue"><svg class="icon icon-lg"><use href="#i-upload"/></svg></div>
                 <div>
-                  <strong>Open Local File</strong>
-                  <span>Import DOCX, ODT, RTF, PDF, or text directly on your device.</span>
+                  <strong>Open a File from Your Device</strong>
+                  <span>Edit Word (.docx), PDF, or text files directly in your browser.</span>
                 </div>
               </a>
               <button class="quick-card" type="button" id="btn-toggle-new-template">
                 <div class="quick-icon"><svg class="icon icon-lg"><use href="#i-file-text"/></svg></div>
                 <div>
-                  <strong>New Cloud Template</strong>
-                  <span>Create a workspace document with structured <code>{{fields}}</code>.</span>
+                  <strong>Create a Shared Document</strong>
+                  <span>Save a new document straight into this workspace for your team.</span>
                 </div>
               </button>
-              <a class="quick-card" href="/studio.html">
-                <div class="quick-icon warn"><svg class="icon icon-lg"><use href="#i-code"/></svg></div>
-                <div>
-                  <strong>MCP &amp; Developer Studio</strong>
-                  <span>Connect AI agents, Code Mode pipelines, and Web SDKs.</span>
-                </div>
-              </a>
             </div>
 
             <div class="kpis">
               <div class="kpi">
-                <div><div class="kpi-label">Workspace Documents</div><div class="kpi-value" id="kpi-docs">0</div></div>
+                <div><div class="kpi-label">Documents</div><div class="kpi-value" id="kpi-docs">0</div></div>
                 <div class="quick-icon"><svg class="icon"><use href="#i-file-text"/></svg></div>
               </div>
               <div class="kpi">
                 <div><div class="kpi-label">Team Members</div><div class="kpi-value" id="kpi-members">1</div></div>
                 <div class="quick-icon blue"><svg class="icon"><use href="#i-users"/></svg></div>
               </div>
-              <div class="kpi">
-                <div><div class="kpi-label">AI Provider Mode</div><div class="kpi-value" id="kpi-ai" style="font-size:1.05rem;">BYOK</div></div>
-                <div class="quick-icon"><svg class="icon"><use href="#i-sparkles"/></svg></div>
+              <div class="kpi" id="kpi-views-card" hidden>
+                <div><div class="kpi-label">Recent Views</div><div class="kpi-value" id="kpi-views">0</div></div>
+                <div class="quick-icon"><svg class="icon"><use href="#i-eye"/></svg></div>
               </div>
-              <div class="kpi">
-                <div><div class="kpi-label">Storage Sync</div><div class="kpi-value" id="kpi-sync" style="font-size:1.05rem;">Default R2</div></div>
-                <div class="quick-icon warn"><svg class="icon"><use href="#i-database"/></svg></div>
+              <div class="kpi" id="kpi-invites-card" hidden>
+                <div><div class="kpi-label">Pending Invites</div><div class="kpi-value" id="kpi-invites">0</div></div>
+                <div class="quick-icon warn"><svg class="icon"><use href="#i-mail"/></svg></div>
               </div>
             </div>
 
-            <!-- Inline Create Template Card -->
+            <!-- Create Shared Document Card -->
             <div class="card" id="new-doc-card" hidden style="margin-bottom:18px;">
               <div class="card-head">
-                <h2><svg class="icon"><use href="#i-file-plus"/></svg> Create Workspace Document</h2>
+                <h2><svg class="icon"><use href="#i-file-plus"/></svg> Create a Shared Document</h2>
                 <button class="btn sm" id="btn-close-new-doc">Close</button>
               </div>
-              <label for="new-doc-title">Document Title</label>
-              <input id="new-doc-title" placeholder="e.g. Service Agreement" />
-              <label for="new-doc-content">Content (supports Markdown and {{field:type}} placeholders)</label>
-              <textarea id="new-doc-content"># Service Agreement
+              <label for="new-doc-title">Document Name</label>
+              <input id="new-doc-title" placeholder="e.g. Meeting Notes or Service Agreement" />
+              <label for="new-doc-content">Starting Text</label>
+              <textarea id="new-doc-content"># Untitled Document
 
-Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:date}}.</textarea>
+Start writing your document here.</textarea>
               <div class="row-inline" style="margin-top:12px;">
                 <button class="btn primary" id="btn-create-doc">
-                  <svg class="icon icon-sm"><use href="#i-plus"/></svg> Create Document
+                  <svg class="icon icon-sm"><use href="#i-plus"/></svg> Save Document
                 </button>
               </div>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <h2><svg class="icon"><use href="#i-file-text"/></svg> Workspace Documents</h2>
+                <h2><svg class="icon"><use href="#i-file-text"/></svg> Your Documents</h2>
                 <div class="search-wrap">
                   <svg class="icon icon-sm"><use href="#i-search"/></svg>
                   <input id="doc-search" type="search" placeholder="Search documents..." />
@@ -696,299 +658,119 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
               <div class="table-wrap">
                 <table>
                   <thead>
-                    <tr><th>Title</th><th>Fields</th><th>Revision</th><th>Updated</th><th>Actions</th></tr>
+                    <tr><th>Document Name</th><th>Version</th><th>Last Updated</th><th>Actions</th></tr>
                   </thead>
                   <tbody id="docs-tbody">
-                    <tr><td colspan="5" class="muted">Loading workspace documents...</td></tr>
+                    <tr><td colspan="4" class="muted">Loading your documents...</td></tr>
                   </tbody>
                 </table>
               </div>
             </div>
           </section>
 
-          <!-- PANEL 2: Team & Members -->
+          <!-- PANEL 2: Team & Invites -->
           <section class="panel" id="panel-team">
             <div class="grid-2">
-              <div class="card">
-                <div class="card-head">
-                  <h2><svg class="icon"><use href="#i-users"/></svg> Workspace Members</h2>
-                </div>
-                <div class="table-wrap">
-                  <table>
-                    <thead><tr><th>Member</th><th>Role</th><th>Actions</th></tr></thead>
-                    <tbody id="members-tbody"><tr><td colspan="3" class="muted">Sign in to view members.</td></tr></tbody>
-                  </table>
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <div class="card">
+                  <div class="card-head">
+                    <h2><svg class="icon"><use href="#i-users"/></svg> Team Members</h2>
+                  </div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead><tr><th>Person</th><th>Role</th><th>Actions</th></tr></thead>
+                      <tbody id="members-tbody"><tr><td colspan="3" class="muted">Sign in to view team members.</td></tr></tbody>
+                    </table>
+                  </div>
                 </div>
 
-                <h3 style="margin:22px 0 8px;font-size:0.9rem;">Pending Invitations</h3>
-                <div class="table-wrap">
-                  <table>
-                    <thead><tr><th>Email</th><th>Role</th><th>Actions</th></tr></thead>
-                    <tbody id="invites-tbody"><tr><td colspan="3" class="muted">No pending invitations.</td></tr></tbody>
-                  </table>
+                <!-- Owner-only Invitation Tracker -->
+                <div class="card" id="owner-invites-card" hidden>
+                  <div class="card-head">
+                    <h2><svg class="icon"><use href="#i-mail"/></svg> People You Invited</h2>
+                    <select id="invite-status-filter" style="width:auto;">
+                      <option value="">All statuses</option>
+                      <option value="pending">Pending</option>
+                      <option value="accepted">Accepted</option>
+                      <option value="rejected">Declined</option>
+                      <option value="revoked">Cancelled</option>
+                    </select>
+                  </div>
+                  <p class="muted" style="margin-top:0;">Only workspace owners can see invitation history, who accepted, and who declined.</p>
+                  <div class="table-wrap">
+                    <table>
+                      <thead><tr><th>Email</th><th>Role</th><th>Status &amp; Time</th><th>Actions</th></tr></thead>
+                      <tbody id="invites-tbody"><tr><td colspan="4" class="muted">No invitations sent yet.</td></tr></tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
 
               <div style="display:flex;flex-direction:column;gap:18px;">
-                <div class="card">
+                <!-- Owner-only Send Invite Form -->
+                <div class="card" id="owner-send-invite-card" hidden>
                   <div class="card-head">
-                    <h2><svg class="icon"><use href="#i-send"/></svg> Invite Teammate</h2>
+                    <h2><svg class="icon"><use href="#i-send"/></svg> Invite Someone by Email</h2>
                   </div>
-                  <p class="muted" style="margin-top:0;">Invite a colleague to the active team workspace. If Mail is configured, an invite email is dispatched automatically.</p>
+                  <p class="muted" style="margin-top:0;">We send an email invitation directly to their inbox. They can accept or decline using the link.</p>
                   <label for="invite-email">Email Address</label>
-                  <input id="invite-email" type="email" placeholder="colleague@company.com" />
-                  <label for="invite-role">Workspace Role</label>
+                  <input id="invite-email" type="email" placeholder="teammate@company.com" />
+                  <label for="invite-role">Permission Level</label>
                   <select id="invite-role">
-                    <option value="viewer">viewer (read-only)</option>
-                    <option value="commenter">commenter</option>
-                    <option value="suggester">suggester</option>
-                    <option value="editor" selected>editor</option>
+                    <option value="viewer">Can View (read only)</option>
+                    <option value="commenter">Can Comment</option>
+                    <option value="suggester">Can Suggest Edits</option>
+                    <option value="editor" selected>Can Edit</option>
                   </select>
                   <button class="btn primary" id="btn-send-invite" style="margin-top:12px;">
-                    <svg class="icon icon-sm"><use href="#i-send"/></svg> Send Invitation
+                    <svg class="icon icon-sm"><use href="#i-send"/></svg> Send Email Invite
                   </button>
-                  <pre id="invite-result" hidden></pre>
+                  <div class="copy-box" id="invite-result" hidden></div>
                 </div>
 
                 <div class="card">
                   <div class="card-head">
-                    <h2><svg class="icon"><use href="#i-plus"/></svg> Create Team Workspace</h2>
+                    <h2><svg class="icon"><use href="#i-plus"/></svg> Create a New Team</h2>
                   </div>
-                  <p class="muted" style="margin-top:0;">Create a dedicated team workspace with shared documents, Organisational AI, mail delivery, and external storage sync.</p>
-                  <label for="new-team-name">Team or Organisation Name</label>
-                  <input id="new-team-name" placeholder="e.g. Acme Legal Operations" />
+                  <p class="muted" style="margin-top:0;">Start a shared workspace for your team or company so everyone can edit documents together.</p>
+                  <label for="new-team-name">Team or Company Name</label>
+                  <input id="new-team-name" placeholder="e.g. Acme Team" />
                   <button class="btn primary" id="btn-create-team" style="margin-top:12px;">
-                    <svg class="icon icon-sm"><use href="#i-plus"/></svg> Create Team Workspace
+                    <svg class="icon icon-sm"><use href="#i-plus"/></svg> Create Team
                   </button>
                 </div>
               </div>
             </div>
           </section>
 
-          <!-- PANEL 3: AI & Models -->
-          <section class="panel" id="panel-ai">
-            <div class="grid-2">
-              <div class="card">
-                <div class="card-head">
-                  <h2><svg class="icon"><use href="#i-sparkles"/></svg> Organisational AI Endpoint</h2>
-                </div>
-                <p class="muted" style="margin-top:0;">Workspace owners can configure an HTTPS OpenAI-compatible AI endpoint for all members. Keys are encrypted at rest with AES-256-GCM.</p>
-                <label for="org-ai-url">HTTPS Base URL</label>
-                <input id="org-ai-url" placeholder="https://ai.your-org.example/v1" />
-                <label for="org-ai-model">Default Model</label>
-                <input id="org-ai-model" placeholder="e.g. gpt-4o-mini or llama-3.3-70b" />
-                <label for="org-ai-key">API Key (optional, stored encrypted server-side)</label>
-                <input id="org-ai-key" type="password" placeholder="Leave blank to keep existing key" />
-                <div class="row-inline" style="margin-top:14px;">
-                  <button class="btn primary" id="btn-save-org-ai">Save Organisational AI</button>
-                  <button class="btn danger" id="btn-clear-org-ai">Remove</button>
-                </div>
-              </div>
-
-              <div class="card">
-                <div class="card-head">
-                  <h2><svg class="icon"><use href="#i-sparkles"/></svg> Test Ugadocs AI</h2>
-                </div>
-                <label for="ai-provider">Provider</label>
-                <select id="ai-provider">
-                  <option value="org">Organisational AI (Workspace Configured)</option>
-                  <option value="gemini">Google Gemini (Personal BYOK)</option>
-                  <option value="openai">OpenAI / ChatGPT (Personal BYOK)</option>
-                  <option value="anthropic">Anthropic Claude (Personal BYOK)</option>
-                  <option value="copilot">GitHub Copilot / Models (Personal BYOK)</option>
-                  <option value="self-hosted">Self-Hosted HTTPS (Personal BYOK)</option>
-                </select>
-                <div class="field-grid">
-                  <div>
-                    <label for="ai-model">Model Override</label>
-                    <input id="ai-model" placeholder="Optional model name" />
-                  </div>
-                  <div>
-                    <label for="ai-key">Personal API Key (BYOK)</label>
-                    <input id="ai-key" type="password" placeholder="Sent per-request only" />
-                  </div>
-                </div>
-                <label for="ai-prompt">Prompt</label>
-                <textarea id="ai-prompt" style="min-height:95px;">Summarize key clauses to include in a mutual NDA.</textarea>
-                <button class="btn primary" id="btn-run-ai" style="margin-top:12px;">
-                  <svg class="icon icon-sm"><use href="#i-sparkles"/></svg> Run Prompt
-                </button>
-                <pre id="ai-output">Ready.</pre>
-              </div>
-            </div>
-          </section>
-
-          <!-- PANEL 4: Mail & Delivery -->
-          <section class="panel" id="panel-mail">
-            <div class="grid-2">
-              <div class="card">
-                <div class="card-head">
-                  <h2><svg class="icon"><use href="#i-mail"/></svg> Workspace Mail Configuration</h2>
-                </div>
-                <p class="muted" style="margin-top:0;">Configure outbound email for team invitations and document delivery notifications. Credentials are encrypted with AES-256-GCM.</p>
-                <div class="field-grid">
-                  <div>
-                    <label for="mail-provider">Provider</label>
-                    <select id="mail-provider">
-                      <option value="cloudflare">Cloudflare Email Service (Native, Zero API Key)</option>
-                      <option value="resend">Resend</option>
-                      <option value="postmark">Postmark</option>
-                      <option value="mailgun">Mailgun</option>
-                      <option value="webhook">Custom HTTPS Webhook Relay</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="mail-enabled">Delivery Status</label>
-                    <select id="mail-enabled">
-                      <option value="true">Enabled</option>
-                      <option value="false">Disabled</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field-grid">
-                  <div>
-                    <label for="mail-from-email">From Email</label>
-                    <input id="mail-from-email" type="email" placeholder="docs@yourdomain.com" />
-                  </div>
-                  <div>
-                    <label for="mail-from-name">From Name</label>
-                    <input id="mail-from-name" placeholder="Ugadocs Team" />
-                  </div>
-                </div>
-                <label for="mail-endpoint">Custom Endpoint URL (only for SMTP-HTTP)</label>
-                <input id="mail-endpoint" placeholder="https://mail-bridge.yourdomain.com/send" />
-                <label for="mail-key">Provider API Key</label>
-                <input id="mail-key" type="password" placeholder="Leave blank to keep existing key" />
-                <button class="btn primary" id="btn-save-mail" style="margin-top:14px;">Save Mail Settings</button>
-              </div>
-
-              <div class="card">
-                <div class="card-head">
-                  <h2><svg class="icon"><use href="#i-send"/></svg> Send Test Delivery Email</h2>
-                </div>
-                <p class="muted" style="margin-top:0;">Verify your workspace mail provider configuration by sending a live test message.</p>
-                <label for="mail-test-to">Recipient Email</label>
-                <input id="mail-test-to" type="email" placeholder="you@yourdomain.com" />
-                <button class="btn primary" id="btn-test-mail" style="margin-top:12px;">
-                  <svg class="icon icon-sm"><use href="#i-send"/></svg> Send Test Email
-                </button>
-                <pre id="mail-status-out">Configure mail settings and click "Send Test Email".</pre>
-              </div>
-            </div>
-          </section>
-
-          <!-- PANEL 5: External Storage & Sync -->
-          <section class="panel" id="panel-storage">
-            <div class="card" style="max-width:780px;">
+          <!-- PANEL 3: Activity & Document Views (Owner Only) -->
+          <section class="panel" id="panel-activity">
+            <div class="card">
               <div class="card-head">
-                <h2><svg class="icon"><use href="#i-database"/></svg> External Database &amp; Storage Sync</h2>
-                <span class="pill neutral" id="sync-status-pill">Default R2</span>
-              </div>
-              <p class="muted" style="margin-top:0;">Mirror workspace documents automatically to your organisation's own S3 bucket, external R2 bucket, Postgres HTTP endpoint, or Webhook via Cloudflare Queues. All endpoints enforce HTTPS + SSRF protection.</p>
-              <div class="field-grid">
-                <div>
-                  <label for="sync-kind">Target Type</label>
-                  <select id="sync-kind">
-                    <option value="s3">S3-Compatible Object Storage</option>
-                    <option value="r2">External Cloudflare R2</option>
-                    <option value="postgres-http">Postgres HTTP / PostgREST</option>
-                    <option value="webhook">Signed HTTPS Webhook</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="sync-enabled">Sync Status</label>
-                  <select id="sync-enabled">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
+                <h2><svg class="icon"><use href="#i-activity"/></svg> Document Views &amp; Activity Log</h2>
+                <div class="row-inline">
+                  <div class="search-wrap" style="min-width:190px;">
+                    <svg class="icon icon-sm"><use href="#i-search"/></svg>
+                    <input id="activity-search" type="search" placeholder="Search person or document..." />
+                  </div>
+                  <select id="activity-filter" style="width:auto;">
+                    <option value="">All activity</option>
+                    <option value="document.viewed">Document views</option>
+                    <option value="document.">Document changes</option>
+                    <option value="workspace.invite">Team invites</option>
                   </select>
                 </div>
               </div>
-              <label for="sync-endpoint">HTTPS Endpoint URL</label>
-              <input id="sync-endpoint" placeholder="https://storage.your-org.example/ugadocs" />
-              <div class="field-grid">
-                <div>
-                  <label for="sync-bucket">Bucket / Schema Name</label>
-                  <input id="sync-bucket" placeholder="e.g. corp-documents or public" />
-                </div>
-                <div>
-                  <label for="sync-prefix">Key Prefix (optional)</label>
-                  <input id="sync-prefix" placeholder="ugadocs/" />
-                </div>
-              </div>
-              <label for="sync-token">Auth Token / Bearer Secret (encrypted at rest)</label>
-              <input id="sync-token" type="password" placeholder="Leave blank to keep existing secret" />
-              <div class="row-inline" style="margin-top:14px;">
-                <button class="btn primary" id="btn-save-sync">Save Storage Target</button>
-                <span class="muted" id="sync-meta-text"></span>
-              </div>
-            </div>
-          </section>
-
-          <!-- PANEL 6: Security & Agent Tokens -->
-          <section class="panel" id="panel-security">
-            <div class="grid-2">
-              <div class="card">
-                <div class="card-head">
-                  <h2><svg class="icon"><use href="#i-shield"/></svg> Domain Guardrails &amp; Policies</h2>
-                </div>
-                <p class="muted" style="margin-top:0;">Enforce domain-level membership rules, AI policies, and document limits for this workspace.</p>
-                <label for="pol-domains">Allowed Email Domains (comma-separated, blank for any)</label>
-                <input id="pol-domains" placeholder="e.g. acme.com, legal.acme.com" />
-                <label for="pol-max-mb">Max Document Size (MB)</label>
-                <input id="pol-max-mb" type="number" min="1" max="250" value="25" />
-
-                <div style="margin-top:12px;">
-                  <div class="toggle-row">
-                    <div><strong>Allow Personal BYOK AI</strong><div class="muted">Let members use personal API keys alongside Org AI</div></div>
-                    <input type="checkbox" id="pol-byok" checked />
-                  </div>
-                  <div class="toggle-row">
-                    <div><strong>Allow External Sharing</strong><div class="muted">Allow sharing documents outside workspace domains</div></div>
-                    <input type="checkbox" id="pol-ext-share" checked />
-                  </div>
-                  <div class="toggle-row">
-                    <div><strong>Require MFA Flag</strong><div class="muted">Mark workspace as requiring multi-factor authentication</div></div>
-                    <input type="checkbox" id="pol-mfa" />
-                  </div>
-                </div>
-                <button class="btn primary" id="btn-save-policies" style="margin-top:14px;">Save Workspace Policies</button>
-              </div>
-
-              <div class="card">
-                <div class="card-head">
-                  <h2><svg class="icon"><use href="#i-key"/></svg> Scoped AI Agent Tokens</h2>
-                </div>
-                <p class="muted" style="margin-top:0;">Mint least-privilege <code>ugdoc_agt_...</code> tokens for MCP clients and automation pipelines.</p>
-                <label for="agt-name">Agent Name</label>
-                <input id="agt-name" placeholder="e.g. Contract Review Bot" />
-                <div class="field-grid">
-                  <div>
-                    <label for="agt-role">RBAC Role</label>
-                    <select id="agt-role">
-                      <option value="viewer">viewer</option>
-                      <option value="commenter">commenter</option>
-                      <option value="suggester" selected>suggester</option>
-                      <option value="editor">editor</option>
-                      <option value="owner">owner</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="agt-rate">Rate Limit (/min)</label>
-                    <input id="agt-rate" type="number" value="60" min="5" max="1000" />
-                  </div>
-                </div>
-                <button class="btn primary" id="btn-mint-token" style="margin-top:12px;">
-                  <svg class="icon icon-sm"><use href="#i-key"/></svg> Mint Agent Token
-                </button>
-                <pre id="agt-new-output" hidden></pre>
-
-                <h3 style="margin:20px 0 8px;font-size:0.9rem;">Active Agent Tokens</h3>
-                <div class="table-wrap">
-                  <table>
-                    <thead><tr><th>Name</th><th>Role</th><th>Prefix</th><th>Actions</th></tr></thead>
-                    <tbody id="tokens-tbody"><tr><td colspan="4" class="muted">No active agent tokens.</td></tr></tbody>
-                  </table>
-                </div>
+              <p class="muted" style="margin-top:0;">Only workspace owners can view this log. It shows who opened documents, edits, and invitation responses with exact times.</p>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Date &amp; Time</th><th>Person</th><th>Activity</th><th>Document / Details</th></tr>
+                  </thead>
+                  <tbody id="activity-tbody">
+                    <tr><td colspan="4" class="muted">Loading activity log...</td></tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </section>
@@ -1009,16 +791,16 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
       });
 
       let cachedDocs = [];
+      let cachedInvites = [];
+      let cachedActivity = [];
       let currentWorkspaces = [];
       let signedIn = false;
+      let isWorkspaceOwner = false;
 
       const TAB_TITLES = {
         docs: "Documents",
-        team: "Team & Members",
-        ai: "AI & Models",
-        mail: "Mail & Delivery",
-        storage: "External Storage & Sync",
-        security: "Security & Agent Tokens",
+        team: "Team & Invites",
+        activity: "Activity & Document Views",
       };
 
       function toast(message, type = "info") {
@@ -1034,24 +816,49 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
         return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       }
 
-      // Navigation
+      function fmtTime(iso) {
+        if (!iso) return "-";
+        try {
+          return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+        } catch {
+          return iso.slice(0, 19).replace("T", " ");
+        }
+      }
+
+      function friendlyAction(action) {
+        const map = {
+          "document.viewed": "Viewed document",
+          "document.created": "Created document",
+          "document.updated": "Edited document",
+          "document.deleted": "Deleted document",
+          "document.delivered": "Sent document by email",
+          "workspace.invite.sent": "Sent team invite",
+          "workspace.invite.resent": "Resent team invite",
+          "workspace.invite.accepted": "Accepted team invite",
+          "workspace.invite.rejected": "Declined team invite",
+        };
+        return map[action] || action.replace(/\./g, " ");
+      }
+
+      function switchTab(tab) {
+        document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        const activeBtn = document.querySelector(`.nav-item[data-tab="${tab}"]`);
+        const activePanel = document.getElementById(`panel-${tab}`);
+        if (activeBtn) activeBtn.classList.add("active");
+        if (activePanel) activePanel.classList.add("active");
+        document.getElementById("page-title").textContent = TAB_TITLES[tab] || "Workspace";
+        document.getElementById("sidebar").classList.remove("open");
+      }
+
       document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const tab = btn.dataset.tab;
-          document.querySelectorAll(".nav-item[data-tab]").forEach((b) => b.classList.remove("active"));
-          document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-          btn.classList.add("active");
-          document.getElementById(`panel-${tab}`).classList.add("active");
-          document.getElementById("page-title").textContent = TAB_TITLES[tab] || "Workspace";
-          document.getElementById("sidebar").classList.remove("open");
-        });
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
       });
 
       document.getElementById("btn-menu").addEventListener("click", () => {
         document.getElementById("sidebar").classList.toggle("open");
       });
 
-      // Health check
       async function checkHealth() {
         const pill = document.getElementById("health-pill");
         try {
@@ -1059,26 +866,23 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
           const h = await r.json();
           if (r.ok && h.status === "ok") {
             pill.className = "pill";
-            pill.innerHTML = `<span class="dot"></span> Online · v${esc(h.version || "2.0")}`;
+            pill.innerHTML = '<span class="dot"></span> Online';
           } else {
             throw new Error("unhealthy");
           }
         } catch {
           pill.className = "pill warn";
-          pill.innerHTML = '<span class="dot"></span> Local Offline Mode';
+          pill.innerHTML = '<span class="dot"></span> Offline Mode';
         }
       }
 
-      // Sign out
       document.getElementById("btn-signout").addEventListener("click", async () => {
         await sdk.auth.logout().catch(() => {});
         localStorage.removeItem(TOKEN_KEY);
         sdk.apiKey = "";
-        toast("Signed out.");
         window.location.href = "/";
       });
 
-      // Workspace switcher
       document.getElementById("workspace-select").addEventListener("change", (ev) => {
         sdk.workspaceId = ev.target.value;
         loadWorkspaceData();
@@ -1086,7 +890,6 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
 
       document.getElementById("btn-refresh").addEventListener("click", () => boot(true));
 
-      // Toggle New Cloud Template card
       document.getElementById("btn-toggle-new-template").addEventListener("click", () => {
         const card = document.getElementById("new-doc-card");
         card.hidden = !card.hidden;
@@ -1103,8 +906,8 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
           await sdk.documents.create({ title, content });
           document.getElementById("new-doc-title").value = "";
           document.getElementById("new-doc-card").hidden = true;
-          toast("Document created.", "ok");
-          loadDocs();
+          toast("Document saved to your workspace.", "ok");
+          loadWorkspaceData();
         } catch (err) {
           toast(err.message, "error");
         }
@@ -1113,30 +916,27 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
       function renderDocs(filter = "") {
         const tbody = document.getElementById("docs-tbody");
         const q = filter.trim().toLowerCase();
-        const rows = q ? cachedDocs.filter((d) => (d.title || "").toLowerCase().includes(q) || (d.id || "").toLowerCase().includes(q)) : cachedDocs;
+        const rows = q ? cachedDocs.filter((d) => (d.title || "").toLowerCase().includes(q)) : cachedDocs;
         document.getElementById("kpi-docs").textContent = String(cachedDocs.length);
         document.getElementById("nav-count-docs").textContent = String(cachedDocs.length);
         if (!rows.length) {
           tbody.innerHTML = signedIn
-            ? '<tr><td colspan="5" class="muted">No documents in this workspace yet. Create one above or open the Word Editor.</td></tr>'
-            : '<tr><td colspan="5" class="muted">Sign in to view your saved workspace documents.</td></tr>';
+            ? '<tr><td colspan="4" class="muted">No documents here yet. Click "New Document" to start writing.</td></tr>'
+            : '<tr><td colspan="4" class="muted">Sign in to see your saved documents.</td></tr>';
           return;
         }
         tbody.innerHTML = rows
           .map(
             (d) => `<tr>
-              <td>
-                <strong>${esc(d.title)}</strong>
-                <div class="muted"><code>${esc(d.id)}</code></div>
-              </td>
-              <td><span class="pill blue">${(d.fields || []).length} fields</span></td>
-              <td>v${esc(d.revision ?? 1)}</td>
-              <td class="muted">${esc((d.updatedAt || d.createdAt || "").slice(0, 19).replace("T", " ")) || "-"}</td>
+              <td><strong>${esc(d.title)}</strong></td>
+              <td>Version ${esc(d.revision ?? 1)}</td>
+              <td class="muted">${esc(fmtTime(d.updatedAt || d.createdAt))}</td>
               <td>
                 <div class="row-inline">
                   <a class="btn sm primary" href="/editor.html?room=${encodeURIComponent(d.roomId || d.id)}&document=${encodeURIComponent(d.id)}">
                     <svg class="icon icon-sm"><use href="#i-edit"/></svg> Open
                   </a>
+                  ${isWorkspaceOwner ? `<button class="btn sm" data-views-doc="${esc(d.title)}" title="See who viewed this document"><svg class="icon icon-sm"><use href="#i-eye"/></svg> Views</button>` : ""}
                   <button class="btn sm danger" data-del-doc="${esc(d.id)}" title="Delete document">
                     <svg class="icon icon-sm"><use href="#i-trash"/></svg>
                   </button>
@@ -1146,13 +946,22 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
           )
           .join("");
 
+        tbody.querySelectorAll("[data-views-doc]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            document.getElementById("activity-search").value = btn.dataset.viewsDoc || "";
+            document.getElementById("activity-filter").value = "document.viewed";
+            renderActivity();
+            switchTab("activity");
+          });
+        });
+
         tbody.querySelectorAll("[data-del-doc]").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            if (!confirm("Delete this document permanently?")) return;
+            if (!confirm("Delete this document?")) return;
             try {
               await sdk.documents.delete(btn.dataset.delDoc);
               toast("Document deleted.", "ok");
-              loadDocs();
+              loadWorkspaceData();
             } catch (err) {
               toast(err.message, "error");
             }
@@ -1160,6 +969,116 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
         });
       }
       document.getElementById("doc-search").addEventListener("input", (e) => renderDocs(e.target.value));
+
+      function renderInvites() {
+        const filter = document.getElementById("invite-status-filter").value;
+        const rows = filter ? cachedInvites.filter((i) => i.status === filter) : cachedInvites;
+        const pendingCount = cachedInvites.filter((i) => i.status === "pending").length;
+        document.getElementById("kpi-invites").textContent = String(pendingCount);
+
+        const it = document.getElementById("invites-tbody");
+        if (!rows.length) {
+          it.innerHTML = '<tr><td colspan="4" class="muted">No invitations match this filter.</td></tr>';
+          return;
+        }
+        const badgeFor = (st) => {
+          if (st === "accepted") return '<span class="pill">Accepted</span>';
+          if (st === "rejected") return '<span class="pill danger">Declined</span>';
+          if (st === "revoked") return '<span class="pill neutral">Cancelled</span>';
+          if (st === "expired") return '<span class="pill neutral">Expired</span>';
+          return '<span class="pill warn">Pending</span>';
+        };
+        const timeFor = (inv) => {
+          if (inv.acceptedAt) return `Accepted ${fmtTime(inv.acceptedAt)}`;
+          if (inv.rejectedAt) return `Declined ${fmtTime(inv.rejectedAt)}`;
+          if (inv.revokedAt) return `Cancelled ${fmtTime(inv.revokedAt)}`;
+          return `Sent ${fmtTime(inv.createdAt)}`;
+        };
+
+        it.innerHTML = rows
+          .map(
+            (inv) => `<tr>
+              <td><strong>${esc(inv.email)}</strong></td>
+              <td><span class="pill blue">${esc(inv.role)}</span></td>
+              <td>${badgeFor(inv.status)}<div class="muted" style="margin-top:2px;">${esc(timeFor(inv))}</div></td>
+              <td>
+                ${
+                  inv.status === "pending"
+                    ? `<div class="row-inline">
+                        <button class="btn sm" data-resend-inv="${esc(inv.id)}">Resend</button>
+                        <button class="btn sm danger" data-revoke-inv="${esc(inv.id)}">Cancel</button>
+                      </div>`
+                    : '<span class="muted">-</span>'
+                }
+              </td>
+            </tr>`,
+          )
+          .join("");
+
+        it.querySelectorAll("[data-resend-inv]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              const res = await sdk.workspaces.resendInvite(sdk.workspaceId, btn.dataset.resendInv);
+              toast(
+                res.emailDelivery?.delivered ? "Invitation email sent again." : "Invite link updated.",
+                "ok",
+              );
+              loadTeam();
+            } catch (err) {
+              toast(err.message, "error");
+              btn.disabled = false;
+            }
+          });
+        });
+
+        it.querySelectorAll("[data-revoke-inv]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try {
+              await sdk.workspaces.revokeInvite(sdk.workspaceId, btn.dataset.revokeInv);
+              toast("Invitation cancelled.", "ok");
+              loadTeam();
+            } catch (err) {
+              toast(err.message, "error");
+            }
+          });
+        });
+      }
+      document.getElementById("invite-status-filter").addEventListener("change", renderInvites);
+
+      function renderActivity() {
+        const q = document.getElementById("activity-search").value.trim().toLowerCase();
+        const f = document.getElementById("activity-filter").value;
+        let rows = cachedActivity;
+        if (f) rows = rows.filter((e) => (e.action || "").startsWith(f));
+        if (q) {
+          rows = rows.filter(
+            (e) =>
+              (e.actor || "").toLowerCase().includes(q) ||
+              (e.documentTitle || "").toLowerCase().includes(q) ||
+              friendlyAction(e.action).toLowerCase().includes(q),
+          );
+        }
+        const tbody = document.getElementById("activity-tbody");
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="4" class="muted">No matching activity recorded yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows
+          .map((e) => {
+            const target = e.documentTitle || e.detail?.email || "-";
+            const pillClass = e.action === "document.viewed" ? "blue" : e.action.includes("rejected") ? "danger" : "";
+            return `<tr>
+              <td class="muted" style="white-space:nowrap;">${esc(fmtTime(e.createdAt))}</td>
+              <td><strong>${esc(e.actor)}</strong></td>
+              <td><span class="pill ${pillClass}">${esc(friendlyAction(e.action))}</span></td>
+              <td>${esc(target)}</td>
+            </tr>`;
+          })
+          .join("");
+      }
+      document.getElementById("activity-search").addEventListener("input", renderActivity);
+      document.getElementById("activity-filter").addEventListener("change", renderActivity);
 
       async function loadDocs() {
         if (!signedIn) {
@@ -1182,9 +1101,19 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
         try {
           const res = await sdk.workspaces.members(sdk.workspaceId);
           const members = res.members || [];
-          const invites = res.invites || [];
+          isWorkspaceOwner = Boolean(res.isOwner);
+          cachedInvites = isWorkspaceOwner ? (res.invites || []) : [];
+
           document.getElementById("kpi-members").textContent = String(members.length || 1);
           document.getElementById("nav-count-members").textContent = String(members.length || 1);
+
+          // Owner-only visibility rules
+          const isTeamWs = res.workspace?.kind === "team";
+          document.getElementById("owner-invites-card").hidden = !isWorkspaceOwner;
+          document.getElementById("owner-send-invite-card").hidden = !(isWorkspaceOwner && isTeamWs);
+          document.getElementById("nav-activity-btn").hidden = !isWorkspaceOwner;
+          document.getElementById("kpi-views-card").hidden = !isWorkspaceOwner;
+          document.getElementById("kpi-invites-card").hidden = !isWorkspaceOwner;
 
           const mt = document.getElementById("members-tbody");
           mt.innerHTML = members.length
@@ -1193,7 +1122,7 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
                   (m) => `<tr>
                     <td><strong>${esc(m.name)}</strong><div class="muted">${esc(m.email)}</div></td>
                     <td><span class="pill ${m.role === "owner" ? "" : "blue"}">${esc(m.role)}</span></td>
-                    <td>${m.role !== "owner" ? `<button class="btn sm danger" data-rm-member="${esc(m.userId || m.id)}">Remove</button>` : '<span class="muted">Owner</span>'}</td>
+                    <td>${isWorkspaceOwner && m.role !== "owner" ? `<button class="btn sm danger" data-rm-member="${esc(m.userId || m.id)}">Remove</button>` : '<span class="muted">-</span>'}</td>
                   </tr>`,
                 )
                 .join("")
@@ -1201,7 +1130,7 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
 
           mt.querySelectorAll("[data-rm-member]").forEach((btn) => {
             btn.addEventListener("click", async () => {
-              if (!confirm("Remove this member from the workspace?")) return;
+              if (!confirm("Remove this person from the team?")) return;
               try {
                 await sdk.workspaces.removeMember(sdk.workspaceId, btn.dataset.rmMember);
                 toast("Member removed.", "ok");
@@ -1212,162 +1141,39 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
             });
           });
 
-          const it = document.getElementById("invites-tbody");
-          it.innerHTML = invites.length
-            ? invites
-                .map(
-                  (inv) => `<tr>
-                    <td><strong>${esc(inv.email)}</strong><div class="muted">Expires ${esc((inv.expiresAt || "").slice(0, 10))}</div></td>
-                    <td><span class="pill neutral">${esc(inv.role)}</span></td>
-                    <td>
-                      <div class="row-inline">
-                        <button class="btn sm" data-resend-inv="${esc(inv.id)}">Resend</button>
-                        <button class="btn sm danger" data-revoke-inv="${esc(inv.id)}">Revoke</button>
-                      </div>
-                    </td>
-                  </tr>`,
-                )
-                .join("")
-            : '<tr><td colspan="3" class="muted">No pending invitations.</td></tr>';
+          if (isWorkspaceOwner) {
+            renderInvites();
+            await loadActivity();
+          }
+          renderDocs(document.getElementById("doc-search").value);
+        } catch {}
+      }
 
-          it.querySelectorAll("[data-resend-inv]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              btn.disabled = true;
-              try {
-                const res = await sdk.workspaces.resendInvite(sdk.workspaceId, btn.dataset.resendInv);
-                const delivered = res.emailDelivery?.delivered;
-                toast(
-                  delivered
-                    ? `Invitation resent via ${res.emailDelivery.provider}.`
-                    : "Invitation rotated; share the updated invite link.",
-                  delivered ? "ok" : "info",
-                );
-                const pre = document.getElementById("invite-result");
-                pre.hidden = false;
-                pre.textContent = `Delivery: ${delivered ? `Sent via ${res.emailDelivery.provider}` : res.emailDelivery?.error || "Link only"}\nUpdated Invite Link:\n${res.inviteUrl}`;
-                loadTeam();
-              } catch (err) {
-                toast(err.message, "error");
-                btn.disabled = false;
-              }
-            });
-          });
-
-          it.querySelectorAll("[data-revoke-inv]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              try {
-                await sdk.workspaces.revokeInvite(sdk.workspaceId, btn.dataset.revokeInv);
-                toast("Invitation revoked.", "ok");
-                loadTeam();
-              } catch (err) {
-                toast(err.message, "error");
-              }
-            });
-          });
+      async function loadActivity() {
+        if (!signedIn || !isWorkspaceOwner) return;
+        try {
+          const res = await sdk.workspaces.activity(sdk.workspaceId, 100);
+          cachedActivity = res.events || [];
+          const viewCount = cachedActivity.filter((e) => e.action === "document.viewed").length;
+          document.getElementById("kpi-views").textContent = String(viewCount);
+          document.getElementById("nav-count-activity").textContent = String(cachedActivity.length);
+          renderActivity();
         } catch {
-          // Non-owner or personal workspace
+          cachedActivity = [];
         }
       }
 
-      async function loadEnterpriseSettings() {
-        if (!signedIn) return;
-        const ws = currentWorkspaces.find((w) => w.id === sdk.workspaceId);
-        document.getElementById("kpi-ai").textContent = ws?.orgAiConfigured ? "Org AI" : "BYOK";
-
-        // Mail
-        try {
-          const m = await sdk.workspaces.getMail(sdk.workspaceId);
-          if (m?.mail) {
-            document.getElementById("mail-provider").value = m.mail.provider || "resend";
-            document.getElementById("mail-enabled").value = m.mail.enabled ? "true" : "false";
-            document.getElementById("mail-from-email").value = m.mail.fromEmail || "";
-            document.getElementById("mail-from-name").value = m.mail.fromName || "";
-            document.getElementById("mail-endpoint").value = m.mail.endpointUrl || "";
-          }
-        } catch {}
-
-        // Storage target
-        try {
-          const s = await sdk.workspaces.getStorageTarget(sdk.workspaceId);
-          const pill = document.getElementById("sync-status-pill");
-          const kpiSync = document.getElementById("kpi-sync");
-          if (s?.storageTarget) {
-            const st = s.storageTarget;
-            document.getElementById("sync-kind").value = st.kind || "s3";
-            document.getElementById("sync-enabled").value = st.enabled ? "true" : "false";
-            document.getElementById("sync-endpoint").value = st.endpointUrl || "";
-            document.getElementById("sync-bucket").value = st.bucketOrSchema || "";
-            document.getElementById("sync-prefix").value = st.prefix || "";
-            pill.textContent = st.enabled ? `${st.kind} (Enabled)` : `${st.kind} (Disabled)`;
-            pill.className = `pill ${st.enabled ? "" : "neutral"}`;
-            kpiSync.textContent = st.enabled ? st.kind : "Default R2";
-            document.getElementById("sync-meta-text").textContent = st.lastSyncAt
-              ? `Last sync: ${st.lastSyncStatus || "ok"} at ${st.lastSyncAt.slice(0, 19).replace("T", " ")}`
-              : "";
-          } else {
-            pill.textContent = "Default R2";
-            pill.className = "pill neutral";
-            kpiSync.textContent = "Default R2";
-            document.getElementById("sync-meta-text").textContent = "";
-          }
-        } catch {}
-
-        // Policies
-        try {
-          const p = await sdk.workspaces.getPolicies(sdk.workspaceId);
-          if (p?.policies) {
-            document.getElementById("pol-domains").value = (p.policies.allowedEmailDomains || []).join(", ");
-            document.getElementById("pol-max-mb").value = p.policies.maxDocumentSizeMb ?? 25;
-            document.getElementById("pol-byok").checked = p.policies.allowPersonalByok !== false;
-            document.getElementById("pol-ext-share").checked = p.policies.allowExternalSharing !== false;
-            document.getElementById("pol-mfa").checked = Boolean(p.policies.requireMfa);
-          }
-        } catch {}
-
-        // Agent tokens
-        try {
-          const t = await sdk.auth.listAgentTokens();
-          const tokens = t.tokens || [];
-          const tbody = document.getElementById("tokens-tbody");
-          tbody.innerHTML = tokens.length
-            ? tokens
-                .map(
-                  (tok) => `<tr>
-                    <td><strong>${esc(tok.name)}</strong></td>
-                    <td><span class="pill blue">${esc(tok.role)}</span></td>
-                    <td><code>${esc(tok.prefix || tok.id?.slice(0, 12))}</code></td>
-                    <td><button class="btn sm danger" data-revoke-tok="${esc(tok.id)}">Revoke</button></td>
-                  </tr>`,
-                )
-                .join("")
-            : '<tr><td colspan="4" class="muted">No active agent tokens.</td></tr>';
-
-          tbody.querySelectorAll("[data-revoke-tok]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              try {
-                await sdk.auth.revokeAgentToken(btn.dataset.revokeTok);
-                toast("Agent token revoked.", "ok");
-                loadEnterpriseSettings();
-              } catch (err) {
-                toast(err.message, "error");
-              }
-            });
-          });
-        } catch {}
-      }
-
       async function loadWorkspaceData() {
-        await Promise.all([loadDocs(), loadTeam(), loadEnterpriseSettings()]);
+        await Promise.all([loadDocs(), loadTeam()]);
       }
 
-      // Team actions
       document.getElementById("btn-create-team").addEventListener("click", async () => {
         const name = document.getElementById("new-team-name").value.trim();
-        if (name.length < 2) { toast("Enter a team name (2+ characters).", "error"); return; }
+        if (name.length < 2) { toast("Please enter a team name.", "error"); return; }
         try {
           const res = await sdk.workspaces.create({ name });
           document.getElementById("new-team-name").value = "";
-          toast(`Team "${res.workspace.name}" created.`, "ok");
+          toast(`Team "${res.workspace.name}" is ready.`, "ok");
           await boot();
           document.getElementById("workspace-select").value = res.workspace.id;
           sdk.workspaceId = res.workspace.id;
@@ -1380,159 +1186,16 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
       document.getElementById("btn-send-invite").addEventListener("click", async () => {
         const email = document.getElementById("invite-email").value.trim();
         const role = document.getElementById("invite-role").value;
-        if (!email) { toast("Enter a teammate email address.", "error"); return; }
+        if (!email) { toast("Please enter an email address.", "error"); return; }
         try {
           const res = await sdk.workspaces.invite(sdk.workspaceId, { email, role });
           document.getElementById("invite-email").value = "";
-          const pre = document.getElementById("invite-result");
-          pre.hidden = false;
+          const box = document.getElementById("invite-result");
+          box.hidden = false;
           const delivered = res.emailDelivery?.delivered;
-          const provider = res.emailDelivery?.provider || "cloudflare";
-          pre.textContent = `Email Delivery: ${delivered ? `Sent via ${provider}${res.emailDelivery.messageId ? ` (${res.emailDelivery.messageId})` : ""}` : res.emailDelivery?.error || "Not sent (share link manually)"}\nInvite Link:\n${res.inviteUrl || JSON.stringify(res, null, 2)}`;
-          toast(delivered ? `Invitation emailed to ${email} via ${provider}.` : "Invitation created (copy link below).", "ok");
+          box.innerHTML = `<strong>${delivered ? "Email sent to " + esc(email) : "Invite created"}</strong><div class="muted" style="margin-top:4px;">Direct invite link (backup):<br/>${esc(res.inviteUrl)}</div>`;
+          toast(delivered ? `Invitation email sent to ${email}.` : "Invite link created.", "ok");
           loadTeam();
-        } catch (err) {
-          toast(err.message, "error");
-        }
-      });
-
-      // Org AI & Test AI
-      document.getElementById("btn-save-org-ai").addEventListener("click", async () => {
-        try {
-          const baseUrl = document.getElementById("org-ai-url").value.trim();
-          const model = document.getElementById("org-ai-model").value.trim();
-          const apiKey = document.getElementById("org-ai-key").value.trim();
-          await sdk.workspaces.setOrgAi(sdk.workspaceId, { baseUrl, model, ...(apiKey ? { apiKey } : {}) });
-          document.getElementById("org-ai-key").value = "";
-          toast("Organisational AI saved.", "ok");
-          boot();
-        } catch (err) {
-          toast(err.message, "error");
-        }
-      });
-
-      document.getElementById("btn-clear-org-ai").addEventListener("click", async () => {
-        try {
-          await sdk.workspaces.setOrgAi(sdk.workspaceId, { baseUrl: null, model: null, apiKey: null });
-          document.getElementById("org-ai-url").value = "";
-          document.getElementById("org-ai-model").value = "";
-          toast("Organisational AI cleared.", "ok");
-          boot();
-        } catch (err) {
-          toast(err.message, "error");
-        }
-      });
-
-      document.getElementById("btn-run-ai").addEventListener("click", async () => {
-        const out = document.getElementById("ai-output");
-        out.textContent = "Running prompt...";
-        try {
-          const res = await sdk.ai.complete(
-            {
-              provider: document.getElementById("ai-provider").value,
-              model: document.getElementById("ai-model").value.trim() || undefined,
-              workspaceId: sdk.workspaceId,
-              purpose: "draft",
-              messages: [{ role: "user", content: document.getElementById("ai-prompt").value }],
-            },
-            { providerApiKey: document.getElementById("ai-key").value.trim() || undefined },
-          );
-          out.textContent = `[${res.provider} · ${res.model}]\n\n${res.choices?.[0]?.message?.content || ""}`;
-        } catch (err) {
-          out.textContent = `Error: ${err.message}`;
-        }
-      });
-
-      // Mail
-      document.getElementById("btn-save-mail").addEventListener("click", async () => {
-        try {
-          const apiKey = document.getElementById("mail-key").value.trim();
-          await sdk.workspaces.setMail(sdk.workspaceId, {
-            provider: document.getElementById("mail-provider").value,
-            enabled: document.getElementById("mail-enabled").value === "true",
-            fromEmail: document.getElementById("mail-from-email").value.trim(),
-            fromName: document.getElementById("mail-from-name").value.trim(),
-            endpointUrl: document.getElementById("mail-endpoint").value.trim() || null,
-            ...(apiKey ? { apiKey } : {}),
-          });
-          document.getElementById("mail-key").value = "";
-          toast("Mail settings saved.", "ok");
-        } catch (err) {
-          toast(err.message, "error");
-        }
-      });
-
-      document.getElementById("btn-test-mail").addEventListener("click", async () => {
-        const to = document.getElementById("mail-test-to").value.trim();
-        const out = document.getElementById("mail-status-out");
-        if (!to) { toast("Enter a recipient email.", "error"); return; }
-        out.textContent = "Sending test email...";
-        try {
-          const res = await sdk.workspaces.testMail(sdk.workspaceId, to);
-          out.textContent = JSON.stringify(res, null, 2);
-          toast("Test email dispatched.", "ok");
-        } catch (err) {
-          out.textContent = `Error: ${err.message}`;
-          toast(err.message, "error");
-        }
-      });
-
-      // Storage Sync
-      document.getElementById("btn-save-sync").addEventListener("click", async () => {
-        try {
-          const authToken = document.getElementById("sync-token").value.trim();
-          await sdk.workspaces.setStorageTarget(sdk.workspaceId, {
-            kind: document.getElementById("sync-kind").value,
-            enabled: document.getElementById("sync-enabled").value === "true",
-            endpointUrl: document.getElementById("sync-endpoint").value.trim(),
-            bucketOrSchema: document.getElementById("sync-bucket").value.trim(),
-            prefix: document.getElementById("sync-prefix").value.trim() || null,
-            ...(authToken ? { authToken } : {}),
-          });
-          document.getElementById("sync-token").value = "";
-          toast("External storage target saved.", "ok");
-          loadEnterpriseSettings();
-        } catch (err) {
-          toast(err.message, "error");
-        }
-      });
-
-      // Policies
-      document.getElementById("btn-save-policies").addEventListener("click", async () => {
-        try {
-          const domains = document.getElementById("pol-domains").value
-            .split(",")
-            .map((d) => d.trim().toLowerCase())
-            .filter(Boolean);
-          await sdk.workspaces.setPolicies(sdk.workspaceId, {
-            allowedEmailDomains: domains,
-            maxDocumentSizeMb: Number(document.getElementById("pol-max-mb").value || 25),
-            allowPersonalByok: document.getElementById("pol-byok").checked,
-            allowExternalSharing: document.getElementById("pol-ext-share").checked,
-            requireMfa: document.getElementById("pol-mfa").checked,
-          });
-          toast("Workspace policies saved.", "ok");
-        } catch (err) {
-          toast(err.message, "error");
-        }
-      });
-
-      // Agent Token Mint
-      document.getElementById("btn-mint-token").addEventListener("click", async () => {
-        const name = document.getElementById("agt-name").value.trim() || "Ugadocs Agent";
-        try {
-          const res = await sdk.auth.createAgentToken({
-            name,
-            role: document.getElementById("agt-role").value,
-            rateLimitPerMin: Number(document.getElementById("agt-rate").value || 60),
-            workspaceId: sdk.workspaceId,
-          });
-          document.getElementById("agt-name").value = "";
-          const pre = document.getElementById("agt-new-output");
-          pre.hidden = false;
-          pre.textContent = `Token (shown once):\n${res.token || JSON.stringify(res, null, 2)}`;
-          toast("Agent token minted.", "ok");
-          loadEnterpriseSettings();
         } catch (err) {
           toast(err.message, "error");
         }
@@ -1546,10 +1209,10 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
           signedIn = Boolean(p && p.kind !== "anonymous");
           if (signedIn) {
             document.getElementById("signed-out-banner").hidden = true;
-            document.getElementById("btn-signin-link").style.display = "none";
-            document.getElementById("btn-signout").style.display = "inline-flex";
-            document.getElementById("user-name").textContent = p.name || "Ugadocs User";
-            document.getElementById("user-role").textContent = `${p.platformRole || p.role || "member"} · ${p.kind}`;
+            document.getElementById("btn-signin-link").hidden = true;
+            document.getElementById("btn-signout").hidden = false;
+            document.getElementById("user-name").textContent = p.name || "User";
+            document.getElementById("user-role").textContent = p.role === "owner" ? "Workspace Owner" : "Member";
             document.getElementById("user-avatar").textContent = (p.name || "UG").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "UG";
 
             currentWorkspaces = me.workspaces || (await sdk.workspaces.list().then((r) => r.workspaces).catch(() => []));
@@ -1561,13 +1224,13 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
               for (const ws of currentWorkspaces) {
                 const opt = document.createElement("option");
                 opt.value = ws.id;
-                opt.textContent = `${ws.name} (${ws.kind})`;
+                opt.textContent = ws.kind === "team" ? `${ws.name} (Team)` : `${ws.name} (Personal)`;
                 sel.appendChild(opt);
               }
               if (joinedId && currentWorkspaces.some((w) => w.id === joinedId)) {
                 sel.value = joinedId;
                 const joinedWs = currentWorkspaces.find((w) => w.id === joinedId);
-                toast(`Welcome to ${joinedWs?.name || "your team workspace"}!`, "ok");
+                toast(`Welcome to ${joinedWs?.name || "your team"}!`, "ok");
               } else {
                 sel.value = currentWorkspaces.some((w) => w.id === prev) ? prev : currentWorkspaces[0].id;
               }
@@ -1576,11 +1239,11 @@ Prepared for **{{client_name}}** ({{client_email:email}}) on {{effective_date:da
             await loadWorkspaceData();
           } else {
             document.getElementById("signed-out-banner").hidden = false;
-            document.getElementById("btn-signin-link").style.display = "inline-flex";
-            document.getElementById("btn-signout").style.display = "none";
+            document.getElementById("btn-signin-link").hidden = false;
+            document.getElementById("btn-signout").hidden = true;
             renderDocs();
           }
-          if (notify) toast("Workspace refreshed.", "ok");
+          if (notify) toast("Workspace updated.", "ok");
         } catch {
           signedIn = false;
           document.getElementById("signed-out-banner").hidden = false;

@@ -348,6 +348,9 @@ export class AuthService {
     if (invite.accepted_at) {
       throw new Error("Invitation has already been accepted.");
     }
+    if (invite.rejected_at) {
+      throw new Error("Invitation was declined.");
+    }
     if (invite.expires_at < new Date().toISOString()) {
       throw new Error("Invitation has expired.");
     }

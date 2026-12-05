@@ -83,6 +83,7 @@ export interface WorkspaceInviteRow {
   invited_by: string;
   expires_at: string;
   accepted_at: string | null;
+  rejected_at: string | null;
   revoked_at: string | null;
   created_at: string;
 }
@@ -738,8 +739,17 @@ export class D1Store {
   listWorkspaceInvites(workspaceId: string): Promise<WorkspaceInviteRow[]> {
     return this.all<WorkspaceInviteRow>(
       `SELECT * FROM workspace_invites
-        WHERE workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL
+        WHERE workspace_id = ? AND accepted_at IS NULL AND rejected_at IS NULL AND revoked_at IS NULL
         ORDER BY created_at DESC LIMIT 100`,
+      workspaceId,
+    );
+  }
+
+  listAllWorkspaceInvites(workspaceId: string): Promise<WorkspaceInviteRow[]> {
+    return this.all<WorkspaceInviteRow>(
+      `SELECT * FROM workspace_invites
+        WHERE workspace_id = ?
+        ORDER BY created_at DESC LIMIT 200`,
       workspaceId,
     );
   }
@@ -750,6 +760,15 @@ export class D1Store {
       new Date().toISOString(),
       inviteId,
     ).run();
+  }
+
+  async markWorkspaceInviteRejected(inviteId: string): Promise<boolean> {
+    const res = await this.stmt(
+      "UPDATE workspace_invites SET rejected_at = ? WHERE id = ? AND accepted_at IS NULL AND rejected_at IS NULL AND revoked_at IS NULL",
+      new Date().toISOString(),
+      inviteId,
+    ).run();
+    return (res.meta?.changes ?? 0) > 0;
   }
 
   async revokeWorkspaceInvite(workspaceId: string, inviteId: string): Promise<boolean> {
@@ -1625,6 +1644,15 @@ export class D1Store {
           clamped,
         )
       : this.all<AuditRow>("SELECT * FROM audit_events ORDER BY created_at DESC LIMIT ?", clamped);
+  }
+
+  listWorkspaceAudit(workspaceId: string, limit = 100): Promise<AuditRow[]> {
+    const clamped = Math.max(1, Math.min(200, limit));
+    return this.all<AuditRow>(
+      "SELECT * FROM audit_events WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ?",
+      workspaceId,
+      clamped,
+    );
   }
 
   // -------------------------------------------------------------------------

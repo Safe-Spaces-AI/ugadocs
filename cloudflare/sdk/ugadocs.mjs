@@ -32,6 +32,13 @@ export class UgadocsEcosystem {
         this._request("/api/v1/workspaces", { method: "POST", body: JSON.stringify(payload) }),
       members: (workspaceId) =>
         this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/members`),
+      activity: (workspaceId, limit = 100) =>
+        this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/activity?limit=${encodeURIComponent(limit)}`),
+      rejectInvite: (token) =>
+        this._request("/api/v1/workspaces/invites/reject", {
+          method: "POST",
+          body: JSON.stringify({ token }),
+        }),
       invite: (workspaceId, payload) =>
         this._request(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invites`, {
           method: "POST",
