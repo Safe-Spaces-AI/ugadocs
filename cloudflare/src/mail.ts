@@ -7,17 +7,7 @@ import { isSafeHttpsEndpoint } from "./ai.ts";
 
 export type MailProviderKind = "cloudflare" | "resend" | "postmark" | "mailgun" | "webhook";
 
-export interface CloudflareEmailBinding {
-  send(message: {
-    from: string | { email: string; name?: string };
-    to: string | string[];
-    subject: string;
-    html?: string;
-    text?: string;
-    replyTo?: string | { email: string; name?: string };
-    headers?: Record<string, string>;
-  }): Promise<{ messageId?: string } | void>;
-}
+export type CloudflareEmailBinding = Pick<SendEmail, "send">;
 
 export interface MailConfig {
   provider: MailProviderKind;
