@@ -1607,6 +1607,22 @@
         }
       }
 
+      async function refreshZeroTrustBadge() {
+        const badge = document.getElementById("worker-badge");
+        if (!badge) return;
+        try {
+          const res = await fetch("/api/zero-trust/status", { cache: "no-store" });
+          const data = await res.json();
+          const zt = data?.zeroTrust;
+          if (zt?.verified) {
+            const label = zt.enforced ? "Zero Trust RS256" : "Zero Trust Active";
+            badge.innerHTML = `<svg class="icon icon-sm"><use href="#i-shield"/></svg> ${label}${zt.email ? ` · ${esc(zt.email)}` : ""}`;
+            badge.className = "pill";
+          }
+        } catch {}
+      }
+
+      refreshZeroTrustBadge();
       loadAll();
     </script>
   </body>
