@@ -1,20 +1,18 @@
-# Cloudflare Worker pipeline for `cloudflare/` (UgaDocs on Workers + D1 + R2 + DOs).
+# Cloudflare Workers Full-Stack Deployment Pipeline for Ugadocs
+# (ugadocs.dev main Worker + ugadocs-admin isolated Superadmin Worker + D1 + R2 + Email Service).
 #
 # Gates, in order:
-#   1. verify   reproducible install, typecheck, unit tests (real SQLite migrations),
-#               migration listing, asset staging, worker bundle dry run.
-#   2. migrate  main only: apply D1 migrations to the production database. This is
-#               the ONLY place `wrangler d1 migrations apply --remote` runs.
-#   3. deploy   main only: publish the Worker after verify and migrate succeed.
+#   1. verify   reproducible install, TypeScript check, full unit/integration test suite
+#               (real SQLite migrations 0001..0006+), local D1 migration list, static asset
+#               staging, dry-run bundles for both `ugadocs` and `ugadocs-admin`, and secret scan.
+#   2. migrate  main (or manual workflow_dispatch): apply pending D1 migrations to `ugadocs-metadata`.
+#   3. deploy   main (or manual workflow_dispatch): stage all webapp + SDK + public assets,
+#               sync large WASM binaries to R2 (`ugadocs-documents`), deploy `ugadocs` (ugadocs.dev),
+#               deploy `ugadocs-admin` (isolated Superadmin & CMS console), and run live module checks.
 #
-# Secrets (repository or `production` environment): CLOUDFLARE_API_TOKEN,
-# CLOUDFLARE_ACCOUNT_ID. They are passed as env to single steps only, never
-# echoed, never written to artifacts. Pull requests from forks run `verify` only,
-# which needs no secrets.
-#
-# The D1 database is the dedicated UgaDocs database `ugadocs-metadata`
-# (d465cc81-3b2a-47d3-9e8d-bbd500a92da6) configured in `cloudflare/wrangler.jsonc`.
-# Never point this workflow at another project's database.
+# Secrets (GitHub `production` environment or repository secrets):
+#   - CLOUDFLARE_API_TOKEN
+#   - CLOUDFLARE_ACCOUNT_ID (34eff427e2830dfba1ed210a8ef4d567)
 
 name: Cloudflare Worker
 
@@ -81,11 +79,9 @@ jobs:
       - name: Worker bundle dry run (ugadocs-admin)
         run: npx wrangler deploy --config admin-worker/wrangler.jsonc --dry-run --outdir dist-admin-dry-run
 
-      - name: Verify the bundle contains no secrets
+      - name: Verify bundles contain no secrets
         shell: bash
         run: |
-          # A crude but honest guard: the bundle must not contain a live token, an
-          # API key value, or a .env file's contents. Placeholder words are fine.
           if grep -rIlE "(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|UGADOCS_API_KEY|GRANT_SIGNING_SECRET)=" dist-dry-run dist-admin-dry-run; then
             echo "::error::secret assignment found in the built bundle"
             exit 1
@@ -94,7 +90,7 @@ jobs:
 
   migrate:
     name: d1-migrate
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'workflow_dispatch'
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -138,10 +134,10 @@ jobs:
 
   deploy:
     name: deploy
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'workflow_dispatch'
     needs: [verify, migrate]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     environment: production
     steps:
       - name: Check out repository
@@ -157,23 +153,44 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Stage static assets
+      - name: Stage static assets (webapp + public UI + Web SDK)
         run: npm run stage
 
-      - name: Deploy the main Worker (ugadocs)
+      - name: Sync large WASM binaries to R2 (if present)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run upload-wasm
+
+      - name: Deploy main Ugadocs Worker (ugadocs.dev)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy
 
-      - name: Deploy the isolated Superadmin Worker (ugadocs-admin)
+      - name: Deploy isolated Superadmin & CMS Worker (ugadocs-admin)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --config admin-worker/wrangler.jsonc
 
-      - name: Post-deploy health verification
+      - name: Post-deploy live module verification
         shell: bash
         run: |
+          set -euo pipefail
           curl -fsSL https://ugadocs.dev/health | grep -q '"status":"ok"'
-          echo "ugadocs.dev/health OK"
+          curl -fsSL https://ugadocs.dev/workspace.html | grep -q 'Ugadocs'
+          curl -fsSL https://ugadocs.dev/studio.html | grep -q 'Ugadocs Studio'
+          curl -fsSL https://ugadocs.dev/editor.html | grep -q 'Ugadocs'
+          curl -fsSL https://ugadocs.dev/blog | grep -q 'Ugadocs'
+          curl -fsSL https://ugadocs.dev/changelog | grep -q 'Changelog'
+          curl -fsSL https://ugadocs.dev/.well-known/mcp.json | grep -q 'codemode'
+          curl -fsSL https://ugadocs.dev/api/v1/openapi.json | grep -q 'openapi'
+          curl -fsSL https://ugadocs.dev/api/v1/codemode/types | grep -q 'listWorkspaces'
+          curl -fsSL https://ugadocs.dev/sdk/ugadocs.mjs | grep -q 'UgadocsEcosystem'
+          ADMIN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://ugadocs.dev/admin)
+          if [ "$ADMIN_STATUS" != "404" ]; then
+            echo "::error::Expected /admin on ugadocs.dev to return 404, got $ADMIN_STATUS"
+            exit 1
+          fi
+          echo "All Ugadocs production modules verified OK."
