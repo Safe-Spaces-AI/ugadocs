@@ -121,9 +121,11 @@ if (fs.existsSync(webappSrc)) {
 for (const publicFile of [
   "landing.html",
   "features.html",
+  "solutions.html",
   "mcp-docs.html",
   "self-hosting.html",
   "demo.html",
+  "reader.html",
   "site.css",
   "site.js",
   "ecosystem.html",

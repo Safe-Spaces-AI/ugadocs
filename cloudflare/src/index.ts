@@ -447,9 +447,11 @@ app.get("/signin", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.htm
 app.get("/ecosystem", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/hub", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/features", (c) => c.env.ASSETS.fetch(new Request(new URL("/features.html", c.req.url), c.req.raw)));
+app.get("/solutions", (c) => c.env.ASSETS.fetch(new Request(new URL("/solutions.html", c.req.url), c.req.raw)));
 app.get("/mcp-docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/mcp-docs.html", c.req.url), c.req.raw)));
 app.get("/self-hosting", (c) => c.env.ASSETS.fetch(new Request(new URL("/self-hosting.html", c.req.url), c.req.raw)));
 app.get("/demo", (c) => c.env.ASSETS.fetch(new Request(new URL("/demo.html", c.req.url), c.req.raw)));
+app.get("/read/:id", (c) => c.env.ASSETS.fetch(new Request(new URL("/reader.html", c.req.url), c.req.raw)));
 app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
 
 app.get("/api/v1/templates", (c) => {
@@ -996,24 +998,45 @@ app.get("/api/v1/workspaces/:id/activity", async (c) => {
   const events = await db.listWorkspaceAudit(ws.id, limit);
   const docs = await db.listDocuments(ws.id);
   const docTitleById = new Map(docs.map((d) => [d.id, d.title]));
+  const serialized = events.map((e) => {
+    let detail: Record<string, unknown> = {};
+    try {
+      detail = JSON.parse(e.detail_json || "{}") as Record<string, unknown>;
+    } catch {}
+    const docTitle = (typeof detail.title === "string" && detail.title) || (e.document_id ? docTitleById.get(e.document_id) || null : null);
+    return {
+      id: e.id,
+      action: e.action,
+      actor: e.actor_label,
+      documentId: e.document_id,
+      documentTitle: docTitle,
+      detail,
+      createdAt: e.created_at,
+    };
+  });
+
+  if (c.req.query("format") === "csv") {
+    const csvCell = (val: unknown) => {
+      const s = String(val ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = "id,createdAt,action,actor,documentId,documentTitle,detail";
+    const rows = serialized.map((ev) =>
+      [ev.id, ev.createdAt, ev.action, ev.actor, ev.documentId ?? "", ev.documentTitle ?? "", JSON.stringify(ev.detail)]
+        .map(csvCell)
+        .join(","),
+    );
+    return new Response([header, ...rows].join("\r\n"), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="ugadocs-audit-${ws.slug || ws.id}.csv"`,
+      },
+    });
+  }
+
   return c.json({
     workspaceId: ws.id,
-    events: events.map((e) => {
-      let detail: Record<string, unknown> = {};
-      try {
-        detail = JSON.parse(e.detail_json || "{}") as Record<string, unknown>;
-      } catch {}
-      const docTitle = (typeof detail.title === "string" && detail.title) || (e.document_id ? docTitleById.get(e.document_id) || null : null);
-      return {
-        id: e.id,
-        action: e.action,
-        actor: e.actor_label,
-        documentId: e.document_id,
-        documentTitle: docTitle,
-        detail,
-        createdAt: e.created_at,
-      };
-    }),
+    events: serialized,
   });
 });
 

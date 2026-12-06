@@ -51,7 +51,7 @@
             <li><a href="#overview">1. Overview &amp; Endpoint</a></li>
             <li><a href="#auth">2. Auth &amp; RBAC Scopes</a></li>
             <li><a href="#clients">3. Client Setup</a></li>
-            <li><a href="#tools">4. Tool Reference (16)</a></li>
+            <li><a href="#tools">4. Tool Reference (18)</a></li>
             <li><a href="#codemode">5. Cloudflare Code Mode</a></li>
             <li><a href="#workflows">6. Institutional Workflows</a></li>
             <li><a href="#errors">7. Errors &amp; Rate Limits</a></li>
@@ -257,7 +257,7 @@ mcpServers:
 
           <!-- 4. TOOL REFERENCE -->
           <section id="tools" style="margin-bottom:44px;">
-            <h2>4. Complete Tool Reference (16 Tools)</h2>
+            <h2>4. Complete Tool Reference (18 Tools)</h2>
             <p>
               All schemas below match the exact Zod validation definitions in
               <code class="inline">cloudflare/src/mcp.ts</code>.
@@ -276,6 +276,8 @@ mcpServers:
                 <tbody>
                   <tr><td><code class="inline">list_workspaces</code></td><td><code class="inline">documents:read</code></td><td>member</td><td>List personal &amp; team workspaces with Org AI status</td></tr>
                   <tr><td><code class="inline">list_documents</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>List workspace documents with revision, roomId, tags, fieldCount</td></tr>
+                  <tr><td><code class="inline">search_documents</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>Search titles, tags, structured field keys/values, and content snippets</td></tr>
+                  <tr><td><code class="inline">list_templates</code></td><td><code class="inline">documents:read</code></td><td>member</td><td>List curated institutional structured document templates by category</td></tr>
                   <tr><td><code class="inline">create_document</code></td><td><code class="inline">documents:write</code></td><td>editor</td><td>Create a document with optional <code class="inline">{{field}}</code> placeholders</td></tr>
                   <tr><td><code class="inline">get_document</code></td><td><code class="inline">documents:read</code></td><td>viewer</td><td>Fetch full document content, revision, field schema &amp; values</td></tr>
                   <tr><td><code class="inline">update_document</code></td><td><code class="inline">documents:write</code></td><td>editor</td><td>Replace or append content with <code class="inline">baseRevision</code> concurrency check</td></tr>

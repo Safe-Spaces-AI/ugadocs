@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Solutions &amp; Institutional One-Pagers: Ugadocs</title>
+    <meta
+      name="description"
+      content="Executive one-pagers for Governments, Universities, and Regulated Enterprises adopting Ugadocs for sovereign collaborative documents and controlled AI."
+    />
+    <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js"></script>
+    <style>
+      .onepager {
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-radius: 16px;
+        padding: 32px;
+        margin-bottom: 28px;
+        box-shadow: var(--shadow-sm);
+      }
+      .onepager-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+        margin-top: 18px;
+      }
+      .onepager ul { margin: 8px 0 0; padding-left: 18px; color: var(--ink-2); }
+      .onepager li { margin-bottom: 6px; font-size: 0.93rem; }
+      @media (max-width: 760px) {
+        .onepager { padding: 22px 18px; }
+        .onepager-grid { grid-template-columns: 1fr; }
+      }
+      @media print {
+        .ug-ribbon, .site-header, .site-footer, .no-print { display: none !important; }
+        .onepager { break-inside: avoid; page-break-after: always; box-shadow: none; border: 1px solid #ccc; }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <div class="ug-ribbon" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/opendoc-mark.svg" alt="" width="28" height="28" />
+          <span>Ugadocs</span>
+          <span class="brand-badge">Solutions</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/features">Features</a>
+          <a href="/solutions" class="active">Solutions</a>
+          <a href="/demo">Live Demo</a>
+          <a href="/mcp-docs">MCP Docs</a>
+          <a href="/self-hosting">Self-Hosting</a>
+          <a href="/blog">Blog</a>
+        </nav>
+
+        <div class="header-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
+          <a class="btn btn-ghost btn-sm" href="/signin">Sign in</a>
+          <a class="btn btn-primary btn-sm" href="/signin?mode=register">Start Free</a>
+          <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="section section-tight">
+      <div class="container">
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px; margin-bottom:32px;">
+          <div>
+            <div class="eyebrow">Executive Briefs &amp; One-Pagers</div>
+            <h1 style="margin-bottom:10px;">Sovereign documents tailored for your institution.</h1>
+            <p class="lede" style="margin-bottom:0;">
+              Print-ready executive overviews for procurement committees, university councils, and
+              enterprise security reviewers.
+            </p>
+          </div>
+          <div class="no-print" style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-secondary" type="button" onclick="window.print()">Print / Save as PDF</button>
+            <a class="btn btn-primary" href="/demo">Try Live Demo</a>
+          </div>
+        </div>
+
+        <!-- ONE-PAGER 1: GOVERNMENTS -->
+        <section class="onepager" id="governments">
+          <div class="eyebrow">One-Pager 01 &middot; Governments &amp; Public Institutions</div>
+          <h2>National Digital Sovereignty for Cabinet Memos, Policy Briefs &amp; Filings</h2>
+          <p class="lede" style="margin-bottom:10px;">
+            Keep state correspondence, legislative drafts, and procurement evaluations inside
+            domestic infrastructure without sacrificing familiar Google Docs-style collaboration.
+          </p>
+          <div class="onepager-grid">
+            <div>
+              <h3>The Institutional Problem</h3>
+              <ul>
+                <li>Foreign SaaS office suites store sensitive ministerial drafts outside national jurisdiction.</li>
+                <li>Default cloud AI assistants expose confidential policy text to external model providers.</li>
+                <li>Manual copy-paste across Word attachments breaks auditability and reference tracking.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>How Ugadocs Solves It</h3>
+              <ul>
+                <li><strong>Domestic Hosting:</strong> Run the standalone Rust Hub in NITA-U, Raxio, or private ministry data centres with MinIO/Ceph DR.</li>
+                <li><strong>Structured Ministerial Templates:</strong> Enforce reference IDs, classifications, budgets, and accounting officer emails via typed fields.</li>
+                <li><strong>Governance &amp; Audit:</strong> Email domain allowlists, resharing restrictions, CSV/JSON audit export, and zero third-party trackers.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="callout" style="margin-top:18px; margin-bottom:0;">
+            <strong>Recommended Pilot (30 Days):</strong> Deploy one Docker/Linux node for a single directorate with Cabinet Memo templates and local Ollama inference. <a href="/self-hosting">View deployment topology &rarr;</a>
+          </div>
+        </section>
+
+        <!-- ONE-PAGER 2: UNIVERSITIES -->
+        <section class="onepager" id="universities">
+          <div class="eyebrow">One-Pager 02 &middot; Universities &amp; Research Organisations</div>
+          <h2>Collaborative Research &amp; Campus-Hosted AI Without Data Leakage</h2>
+          <p class="lede" style="margin-bottom:10px;">
+            Give faculty, graduate labs, and ethics committees a modern collaborative editor backed
+            by campus storage and local GPU inference.
+          </p>
+          <div class="onepager-grid">
+            <div>
+              <h3>The Academic Challenge</h3>
+              <ul>
+                <li>Unpublished manuscripts, IRB protocols, and human-subject transcripts cannot be uploaded to consumer AI clouds.</li>
+                <li>Per-seat enterprise office licensing drains research grants across thousands of students and staff.</li>
+                <li>Grant compliance requires consistent metadata (PI, ethics clearance ID, sample size, deadlines).</li>
+              </ul>
+            </div>
+            <div>
+              <h3>How Ugadocs Solves It</h3>
+              <ul>
+                <li><strong>Open-Source Apache-2.0:</strong> Zero per-seat vendor lock-in; host on existing campus servers and SAN/MinIO storage.</li>
+                <li><strong>Campus GPU AI:</strong> Point Organisational AI to a faculty vLLM or Ollama node so prompts stay inside the university VLAN.</li>
+                <li><strong>Agent-Ready Research:</strong> Connect Claude Code or lab scripts over MCP to audit missing grant metadata across workspaces.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="callout" style="margin-top:18px; margin-bottom:0;">
+            <strong>Try It Now:</strong> Open the <a href="/demo">University Research Note template</a> in the live browser demo or review <a href="/mcp-docs">MCP compliance workflows</a>.
+          </div>
+        </section>
+
+        <!-- ONE-PAGER 3: ENTERPRISES -->
+        <section class="onepager" id="enterprises">
+          <div class="eyebrow">One-Pager 03 &middot; Regulated Private Enterprises</div>
+          <h2>High-Fidelity DOCX, Strict RBAC &amp; Agent Automation Under Your Rules</h2>
+          <p class="lede" style="margin-bottom:10px;">
+            Empower legal, finance, and operations teams to automate contracts and reports with AI
+            agents while preserving full ownership of storage, keys, and audit logs.
+          </p>
+          <div class="onepager-grid">
+            <div>
+              <h3>The Enterprise Risk</h3>
+              <ul>
+                <li>Shadow AI usage leaks client contracts and M&amp;A drafts into uncontrolled consumer tools.</li>
+                <li>Markdown-only wiki tools break round-trip Microsoft Word (DOCX) fidelity with external counsel and clients.</li>
+                <li>Connecting internal agents to legacy suites requires brittle scraping and over-privileged tokens.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>How Ugadocs Solves It</h3>
+              <ul>
+                <li><strong>Rust/WASM DOCX Engine:</strong> Serious Word compatibility, paginated layout, comments, and version history.</li>
+                <li><strong>Least-Privilege MCP + Code Mode:</strong> Issue scoped Bearer tokens per workflow with optimistic revision locking and dry-run checks.</li>
+                <li><strong>Own Cloud or On-Prem:</strong> Deploy into your own Cloudflare account with automatic external S3/MinIO mirroring, or self-host completely.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="callout" style="margin-top:18px; margin-bottom:0;">
+            <strong>Next Step:</strong> Create a free team workspace at <a href="/signin?mode=register">/signin?mode=register</a> and test the Vendor Contract Review template in under 2 minutes.
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom" style="border-top:0; padding-top:0;">
+          <span>&copy; Ugadocs &middot; <a href="/">Home</a> &middot; <a href="/features">Features</a> &middot; <a href="/demo">Live Demo</a> &middot; <a href="/mcp-docs">MCP Docs</a> &middot; <a href="/self-hosting">Self-Hosting</a></span>
+          <span>Apache-2.0 &middot; Zero third-party trackers</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

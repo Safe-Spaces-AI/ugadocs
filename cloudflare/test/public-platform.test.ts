@@ -32,9 +32,11 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     const files = [
       "landing.html",
       "features.html",
+      "solutions.html",
       "mcp-docs.html",
       "self-hosting.html",
       "demo.html",
+      "reader.html",
       "site.css",
       "site.js",
     ];

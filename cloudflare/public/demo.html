@@ -148,6 +148,8 @@
             </p>
           </div>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" type="button" id="download-md-btn">Download .md</button>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="window.print()">Print / PDF</button>
             <a class="btn btn-secondary" href="/editor.html">Open Full Rust/WASM Editor</a>
             <a class="btn btn-primary" href="/signin?mode=register">Save in Free Workspace &rarr;</a>
           </div>
@@ -448,6 +450,20 @@
         }
 
         document.addEventListener("DOMContentLoaded", () => {
+          document.getElementById("download-md-btn").addEventListener("click", () => {
+            const tpl = TEMPLATES[activeIdx];
+            const merged = tpl.raw.replace(/\{\{\s*([a-zA-Z_][a-zA-Z0-9_.-]*)(?::[a-zA-Z]+)?(?:\|[^}]*)?\s*\}\}/g, (_m, k) => {
+              const v = state[k];
+              return v === undefined || v === null || v === "" ? `{{${k}}}` : String(v);
+            });
+            const blob = new Blob([merged], { type: "text/markdown;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `${tpl.id}.md`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          });
           document.getElementById("reset-demo-btn").addEventListener("click", () => loadTemplate(activeIdx));
           document.getElementById("clear-demo-btn").addEventListener("click", () => {
             const tpl = TEMPLATES[activeIdx];

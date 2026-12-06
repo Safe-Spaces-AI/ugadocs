@@ -16,6 +16,7 @@ import { D1Store } from "./db/d1.ts";
 import { DocumentsService } from "./documents/service.ts";
 import { hasScope } from "./security.ts";
 import { r2ListFiles } from "./storage/r2.ts";
+import { DOCUMENT_TEMPLATES } from "./templates.ts";
 import type { EmbedRole, FieldDefinition, FieldKind, JsonValue } from "./types.ts";
 
 const FIELD_KIND_ENUM = z.enum([
@@ -248,7 +249,92 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
           tags: d.tags,
           updatedAt: d.updatedAt,
           editorUrl: `${origin}/editor.html?room=${encodeURIComponent(d.roomId)}&document=${encodeURIComponent(d.id)}`,
+          readerUrl: `${origin}/reader.html?document=${encodeURIComponent(d.id)}`,
         })),
+      });
+    },
+  );
+
+  server.tool(
+    "search_documents",
+    "Search Ugadocs documents in a workspace across titles, tags, structured field keys/values, and content.",
+    {
+      query: z.string().min(1).describe("Case-insensitive search query."),
+      workspaceId: z.string().optional().describe("Workspace identifier (defaults to 'default')."),
+      tag: z.string().optional().describe("Optional tag filter."),
+      limit: z.number().int().min(1).max(50).optional().describe("Maximum results to return (default 20)."),
+    },
+    async ({ query, workspaceId, tag, limit }) => {
+      if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
+      const gate = await resolveWorkspaceByName(db(env), principal, workspaceId || "default", "viewer");
+      if (!gate.ok) return denied(gate.message);
+      const needle = query.trim().toLowerCase();
+      const maxResults = limit ?? 20;
+      const docs = await documents(env).listDocuments(gate.context.workspaceId, tag, 0);
+      const matches: Array<Record<string, unknown>> = [];
+
+      for (const d of docs) {
+        const matchedIn: string[] = [];
+        let snippet = "";
+        if (d.title.toLowerCase().includes(needle)) matchedIn.push("title");
+        if (d.tags.some((t) => t.toLowerCase().includes(needle))) matchedIn.push("tags");
+        if (
+          d.fields.some(
+            (f) =>
+              f.key.toLowerCase().includes(needle) ||
+              f.label.toLowerCase().includes(needle) ||
+              String(f.value ?? "").toLowerCase().includes(needle),
+          )
+        ) {
+          matchedIn.push("fields");
+        }
+        const contentLower = (d.content || "").toLowerCase();
+        const idx = contentLower.indexOf(needle);
+        if (idx >= 0) {
+          matchedIn.push("content");
+          const start = Math.max(0, idx - 60);
+          const end = Math.min(d.content.length, idx + needle.length + 100);
+          snippet = d.content.slice(start, end).replace(/\s+/g, " ").trim();
+        }
+        if (matchedIn.length > 0) {
+          matches.push({
+            id: d.id,
+            title: d.title,
+            revision: d.revision,
+            tags: d.tags,
+            matchedIn,
+            snippet: snippet || d.content.slice(0, 140).replace(/\s+/g, " ").trim(),
+            updatedAt: d.updatedAt,
+            editorUrl: `${origin}/editor.html?room=${encodeURIComponent(d.roomId)}&document=${encodeURIComponent(d.id)}`,
+            readerUrl: `${origin}/reader.html?document=${encodeURIComponent(d.id)}`,
+          });
+          if (matches.length >= maxResults) break;
+        }
+      }
+
+      return jsonText({
+        workspaceId: gate.context.workspaceId,
+        query,
+        count: matches.length,
+        results: matches,
+      });
+    },
+  );
+
+  server.tool(
+    "list_templates",
+    "List curated institutional structured document templates (government memo, research note, meeting minutes, contract review).",
+    {
+      category: z.enum(["government", "research", "operations", "legal"]).optional().describe("Optional template category filter."),
+    },
+    async ({ category }) => {
+      if (!hasScope(principal.scopes, "documents:read")) return denied('RBAC denied: requires "documents:read".');
+      const items = category
+        ? DOCUMENT_TEMPLATES.filter((t) => t.category === category)
+        : DOCUMENT_TEMPLATES;
+      return jsonText({
+        count: items.length,
+        templates: items,
       });
     },
   );
