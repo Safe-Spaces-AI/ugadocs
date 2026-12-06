@@ -1,6 +1,6 @@
 # ugadocs
 
-# Ugadocs-uganda's Enterprise Docs
+# Ugadocs: Sovereign Enterprise Docs
 
 > **Uganda's Sovereign Enterprise Document Engine**
 > Independent, self-hosted, collaborative document runtime designed for enterprise and governmental sovereignty. Built with Google Docs styling and native security controls.
@@ -14,7 +14,7 @@
 
 ## Overview
 
-**Ugadocs-uganda's Enterprise Docs** is a high-performance, self-hosted document platform providing real-time collaborative editing, granular organizational access control, national perimeter security, and sovereign document management.
+**Ugadocs: Sovereign Enterprise Docs** is a high-performance, self-hosted document platform providing real-time collaborative editing, granular organizational access control, national perimeter security, and sovereign document management.
 
 Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable** within national borders, private clouds, or air-gapped on-premises data centers without external SaaS dependencies.
 
@@ -196,7 +196,7 @@ server {
 Create `/etc/systemd/system/ugadocs.service`:
 ```ini
 [Unit]
-Description=Ugadocs-uganda's Enterprise Docs Service
+Description=Ugadocs: Sovereign Enterprise Docs Service
 After=network.target
 
 [Service]

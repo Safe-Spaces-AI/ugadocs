@@ -30,7 +30,8 @@ export function createShareChrome({ root, parent, share, available, configured =
       // button takes no focus. ONLYOFFICE shows its sharing button only when the
       // host sets the sharing callback. The palette's `collab.share` row still
       // names the reason for anyone who looks for it.
-      button.hidden = !configured();
+      const hasUnifiedShare = Boolean(root.getElementById?.('ugEditorShareBtn'));
+      button.hidden = hasUnifiedShare || !configured();
       // Disabled only for the moment a share is being minted.
       button.disabled = !available();
       button.title = t('collab.share');

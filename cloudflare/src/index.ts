@@ -2217,6 +2217,24 @@ app.get("/api/v1/documents/:id", async (c) => {
   return c.json({ document: doc });
 });
 
+app.get("/api/v1/documents/:id/raw", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
+  const doc = await documentsService(c.env).getDocument(c.req.param("id"), docGate.document.workspace_id);
+  if (!doc) return c.json({ error: { code: "not_found", message: "Document not found." } }, 404);
+  return new Response(doc.content ?? "", {
+    status: 200,
+    headers: {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "X-Ugadocs-Title": encodeURIComponent(doc.title || "Untitled"),
+      "X-Ugadocs-Revision": String(doc.revision ?? 1),
+      "Cache-Control": "no-store",
+    },
+  });
+});
+
 app.patch("/api/v1/documents/:id", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;

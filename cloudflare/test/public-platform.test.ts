@@ -75,6 +75,13 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     expect(openApiSrc).not.toMatch(/FileFran|Workers AI/i);
     expect(openApiSrc).toContain("/api/v1/templates");
     expect(openApiSrc).toContain("/api/v1/workspaces/{id}/activity");
+    expect(indexSrc).toContain('/api/v1/documents/:id/raw');
+    expect(editorHtml).not.toMatch(/uganda'?s\s+enterprise\s+docs/i);
+
+    const collabShell = fs.readFileSync(path.join(repoRoot, "webapp", "src", "collab_shell.mjs"), "utf8");
+    const shareChrome = fs.readFileSync(path.join(repoRoot, "webapp", "src", "share_chrome.mjs"), "utf8");
+    expect(collabShell).toContain("/api/v1/documents/");
+    expect(shareChrome).toContain("ugEditorShareBtn");
 
     for (const page of ["landing.html", "features.html", "solutions.html", "demo.html", "mcp-docs.html", "self-hosting.html"]) {
       const html = fs.readFileSync(path.join(publicDir, page), "utf8");
