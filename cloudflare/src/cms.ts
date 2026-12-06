@@ -141,11 +141,11 @@ function pageShell(title: string, description: string, activeNav: "blog" | "chan
         </a>
         <nav class="site-nav" aria-label="Primary navigation">
           <a href="/features">Features</a>
+          <a href="/solutions">Solutions</a>
           <a href="/demo">Live Demo</a>
           <a href="/mcp-docs">MCP Docs</a>
           <a href="/self-hosting">Self-Hosting</a>
           <a href="/blog" class="${activeNav === "blog" ? "active" : ""}">Blog</a>
-          <a href="/changelog" class="${activeNav === "changelog" ? "active" : ""}">Changelog</a>
         </nav>
         <div class="header-actions">
           <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>

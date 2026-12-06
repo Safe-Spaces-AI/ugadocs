@@ -5195,7 +5195,7 @@
           const token = getToken();
           if (!token) {
             statusEl.style.color = "#c73532";
-            statusEl.innerHTML = 'Please <a href="/?next=' + encodeURIComponent(window.location.pathname + window.location.search) + '" style="color:#176b45;font-weight:600;">sign in</a> to share documents by email or domain.';
+            statusEl.innerHTML = 'Please <a href="/signin?next=' + encodeURIComponent(window.location.pathname + window.location.search) + '" style="color:#176b45;font-weight:600;">sign in</a> to share documents by email or domain.';
             return;
           }
           const emails = document.getElementById("ugShareEmails").value.split(/[,\s]+/).map((e) => e.trim()).filter(Boolean);

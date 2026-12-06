@@ -442,7 +442,13 @@ function setSessionCookie(c: { header: (k: string, v: string) => void }, token: 
 // Landing Page, Studio UI, Health, OpenAPI & MCP Discovery
 // ---------------------------------------------------------------------------
 
-app.get("/", (c) => c.env.ASSETS.fetch(new Request(new URL("/landing.html", c.req.url), c.req.raw)));
+app.get("/", (c) => {
+  const url = new URL(c.req.url);
+  if (url.searchParams.has("invite") || url.searchParams.has("next")) {
+    return c.redirect(`/signin${url.search}`, 302);
+  }
+  return c.env.ASSETS.fetch(new Request(new URL("/landing.html", c.req.url), c.req.raw));
+});
 app.get("/signin", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/ecosystem", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/hub", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
@@ -588,7 +594,8 @@ app.get("/.well-known/mcp.json", (c) => {
       types: `${origin}/api/v1/codemode/types`,
       execute: `${origin}/api/v1/codemode/execute`,
     },
-    capabilities: ["documents", "fields", "files", "collaboration", "embed", "ai-org-byok", "codemode", "rbac", "teams"],
+    capabilities: ["documents", "search", "templates", "fields", "files", "collaboration", "embed", "ai-org-byok", "codemode", "rbac", "teams"],
+    docs: `${origin}/mcp-docs`,
     oauthProtectedResource: `${origin}/.well-known/oauth-protected-resource`,
   });
 });
@@ -1095,7 +1102,7 @@ app.post("/api/v1/workspaces/:id/invites", async (c) => {
     expiresAt,
   });
   const origin = new URL(c.req.url).origin;
-  const inviteUrl = `${origin}/?invite=${encodeURIComponent(rawToken)}`;
+  const inviteUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}`;
   const emailTpl = renderTeamInviteEmail({
     workspaceName: ws.name,
     inviterName: gate.principal.name,
@@ -1167,7 +1174,7 @@ app.post("/api/v1/workspaces/:id/invites/:inviteId/resend", async (c) => {
     return c.json(buildError("invite_not_found", "validation", "Invitation could not be updated."), 404);
   }
   const origin = new URL(c.req.url).origin;
-  const inviteUrl = `${origin}/?invite=${encodeURIComponent(rawToken)}`;
+  const inviteUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}`;
   const emailTpl = renderTeamInviteEmail({
     workspaceName: ws.name,
     inviterName: gate.principal.name,
@@ -1752,7 +1759,7 @@ app.post("/api/v1/documents/:id/share", async (c) => {
         invitedBy: gate.principal.id,
         expiresAt,
       });
-      targetUrl = `${origin}/?invite=${encodeURIComponent(rawToken)}&next=${encodeURIComponent(`/editor.html?room=${docGate.document.room_id}&document=${docGate.document.id}`)}`;
+      targetUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}&next=${encodeURIComponent(`/editor.html?room=${docGate.document.room_id}&document=${docGate.document.id}`)}`;
     }
     const tpl = renderDocumentDeliveryEmail({
       workspaceName: ws?.name || "Ugadocs",
@@ -2926,7 +2933,7 @@ app.post("/api/v1/admin/migration/import", async (c) => {
         const imported = await db.importUser({
           id: String(u.id),
           email: String(u.email),
-          name: String(u.name ?? "UgaDocs User"),
+          name: String(u.name ?? "Ugadocs User"),
           initials: String(u.initials ?? "UG"),
           color: String(u.color ?? "#1a73e8"),
           role: String(u.role ?? "editor"),
