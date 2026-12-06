@@ -160,4 +160,74 @@ describe("Dedicated Blog and Changelog CMS", () => {
     expect(blogPage).not.toContain("\u2014");
     expect(changelogPage).not.toContain("\u2014");
   });
+
+  it("captures blog read counts and supports XSS-safe threaded comments and replies", async () => {
+    const { store, auth } = makeSyncEnv();
+    const admin = await auth.register({ email: "editor@ugadocs.dev", password: "strong password 123", name: "Editor" });
+
+    const postA = await store.createCmsPost({
+      kind: "blog",
+      title: "Why Sovereignty Matters",
+      summary: "Ownership of institutional documents.",
+      bodyMarkdown: "Full ownership of your data.",
+      status: "published",
+      authorUserId: admin.user.id,
+      authorName: admin.user.name,
+    });
+    const postB = await store.createCmsPost({
+      kind: "blog",
+      title: "Second Post",
+      summary: "Another update.",
+      bodyMarkdown: "Details here.",
+      status: "published",
+      authorUserId: admin.user.id,
+      authorName: admin.user.name,
+    });
+
+    expect(await store.incrementCmsPostReads(postA.id)).toBe(1);
+    expect(await store.incrementCmsPostReads(postA.id)).toBe(2);
+
+    const topComment = await store.createCmsComment({
+      postId: postA.id,
+      authorName: "Grace Nambi",
+      body: "Great manifesto! <script>alert('xss')</script>",
+    });
+    const reply = await store.createCmsComment({
+      postId: postA.id,
+      parentId: topComment.id,
+      authorUserId: admin.user.id,
+      authorName: admin.user.name,
+      body: "Thank you Grace, glad it resonated.",
+    });
+    expect(reply.parent_id).toBe(topComment.id);
+
+    // Cross-post parentId must be rejected
+    await expect(
+      store.createCmsComment({
+        postId: postB.id,
+        parentId: topComment.id,
+        authorName: "Mallory",
+        body: "Cross-post reply attempt",
+      }),
+    ).rejects.toThrow("Parent comment not found");
+
+    const counts = await store.listCmsCommentCounts();
+    expect(counts[postA.id]).toBe(2);
+    expect(counts[postB.id] ?? 0).toBe(0);
+
+    const updatedPostA = (await store.getCmsPostById(postA.id))!;
+    const comments = await store.listCmsComments(postA.id);
+    const html = renderBlogPostPage(updatedPostA, comments);
+    expect(html).toContain("2 reads");
+    expect(html).toContain("2 comments");
+    expect(html).toContain("Grace Nambi");
+    expect(html).toContain("comment-children");
+    expect(html).toContain("Thank you Grace, glad it resonated.");
+    expect(html).not.toContain("<script>alert('xss')</script>");
+    expect(html).not.toContain("\u2014");
+
+    const indexHtml = renderBlogIndexPage([updatedPostA], counts);
+    expect(indexHtml).toContain("2 reads");
+    expect(indexHtml).toContain("2 comments");
+  });
 });

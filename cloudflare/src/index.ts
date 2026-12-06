@@ -471,13 +471,20 @@ app.get("/api/v1/templates", (c) => {
 // Public Blog (`/blog`, `/blog/:slug`) & Changelog (`/changelog`) CMS pages
 // ---------------------------------------------------------------------------
 
+const BOT_UA_RE = /bot|crawler|spider|slurp|facebookexternalhit|twitterbot|whatsapp|telegrambot|preview|curl|wget|headless/i;
+
 app.get("/blog", async (c) => {
-  const posts = await store(c.env).listCmsPosts({ kind: "blog", status: "published", limit: 50 });
-  return c.html(renderBlogIndexPage(posts));
+  const db = store(c.env);
+  const [posts, commentCounts] = await Promise.all([
+    db.listCmsPosts({ kind: "blog", status: "published", limit: 50 }),
+    db.listCmsCommentCounts(),
+  ]);
+  return c.html(renderBlogIndexPage(posts, commentCounts));
 });
 
 app.get("/blog/:slug", async (c) => {
-  const post = await store(c.env).getCmsPostBySlug(c.req.param("slug"), true);
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
   if (!post || post.kind !== "blog") {
     const notFoundPage = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
     return new Response(notFoundPage.body, {
@@ -485,7 +492,16 @@ app.get("/blog/:slug", async (c) => {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
   }
-  return c.html(renderBlogPostPage(post));
+  const ua = c.req.header("User-Agent") || "";
+  let readCount = Number(post.read_count ?? 0);
+  if (!BOT_UA_RE.test(ua)) {
+    const rl = checkRateLimit(`blog-read:${clientIp(c.req.raw)}:${post.id}`, "api");
+    if (rl.allowed) {
+      readCount = await db.incrementCmsPostReads(post.id);
+    }
+  }
+  const comments = await db.listCmsComments(post.id, 250);
+  return c.html(renderBlogPostPage({ ...post, read_count: readCount }, comments));
 });
 
 app.get("/changelog", async (c) => {
@@ -494,9 +510,13 @@ app.get("/changelog", async (c) => {
 });
 
 app.get("/api/v1/cms/posts", async (c) => {
+  const db = store(c.env);
   const kindParam = c.req.query("kind");
   const kind = kindParam === "blog" || kindParam === "changelog" ? kindParam : undefined;
-  const posts = await store(c.env).listCmsPosts({ kind, status: "published", limit: 100 });
+  const [posts, commentCounts] = await Promise.all([
+    db.listCmsPosts({ kind, status: "published", limit: 100 }),
+    db.listCmsCommentCounts(),
+  ]);
   return c.json({
     posts: posts.map((p) => ({
       id: p.id,
@@ -507,10 +527,109 @@ app.get("/api/v1/cms/posts", async (c) => {
       versionTag: p.version_tag,
       category: p.category,
       authorName: p.author_name,
+      readCount: Number(p.read_count ?? 0),
+      commentCount: commentCounts[p.id] ?? 0,
       publishedAt: p.published_at,
       updatedAt: p.updated_at,
     })),
   });
+});
+
+app.post("/api/v1/cms/posts/:slug/read", async (c) => {
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post || post.kind !== "blog") {
+    return c.json({ error: { code: "not_found", message: "Blog post not found." } }, 404);
+  }
+  const rl = checkRateLimit(`blog-read-api:${clientIp(c.req.raw)}:${post.id}`, "api");
+  if (!rl.allowed) {
+    return c.json({ postId: post.id, slug: post.slug, readCount: Number(post.read_count ?? 0), throttled: true });
+  }
+  const readCount = await db.incrementCmsPostReads(post.id);
+  return c.json({ postId: post.id, slug: post.slug, readCount });
+});
+
+app.get("/api/v1/cms/posts/:slug/comments", async (c) => {
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post || post.kind !== "blog") {
+    return c.json({ error: { code: "not_found", message: "Blog post not found." } }, 404);
+  }
+  const rows = await db.listCmsComments(post.id, 250);
+  return c.json({
+    postId: post.id,
+    slug: post.slug,
+    readCount: Number(post.read_count ?? 0),
+    count: rows.length,
+    comments: rows.map((r) => ({
+      id: r.id,
+      postId: r.post_id,
+      parentId: r.parent_id,
+      authorName: r.author_name,
+      isMember: Boolean(r.author_user_id),
+      body: r.body,
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+app.post("/api/v1/cms/posts/:slug/comments", async (c) => {
+  const ip = clientIp(c.req.raw);
+  const rl = checkRateLimit(`blog-comment:${ip}`, "auth");
+  if (!rl.allowed) {
+    return c.json(
+      { error: { code: "rate_limited", message: `Too many comments. Retry in ${rl.retryAfterSec}s.` } },
+      429,
+    );
+  }
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post || post.kind !== "blog") {
+    return c.json({ error: { code: "not_found", message: "Blog post not found." } }, 404);
+  }
+  const payload = await c.req
+    .json<{ authorName?: string; body?: string; parentId?: string | null; website?: string }>()
+    .catch(() => null);
+  if (!payload || typeof payload.body !== "string") {
+    return c.json({ error: { code: "bad_request", message: "Comment body is required." } }, 400);
+  }
+  if (payload.website && payload.website.trim().length > 0) {
+    return c.json({ error: { code: "bad_request", message: "Invalid submission." } }, 400);
+  }
+  const principal = await resolvePrincipal(c.req.raw, c.env);
+  const isSignedInUser = principal.kind === "user";
+  const authorName = (payload.authorName?.trim() || (isSignedInUser ? principal.name : "")).slice(0, 60);
+  if (authorName.length < 2) {
+    return c.json({ error: { code: "bad_request", message: "Please provide a display name (at least 2 characters)." } }, 400);
+  }
+  try {
+    const created = await db.createCmsComment({
+      postId: post.id,
+      parentId: payload.parentId ?? null,
+      authorUserId: isSignedInUser ? principal.id : null,
+      authorName,
+      body: payload.body,
+    });
+    return c.json(
+      {
+        comment: {
+          id: created.id,
+          postId: created.post_id,
+          parentId: created.parent_id,
+          authorName: created.author_name,
+          isMember: Boolean(created.author_user_id),
+          body: created.body,
+          createdAt: created.created_at,
+        },
+      },
+      201,
+    );
+  } catch (err) {
+    return c.json(
+      { error: { code: "bad_request", message: err instanceof Error ? err.message : "Could not save comment." } },
+      400,
+    );
+  }
 });
 
 app.get("/api/v1/cms/posts/:slug", async (c) => {

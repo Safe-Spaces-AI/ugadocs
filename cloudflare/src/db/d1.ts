@@ -153,8 +153,20 @@ export interface CmsPostRow {
   author_user_id: string | null;
   author_name: string;
   published_at: string | null;
+  read_count?: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface CmsCommentRow {
+  id: string;
+  post_id: string;
+  parent_id: string | null;
+  author_user_id: string | null;
+  author_name: string;
+  body: string;
+  status: "visible" | "hidden";
+  created_at: string;
 }
 
 export interface MemberRow {
@@ -1082,6 +1094,79 @@ export class D1Store {
   async deleteCmsPost(id: string): Promise<boolean> {
     const res = await this.stmt("DELETE FROM cms_posts WHERE id = ?", id).run();
     return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async incrementCmsPostReads(postId: string): Promise<number> {
+    await this.stmt(
+      "UPDATE cms_posts SET read_count = COALESCE(read_count, 0) + 1 WHERE id = ?",
+      postId,
+    ).run();
+    const row = await this.one<{ read_count: number }>(
+      "SELECT COALESCE(read_count, 0) AS read_count FROM cms_posts WHERE id = ? LIMIT 1",
+      postId,
+    );
+    return Number(row?.read_count ?? 0);
+  }
+
+  async listCmsCommentCounts(): Promise<Record<string, number>> {
+    const rows = await this.all<{ post_id: string; cnt: number }>(
+      "SELECT post_id, COUNT(*) AS cnt FROM cms_comments WHERE status = 'visible' GROUP BY post_id",
+    );
+    const out: Record<string, number> = {};
+    for (const r of rows) out[r.post_id] = Number(r.cnt ?? 0);
+    return out;
+  }
+
+  listCmsComments(postId: string, limit = 250): Promise<CmsCommentRow[]> {
+    return this.all<CmsCommentRow>(
+      "SELECT * FROM cms_comments WHERE post_id = ? AND status = 'visible' ORDER BY created_at ASC LIMIT ?",
+      postId,
+      Math.max(1, Math.min(500, limit)),
+    );
+  }
+
+  getCmsCommentById(id: string): Promise<CmsCommentRow | null> {
+    return this.one<CmsCommentRow>("SELECT * FROM cms_comments WHERE id = ? LIMIT 1", id);
+  }
+
+  async createCmsComment(input: {
+    postId: string;
+    parentId?: string | null;
+    authorUserId?: string | null;
+    authorName: string;
+    body: string;
+  }): Promise<CmsCommentRow> {
+    const id = randomId("cmtc", 10);
+    const now = new Date().toISOString();
+    const authorName = input.authorName.trim().slice(0, 60);
+    const body = input.body.trim().slice(0, 2000);
+    if (!authorName || authorName.length < 2) {
+      throw new Error("Author name must be at least 2 characters.");
+    }
+    if (!body || body.length < 2) {
+      throw new Error("Comment body must be at least 2 characters.");
+    }
+    let parentId: string | null = input.parentId?.trim() || null;
+    if (parentId) {
+      const parent = await this.getCmsCommentById(parentId);
+      if (!parent || parent.post_id !== input.postId || parent.status !== "visible") {
+        throw new Error("Parent comment not found on this post.");
+      }
+    }
+    await this.stmt(
+      `INSERT INTO cms_comments (id, post_id, parent_id, author_user_id, author_name, body, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'visible', ?)`,
+      id,
+      input.postId,
+      parentId,
+      input.authorUserId ?? null,
+      authorName,
+      body,
+      now,
+    ).run();
+    const created = await this.getCmsCommentById(id);
+    if (!created) throw new Error("Failed to persist blog comment.");
+    return created;
   }
 
   async recordDocumentDelivery(input: {
