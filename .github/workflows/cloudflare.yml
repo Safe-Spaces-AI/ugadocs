@@ -69,7 +69,7 @@ jobs:
       - name: Install dependencies (reproducible)
         run: npm ci
 
-      - name: Generate Wrangler binding types
+      - name: Generate Cloudflare Worker types
         run: npm run types
 
       - name: TypeScript check

@@ -209,8 +209,16 @@ fn legacy_hash_password(password: &str, salt: &str) -> String {
 /// factor. The output includes the algorithm and work factor so future migrations are explicit.
 #[must_use]
 pub fn hash_password(password: &str, salt: &str) -> String {
-    let digest = pbkdf2_sha256(password.as_bytes(), salt.as_bytes(), PASSWORD_HASH_ITERATIONS);
-    format!("pbkdf2-sha256${}${}", PASSWORD_HASH_ITERATIONS, to_hex(&digest))
+    let digest = pbkdf2_sha256(
+        password.as_bytes(),
+        salt.as_bytes(),
+        PASSWORD_HASH_ITERATIONS,
+    );
+    format!(
+        "pbkdf2-sha256${}${}",
+        PASSWORD_HASH_ITERATIONS,
+        to_hex(&digest)
+    )
 }
 
 /// Verifies both the current versioned PBKDF2 format and the legacy SHA-256 format during
@@ -336,10 +344,11 @@ impl HubSigningKey {
     }
 }
 
-
 #[cfg(test)]
 mod password_hash_tests {
-    use super::{legacy_hash_password, password_hash_needs_upgrade, pbkdf2_sha256, to_hex, verify_password};
+    use super::{
+        legacy_hash_password, password_hash_needs_upgrade, pbkdf2_sha256, to_hex, verify_password,
+    };
 
     #[test]
     fn pbkdf2_hmac_sha256_matches_known_test_vector() {
