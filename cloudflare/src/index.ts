@@ -107,7 +107,7 @@ app.onError((err, c) => {
   );
 });
 
-// Strict CORS allowlist (defaults to https://ugadocs.dev + ALLOWED_ORIGINS)
+// Strict CORS allowlist, CSRF/Origin validation for cookie-auth mutations, and security headers
 app.use("*", async (c, next) => {
   const reqOrigin = c.req.header("Origin") ?? null;
   const allowOrigin = resolveCorsOrigin(reqOrigin, c.env.ALLOWED_ORIGINS);
@@ -126,10 +126,30 @@ app.use("*", async (c, next) => {
       },
     });
   }
+
+  // CSRF defense: reject cross-origin cookie-authenticated state-changing requests
+  const method = c.req.method.toUpperCase();
+  const isMutation = method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
+  if (isMutation && reqOrigin) {
+    const cookie = c.req.header("Cookie") || "";
+    const hasBearer = Boolean(c.req.header("Authorization") || c.req.header("X-API-Key") || c.req.header("X-Ugadocs-Key"));
+    const requestSelfOrigin = new URL(c.req.url).origin;
+    if (cookie.includes("ugadocs_session=") && !hasBearer && reqOrigin !== allowOrigin && reqOrigin !== requestSelfOrigin) {
+      return c.json(
+        { error: { code: "csrf_origin_mismatch", message: "Cross-origin cookie-authenticated mutation rejected." } },
+        403,
+      );
+    }
+  }
+
   await next();
   c.header("Access-Control-Allow-Origin", allowOrigin);
   c.header("Access-Control-Allow-Credentials", "true");
   c.header("Vary", "Origin");
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
 });
 
 // ---------------------------------------------------------------------------
@@ -774,7 +794,8 @@ function serializeWorkspace(w: {
 // ---------------------------------------------------------------------------
 
 app.post("/api/auth/register", async (c) => {
-  const rl = checkRateLimit(clientIp(c.req.raw), "auth");
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env).consumeDistributedRateLimit(`auth:register:${ip}`, 15, 60_000).catch(() => checkRateLimit(ip, "auth"));
   if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many auth attempts." } }, 429);
   const body = (await c.req.json().catch(() => ({}))) as {
     email?: string;
@@ -820,7 +841,8 @@ app.post("/api/auth/register", async (c) => {
 });
 
 app.post("/api/auth/login", async (c) => {
-  const rl = checkRateLimit(clientIp(c.req.raw), "auth");
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env).consumeDistributedRateLimit(`auth:login:${ip}`, 20, 60_000).catch(() => checkRateLimit(ip, "auth"));
   if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many auth attempts." } }, 429);
   const body = (await c.req.json().catch(() => ({}))) as { email?: string; password?: string };
   try {
@@ -1164,6 +1186,75 @@ app.get("/api/v1/workspaces/:id/activity", async (c) => {
     workspaceId: ws.id,
     events: serialized,
   });
+});
+
+app.get("/api/v1/workspaces/:id/audit/verify", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can verify the audit chain."), 403);
+  }
+  const result = await db.verifyWorkspaceAuditChain(ws.id);
+  return c.json({ workspaceId: ws.id, ...result });
+});
+
+app.get("/api/v1/organizations", async (c) => {
+  const gate = await requireIdentity(c.req.raw, c.env, "api");
+  if (!gate.ok) return gate.response;
+  const orgs = await store(c.env).listOrganizationsForUser(gate.principal.id);
+  return c.json({
+    organizations: orgs.map((o) => ({
+      id: o.id,
+      name: o.name,
+      slug: o.slug,
+      allowedDomains: JSON.parse(o.allowed_domains_json || "[]"),
+      enforceOrgAiOnly: Boolean(o.enforce_org_ai_only),
+      status: o.status,
+      role: o.member_role,
+      createdAt: o.created_at,
+    })),
+  });
+});
+
+app.post("/api/v1/organizations", async (c) => {
+  const gate = await requireIdentity(c.req.raw, c.env, "api");
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    name?: string;
+    slug?: string;
+    allowedDomains?: string[];
+    enforceOrgAiOnly?: boolean;
+  };
+  try {
+    const org = await store(c.env).createOrganization({
+      name: body.name || "",
+      slug: body.slug,
+      allowedDomains: body.allowedDomains,
+      enforceOrgAiOnly: Boolean(body.enforceOrgAiOnly),
+      ownerUserId: gate.principal.id,
+    });
+    return c.json(
+      {
+        organization: {
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          allowedDomains: JSON.parse(org.allowed_domains_json || "[]"),
+          enforceOrgAiOnly: Boolean(org.enforce_org_ai_only),
+          status: org.status,
+          role: "owner",
+          createdAt: org.created_at,
+        },
+      },
+      201,
+    );
+  } catch (err) {
+    return c.json({ error: { code: "bad_request", message: err instanceof Error ? err.message : "Invalid organization." } }, 400);
+  }
 });
 
 app.post("/api/v1/workspaces/:id/invites", async (c) => {

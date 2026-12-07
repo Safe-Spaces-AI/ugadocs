@@ -4,8 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderBlogIndexPage } from "../src/cms.ts";
+import { D1Store } from "../src/db/d1.ts";
 import { extractPlaceholders } from "../src/fields.ts";
 import { DOCUMENT_TEMPLATES } from "../src/templates.ts";
+import { SqliteD1 } from "./helpers/d1-sqlite.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, "..", "public");
@@ -89,5 +91,58 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
         expect(html, `${page} should include nav link ${route}`).toContain(`href="${route}"`);
       }
     }
+  });
+
+  it("enforces first-class organizations, distributed D1 rate limits, and tamper-evident SHA-256 audit chains", async () => {
+    const sqlite = new SqliteD1();
+    const store = new D1Store(sqlite as unknown as D1Database);
+    const now = new Date().toISOString();
+    await sqlite
+      .prepare(
+        `INSERT INTO users (id, email, name, initials, color, role, platform_role, status, password_hash, password_salt, password_scheme, created_at)
+         VALUES ('usr_1', 'admin@gov.ug', 'Admin', 'AD', '#176b45', 'owner', 'user', 'active', 'h', 's', 'pbkdf2', ?)`,
+      )
+      .bind(now)
+      .run();
+    await sqlite
+      .prepare(
+        `INSERT INTO workspaces (id, name, slug, kind, owner_user_id, created_at, updated_at)
+         VALUES ('ws_1', 'Ministry ICT', 'ministry-ict', 'team', 'usr_1', ?, ?)`,
+      )
+      .bind(now, now)
+      .run();
+
+    // 1. First-class organization creation and member lookup
+    const org = await store.createOrganization({
+      name: "Republic of Uganda ICT",
+      allowedDomains: ["ict.go.ug"],
+      enforceOrgAiOnly: true,
+      ownerUserId: "usr_1",
+    });
+    expect(org.slug).toBe("republic-of-uganda-ict");
+    expect(await store.getOrganizationMemberRole(org.id, "usr_1")).toBe("owner");
+    expect((await store.listOrganizationsForUser("usr_1")).length).toBe(1);
+
+    // 2. Distributed D1 rate limiting
+    const r1 = await store.consumeDistributedRateLimit("auth:login:1.2.3.4", 2, 60_000);
+    const r2 = await store.consumeDistributedRateLimit("auth:login:1.2.3.4", 2, 60_000);
+    const r3 = await store.consumeDistributedRateLimit("auth:login:1.2.3.4", 2, 60_000);
+    expect(r1.allowed).toBe(true);
+    expect(r2.allowed).toBe(true);
+    expect(r3.allowed).toBe(false);
+    expect(r3.retryAfterSec).toBeGreaterThanOrEqual(1);
+
+    // 3. Tamper-evident SHA-256 hash-chained audit trail
+    const a1 = await store.recordAudit({ workspaceId: "ws_1", actorUserId: "usr_1", actorLabel: "Admin", action: "document.created", detail: { title: "Memo 1" } });
+    await store.recordAudit({ workspaceId: "ws_1", actorUserId: "usr_1", actorLabel: "Admin", action: "document.shared", detail: { domain: "ict.go.ug" } });
+    const valid = await store.verifyWorkspaceAuditChain("ws_1");
+    expect(valid.valid).toBe(true);
+    expect(valid.checked).toBe(2);
+
+    // Tampering with an audit row must break verification
+    await sqlite.prepare("UPDATE audit_events SET action = 'tampered' WHERE id = ?").bind(a1).run();
+    const tampered = await store.verifyWorkspaceAuditChain("ws_1");
+    expect(tampered.valid).toBe(false);
+    expect(tampered.brokenAtId).toBe(a1);
   });
 });

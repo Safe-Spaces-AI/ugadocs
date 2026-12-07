@@ -21,6 +21,10 @@ on:
     paths:
       - "cloudflare/**"
       - "webapp/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - ".github/workflows/cloudflare.yml"
   push:
     branches:
@@ -28,6 +32,10 @@ on:
     paths:
       - "cloudflare/**"
       - "webapp/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - ".github/workflows/cloudflare.yml"
   workflow_dispatch:
 
@@ -73,8 +81,10 @@ jobs:
       - name: List D1 migrations against a local database
         run: npx wrangler d1 migrations list ugadocs-metadata --local
 
-      - name: Stage static assets
-        run: npm run stage
+      - name: Stage static assets and verify SHA-256 manifest
+        run: |
+          npm run stage
+          test -f dist/public/asset-manifest.json
 
       - name: Worker bundle dry run (ugadocs)
         run: npx wrangler deploy --dry-run --outdir dist-dry-run

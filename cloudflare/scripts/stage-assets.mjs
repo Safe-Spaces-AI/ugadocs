@@ -5,6 +5,7 @@
 // - Rewrites all external domains (`opendoc.casualoffice.org`, `cdn.jsdelivr.net`, `googletagmanager.com`)
 //   to same-origin `ugadocs.dev` paths and rebrands staged visible titles from OpenDoc to Ugadocs.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -157,6 +158,26 @@ const sdkDir = path.join(distPublic, "sdk");
 fs.mkdirSync(sdkDir, { recursive: true });
 fs.copyFileSync(path.join(cfRoot, "sdk", "ugadocs.mjs"), path.join(sdkDir, "ugadocs.mjs"));
 fs.copyFileSync(path.join(cfRoot, "sdk", "ugadocs.mjs"), path.join(sdkDir, "opendoc-ecosystem.mjs"));
+
+// Emit SHA-256 asset manifest for reproducible deployment verification
+function sha256File(filePath) {
+  if (!fs.existsSync(filePath)) return null;
+  const h = crypto.createHash("sha256");
+  h.update(fs.readFileSync(filePath));
+  return h.digest("hex");
+}
+const manifest = {
+  generatedAt: new Date().toISOString(),
+  assets: {
+    "landing.html": sha256File(path.join(distPublic, "landing.html")),
+    "editor.html": sha256File(path.join(distPublic, "editor.html")),
+    "studio.html": sha256File(path.join(distPublic, "studio.html")),
+    "sdk/ugadocs.mjs": sha256File(path.join(distPublic, "sdk", "ugadocs.mjs")),
+    "pkg/casual_doc_wasm_bg.wasm": sha256File(path.join(webappSrc, "pkg", "casual_doc_wasm_bg.wasm")),
+    "pkg-pdf/casual_doc_wasm_pdf_bg.wasm": sha256File(path.join(webappSrc, "pkg-pdf", "casual_doc_wasm_pdf_bg.wasm")),
+  },
+};
+fs.writeFileSync(path.join(distPublic, "asset-manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
 
 console.log(`Staged ${copied + 4} Ugadocs static assets (${rewritten} rewritten for ugadocs.dev)`);
 if (skippedLarge.length > 0) {

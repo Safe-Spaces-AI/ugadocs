@@ -370,17 +370,61 @@ impl HubServer {
 
     #[allow(clippy::too_many_lines)]
     fn route_http(&self, req: &HttpRequest) -> HttpResponse {
+        let req_origin = req.headers.get("origin").map(|s| s.trim().to_string());
+        let allowed_origin = {
+            let env_origins = std::env::var("UGADOCS_ALLOWED_ORIGINS").unwrap_or_default();
+            let host_header = req.headers.get("host").map(String::as_str).unwrap_or("localhost:8787");
+            let same_http = format!("http://{host_header}");
+            let same_https = format!("https://{host_header}");
+            req_origin
+                .as_deref()
+                .filter(|o| {
+                    *o == same_http
+                        || *o == same_https
+                        || env_origins
+                            .split(',')
+                            .map(str::trim)
+                            .any(|allowed| !allowed.is_empty() && allowed == *o)
+                })
+                .map(str::to_string)
+                .unwrap_or(same_https)
+        };
+
         if req.method == "OPTIONS" {
             return HttpResponse::bytes(204, "text/plain", Vec::new())
-                .with_header("Access-Control-Allow-Origin", "*")
+                .with_header("Access-Control-Allow-Origin", &allowed_origin)
+                .with_header("Access-Control-Allow-Credentials", "true")
+                .with_header("Vary", "Origin")
                 .with_header(
                     "Access-Control-Allow-Methods",
-                    "GET, POST, PUT, DELETE, OPTIONS",
+                    "GET, POST, PUT, PATCH, DELETE, OPTIONS",
                 )
                 .with_header(
                     "Access-Control-Allow-Headers",
                     "Content-Type, Authorization, X-AI-API-Key, X-Export-Format, X-Requested-With, X-Country-Code",
                 );
+        }
+
+        // CSRF defense: reject cross-origin cookie-authenticated mutations when no Bearer header is sent.
+        let is_mutation = matches!(req.method.as_str(), "POST" | "PUT" | "PATCH" | "DELETE");
+        if is_mutation {
+            if let Some(ref origin_val) = req_origin {
+                let has_cookie = req
+                    .headers
+                    .get("cookie")
+                    .map(|c| c.contains("ugadocs_session="))
+                    .unwrap_or(false);
+                let has_bearer = req.headers.get("authorization").is_some();
+                if has_cookie && !has_bearer && origin_val != &allowed_origin {
+                    return HttpResponse::json(
+                        403,
+                        &serde_json::json!({
+                            "error": "csrf_origin_mismatch",
+                            "message": "Cross-origin cookie-authenticated mutation rejected."
+                        }),
+                    );
+                }
+            }
         }
 
         let m = req.method.as_str();
