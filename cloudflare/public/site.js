@@ -77,5 +77,15 @@
         });
       });
     });
+
+    // Privacy-safe first-party page view metric (zero cookies, zero PII, zero third-party trackers)
+    try {
+      const payload = JSON.stringify({ event: "page_view", path: window.location.pathname || "/" });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/v1/metrics/event", new Blob([payload], { type: "application/json" }));
+      } else {
+        fetch("/api/v1/metrics/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => {});
+      }
+    } catch {}
   });
 })();

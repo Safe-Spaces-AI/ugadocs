@@ -99,7 +99,8 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
 
     const contactHtml = fs.readFileSync(path.join(publicDir, "contact.html"), "utf8");
     expect(contactHtml).toContain("https://wa.me/256726128513");
-    expect(contactHtml).toContain("joronimoamanya@gmail.com");
+    expect(contactHtml).toContain("info@ugadocs.dev");
+    expect(contactHtml).not.toContain("joronimoamanya@gmail.com");
     expect(contactHtml).toContain("/api/v1/contact");
 
     for (const page of ["landing.html", "features.html", "solutions.html", "demo.html", "mcp-docs.html", "self-hosting.html"]) {
@@ -211,5 +212,14 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     const { rawToken: resetTok } = await store.createAuthActionToken({ userId: "usr_v1", purpose: "password_reset" });
     const expiredTap = await store.consumeAuthActionToken(resetTok, "password_reset", Date.now() + 11 * 60 * 1000);
     expect(expiredTap).toEqual({ ok: false, reason: "expired" });
+
+    // 4. First-party privacy-safe site metrics
+    await store.recordSiteMetric("page_view", "/");
+    await store.recordSiteMetric("page_view", "/");
+    await store.recordSiteMetric("doc_shared", "/editor.html");
+    const summary = await store.getSiteMetricsSummary(30);
+    expect(summary.totalsByEvent.page_view).toBe(2);
+    expect(summary.totalsByEvent.doc_shared).toBe(1);
+    expect(summary.topPaths[0]).toEqual({ path: "/", count: 2 });
   });
 });

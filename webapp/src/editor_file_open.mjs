@@ -260,7 +260,15 @@ export function createFileOpen(ed) {
       }
       const response = await (early ?? fetch(url, fetchOpts));
       if (!response.ok) throw new Error(`sample request returned ${response.status}`);
-      await openBytes(new Uint8Array(await response.arrayBuffer()), name, onOpened, onRendered);
+      let resolvedName = name;
+      const titleHeader = response.headers.get("X-Ugadocs-Title");
+      if (titleHeader) {
+        try {
+          const decoded = decodeURIComponent(titleHeader).trim();
+          if (decoded) resolvedName = decoded.endsWith(".md") || /\.[a-z0-9]{2,5}$/i.test(decoded) ? decoded : `${decoded}.md`;
+        } catch {}
+      }
+      await openBytes(new Uint8Array(await response.arrayBuffer()), resolvedName, onOpened, onRendered);
     } catch (err) {
       console.error(err);
       ed.setStatus("The sample could not be loaded: you can still open a local DOCX", "error");

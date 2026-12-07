@@ -19,6 +19,7 @@ export interface MailConfig {
 
 export interface MailMessage {
   to: string[];
+  cc?: string[];
   subject: string;
   text: string;
   html?: string;
@@ -84,6 +85,7 @@ export async function sendMail(
       const result = await emailBinding.send({
         from: fromObj,
         to: msg.to.length === 1 ? msg.to[0] : msg.to,
+        ...(msg.cc && msg.cc.length > 0 ? { cc: msg.cc.length === 1 ? msg.cc[0] : msg.cc } : {}),
         subject: msg.subject,
         text: msg.text,
         ...(msg.html ? { html: msg.html } : {}),

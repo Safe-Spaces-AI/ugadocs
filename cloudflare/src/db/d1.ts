@@ -2000,6 +2000,58 @@ export class D1Store {
     ]);
   }
 
+  // -------------------------------------------------------------------------
+  // First-party privacy-safe site metrics (aggregate daily counters, zero PII)
+  // -------------------------------------------------------------------------
+
+  async recordSiteMetric(eventName: string, path: string): Promise<void> {
+    const now = new Date().toISOString();
+    const day = now.slice(0, 10);
+    const cleanEvent = eventName.trim().slice(0, 40) || "page_view";
+    const cleanPath = (path.trim().split("?")[0] || "/").slice(0, 120);
+    await this.stmt(
+      `INSERT INTO site_metrics (day_utc, event_name, path, count, updated_at)
+       VALUES (?, ?, ?, 1, ?)
+       ON CONFLICT(day_utc, event_name, path) DO UPDATE SET
+         count = site_metrics.count + 1,
+         updated_at = excluded.updated_at`,
+      day,
+      cleanEvent,
+      cleanPath,
+      now,
+    ).run();
+  }
+
+  async getSiteMetricsSummary(days = 30): Promise<{
+    totalsByEvent: Record<string, number>;
+    topPaths: Array<{ path: string; count: number }>;
+    daily: Array<{ day: string; eventName: string; path: string; count: number }>;
+  }> {
+    const cutoff = new Date(Date.now() - Math.max(1, Math.min(365, days)) * 86_400_000).toISOString().slice(0, 10);
+    const rows = await this.all<{ day_utc: string; event_name: string; path: string; count: number }>(
+      "SELECT day_utc, event_name, path, count FROM site_metrics WHERE day_utc >= ? ORDER BY day_utc DESC, count DESC LIMIT 500",
+      cutoff,
+    );
+    const totalsByEvent: Record<string, number> = {};
+    const pathCounts = new Map<string, number>();
+    for (const r of rows) {
+      const c = Number(r.count ?? 0);
+      totalsByEvent[r.event_name] = (totalsByEvent[r.event_name] ?? 0) + c;
+      if (r.event_name === "page_view") {
+        pathCounts.set(r.path, (pathCounts.get(r.path) ?? 0) + c);
+      }
+    }
+    const topPaths = Array.from(pathCounts.entries())
+      .map(([path, count]) => ({ path, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 20);
+    return {
+      totalsByEvent,
+      topPaths,
+      daily: rows.map((r) => ({ day: r.day_utc, eventName: r.event_name, path: r.path, count: Number(r.count ?? 0) })),
+    };
+  }
+
   async importAudit(row: AuditRow): Promise<boolean> {
     const res = await this.stmt(
       `INSERT INTO audit_events (id, workspace_id, document_id, actor_user_id, actor_label, action,

@@ -124,7 +124,7 @@ app.use("*", async (c, next) => {
         "Access-Control-Allow-Headers":
           "Content-Type, Authorization, X-API-Key, X-Ugadocs-Key, X-Workspace-Id, X-Filename, X-Provider-Api-Key, Mcp-Session-Id",
         "Access-Control-Expose-Headers":
-          "X-Ugadocs-Revision, X-OpenDoc-Revision, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Mcp-Session-Id",
+          "X-Ugadocs-Revision, X-Ugadocs-Title, X-OpenDoc-Revision, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Mcp-Session-Id",
         "Access-Control-Allow-Credentials": "true",
         Vary: "Origin",
       },
@@ -518,6 +518,7 @@ app.post("/api/v1/contact", async (c) => {
     },
     {
       to: ["joronimoamanya@gmail.com"],
+      cc: email.toLowerCase() !== "joronimoamanya@gmail.com" ? [email] : undefined,
       replyTo: email,
       subject: rendered.subject,
       text: rendered.text,
@@ -532,7 +533,37 @@ app.post("/api/v1/contact", async (c) => {
       502,
     );
   }
+  await store(c.env).recordSiteMetric("contact_sent", "/contact").catch(() => undefined);
   return c.json({ ok: true, delivered: true });
+});
+
+const ALLOWED_METRIC_EVENTS = new Set(["page_view", "editor_open", "demo_interact", "doc_shared", "contact_sent"]);
+
+app.post("/api/v1/metrics/event", async (c) => {
+  const ua = c.req.header("User-Agent") || "";
+  if (BOT_UA_RE.test(ua)) return c.json({ ok: true, ignored: true });
+  const ip = clientIp(c.req.raw);
+  const rl = checkRateLimit(`metric:${ip}`, "api");
+  if (!rl.allowed) return c.json({ ok: true, throttled: true });
+  const body = (await c.req.json().catch(() => ({}))) as { event?: string; path?: string };
+  const ev = (body.event || "page_view").trim();
+  if (!ALLOWED_METRIC_EVENTS.has(ev)) {
+    return c.json({ error: { code: "bad_request", message: "Unsupported metric event." } }, 400);
+  }
+  const path = typeof body.path === "string" && body.path.startsWith("/") ? body.path.split("?")[0].slice(0, 120) : "/";
+  await store(c.env).recordSiteMetric(ev, path).catch(() => undefined);
+  return c.json({ ok: true });
+});
+
+app.get("/api/v1/metrics/summary", async (c) => {
+  const gate = await requireIdentity(c.req.raw, c.env, "api");
+  if (!gate.ok) return gate.response;
+  if (!isAdministrator(gate.principal)) {
+    return c.json({ error: { code: "forbidden", message: "Administrator access required." } }, 403);
+  }
+  const days = Math.max(1, Math.min(365, Number(c.req.query("days") || 30)));
+  const summary = await store(c.env).getSiteMetricsSummary(days);
+  return c.json({ days, ...summary });
 });
 app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
 
@@ -2244,9 +2275,12 @@ app.post("/api/v1/documents/:id/share", async (c) => {
   }
 
   // Send individual invitation emails via Cloudflare Email Service (or workspace mail)
+  const senderUser = gate.principal.kind === "user" ? await db.getUserById(gate.principal.id) : null;
+  const senderEmail = senderUser?.email?.trim().toLowerCase() || "";
+  const editorPath = `/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}&name=${encodeURIComponent(docGate.document.title || "Untitled")}`;
   const emailed: Array<{ email: string; delivered: boolean; inviteUrl: string; error?: string }> = [];
   for (const email of emails.slice(0, 20)) {
-    let targetUrl = `${origin}/?next=${encodeURIComponent(`/editor.html?room=${docGate.document.room_id}&document=${docGate.document.id}`)}`;
+    let targetUrl = `${origin}/signin?next=${encodeURIComponent(editorPath)}`;
     // If this is a team workspace and caller is owner, also mint a real team invite token so accepting joins them!
     if (ws && ws.kind === "team" && wsRole === "owner") {
       const rawToken = randomId("ugdoc_inv", 24);
@@ -2260,10 +2294,10 @@ app.post("/api/v1/documents/:id/share", async (c) => {
         invitedBy: gate.principal.id,
         expiresAt,
       });
-      targetUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}&next=${encodeURIComponent(`/editor.html?room=${docGate.document.room_id}&document=${docGate.document.id}`)}`;
+      targetUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}&next=${encodeURIComponent(editorPath)}`;
     }
     const tpl = renderDocumentDeliveryEmail({
-      workspaceName: ws?.name || "Ugadocs",
+      workspaceName: ws?.name || "UgaDocs",
       senderName: gate.principal.name,
       documentTitle: docGate.document.title,
       documentUrl: targetUrl,
@@ -2271,6 +2305,8 @@ app.post("/api/v1/documents/:id/share", async (c) => {
     });
     const sent = await dispatchWorkspaceEmail(c.env, db, docGate.document.workspace_id, {
       to: [email],
+      ...(senderEmail && senderEmail !== email.toLowerCase() ? { cc: [senderEmail] } : {}),
+      ...(senderEmail ? { replyTo: senderEmail } : {}),
       subject: tpl.subject,
       html: tpl.html,
       text: tpl.text,
@@ -2282,6 +2318,7 @@ app.post("/api/v1/documents/:id/share", async (c) => {
       ...(sent?.error ? { error: sent.error } : {}),
     });
   }
+  await db.recordSiteMetric("doc_shared", "/editor.html").catch(() => undefined);
 
   await db
     .recordAudit({
