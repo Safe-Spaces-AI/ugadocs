@@ -45,6 +45,7 @@ import { UgadocsAuth } from "./durable-objects/ugadocs-auth.ts";
 import { DocumentsService, type LegacyDocumentStore } from "./documents/service.ts";
 import { buildError, classifyAiError } from "./errors.ts";
 import {
+  renderContactFormEmail,
   renderDocumentDeliveryEmail,
   renderEmailVerificationEmail,
   renderPasswordResetEmail,
@@ -480,7 +481,59 @@ app.get("/solutions", (c) => c.env.ASSETS.fetch(new Request(new URL("/solutions.
 app.get("/mcp-docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/mcp-docs.html", c.req.url), c.req.raw)));
 app.get("/self-hosting", (c) => c.env.ASSETS.fetch(new Request(new URL("/self-hosting.html", c.req.url), c.req.raw)));
 app.get("/demo", (c) => c.env.ASSETS.fetch(new Request(new URL("/demo.html", c.req.url), c.req.raw)));
+app.get("/contact", (c) => c.env.ASSETS.fetch(new Request(new URL("/contact.html", c.req.url), c.req.raw)));
 app.get("/read/:id", (c) => c.env.ASSETS.fetch(new Request(new URL("/reader.html", c.req.url), c.req.raw)));
+
+app.post("/api/v1/contact", async (c) => {
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env).consumeDistributedRateLimit(`contact:${ip}`, 5, 60_000).catch(() => checkRateLimit(ip, "auth"));
+  if (!rl.allowed) {
+    return c.json({ error: { code: "rate_limited", message: "Too many messages. Please wait a minute and try again." } }, 429);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    name?: string;
+    email?: string;
+    message?: string;
+    website?: string;
+  };
+  if (body.website && body.website.trim().length > 0) {
+    return c.json({ error: { code: "bad_request", message: "Invalid submission." } }, 400);
+  }
+  const name = (body.name || "").trim().slice(0, 80);
+  const email = (body.email || "").trim().slice(0, 120);
+  const message = (body.message || "").trim().slice(0, 3000);
+  if (name.length < 2) return c.json({ error: { code: "bad_request", message: "Please enter your name." } }, 400);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return c.json({ error: { code: "bad_request", message: "Please enter a valid email address." } }, 400);
+  }
+  if (message.length < 5) {
+    return c.json({ error: { code: "bad_request", message: "Please enter a short message (at least 5 characters)." } }, 400);
+  }
+  const rendered = renderContactFormEmail({ senderName: name, senderEmail: email, message });
+  const result = await sendMail(
+    {
+      provider: "cloudflare",
+      fromEmail: c.env.EMAIL_FROM || "amanya@ugadocs.dev",
+      fromName: c.env.EMAIL_FROM_NAME || "UgaDocs",
+    },
+    {
+      to: ["joronimoamanya@gmail.com"],
+      replyTo: email,
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+    },
+    fetch,
+    c.env.EMAIL,
+  );
+  if (!result.delivered) {
+    return c.json(
+      { error: { code: "mail_delivery_failed", message: result.error || "Could not deliver message right now. Please try WhatsApp." } },
+      502,
+    );
+  }
+  return c.json({ ok: true, delivered: true });
+});
 app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
 
 app.get("/api/v1/templates", (c) => {

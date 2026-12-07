@@ -481,3 +481,28 @@ export function renderPasswordResetEmail(params: {
 
   return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
 }
+
+export function renderContactFormEmail(params: {
+  senderName: string;
+  senderEmail: string;
+  message: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `UgaDocs Contact: ${params.senderName}`;
+  const preheader = `New contact message from ${params.senderName} (${params.senderEmail}).`;
+  const bodyHtml = `
+    <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#176b45;">Contact Us Inquiry</p>
+    <h1 style="margin:0 0 14px;font-size:20px;color:#111915;">New message from ${escapeHtml(params.senderName)}</h1>
+    <p style="margin:0 0 14px;font-size:14px;color:#5c6b63;">
+      <strong>From:</strong> ${escapeHtml(params.senderName)} (&lt;${escapeHtml(params.senderEmail)}&gt;)
+    </p>
+    <div style="margin:0 0 18px;padding:14px 16px;background:#f8faf9;border:1px solid #dfe6e2;border-radius:10px;font-size:15px;line-height:1.6;color:#2f3b35;white-space:pre-wrap;">${escapeHtml(params.message)}</div>
+    <p style="margin:0;font-size:12px;color:#5c6b63;">Reply directly to this email to respond to ${escapeHtml(params.senderEmail)}.</p>
+  `;
+  const text = [
+    `New UgaDocs Contact Message`,
+    `From: ${params.senderName} <${params.senderEmail}>`,
+    "",
+    params.message,
+  ].join("\n");
+  return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
+}

@@ -126,6 +126,7 @@ for (const publicFile of [
   "mcp-docs.html",
   "self-hosting.html",
   "demo.html",
+  "contact.html",
   "reader.html",
   "site.css",
   "site.js",

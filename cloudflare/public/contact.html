@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contact Us: UgaDocs</title>
+    <meta
+      name="description"
+      content="Get in touch with the UgaDocs team by email or WhatsApp for demos, self-hosting, and institutional pilots."
+    />
+    <link rel="canonical" href="https://ugadocs.dev/contact" />
+    <meta property="og:site_name" content="UgaDocs" />
+    <meta property="og:title" content="Contact Us: UgaDocs" />
+    <meta property="og:url" content="https://ugadocs.dev/contact" />
+    <meta property="og:image" content="https://ugadocs.dev/assets/site-editor.webp" />
+    <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js"></script>
+    <style>
+      .contact-grid {
+        display: grid;
+        grid-template-columns: 1.35fr 0.9fr;
+        gap: 24px;
+        align-items: start;
+      }
+      .contact-field { margin-bottom: 14px; }
+      .contact-field label {
+        display: block;
+        font-size: 0.86rem;
+        font-weight: 600;
+        margin-bottom: 6px;
+        color: var(--ink);
+      }
+      .contact-field input,
+      .contact-field textarea {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 9px;
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 0.94rem;
+      }
+      .contact-field textarea { min-height: 120px; resize: vertical; }
+      .contact-status {
+        margin-top: 12px;
+        font-size: 0.88rem;
+        min-height: 1.3em;
+        color: var(--muted);
+      }
+      .contact-status.ok { color: var(--accent); font-weight: 600; }
+      .contact-status.err { color: var(--danger); font-weight: 600; }
+      .wa-btn {
+        background: #25d366;
+        color: #072914;
+        border-color: transparent;
+        width: 100%;
+      }
+      .wa-btn:hover { background: #1ebe5d; }
+      .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+      @media (max-width: 780px) {
+        .contact-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <div class="ug-ribbon" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/opendoc-mark.svg" alt="UgaDocs logo" width="28" height="28" />
+          <span>UgaDocs</span>
+          <span class="brand-badge">Beta</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/features">Product</a>
+          <a href="/self-hosting">Technology</a>
+          <a href="/mcp-docs">Developers</a>
+          <a href="/docs">Documentation</a>
+          <a href="/blog">About</a>
+        </nav>
+
+        <div class="header-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/Safe-Spaces-AI/ugadocs" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a class="btn btn-primary btn-sm" href="/editor.html">Open UgaDocs</a>
+          <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="section section-tight">
+      <div class="container" style="max-width:920px;">
+        <div class="section-head" style="margin-bottom:28px;">
+          <div class="eyebrow">Contact</div>
+          <h1>Get in touch with UgaDocs.</h1>
+          <p class="lede" style="margin-bottom:0;">
+            Questions about institutional pilots, self-hosting, or daily team use? Send us a
+            message or reach us directly on WhatsApp.
+          </p>
+        </div>
+
+        <div class="contact-grid">
+          <section class="card" aria-label="Send an email">
+            <h2 style="font-size:1.2rem;margin-bottom:14px;">Send a message</h2>
+            <form id="contact-form">
+              <input class="hp-field" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+              <div class="contact-field">
+                <label for="c-name">Your name</label>
+                <input id="c-name" name="name" type="text" required minlength="2" maxlength="80" placeholder="Full name" />
+              </div>
+              <div class="contact-field">
+                <label for="c-email">Email address</label>
+                <input id="c-email" name="email" type="email" required maxlength="120" placeholder="you@organisation.ug" />
+              </div>
+              <div class="contact-field">
+                <label for="c-message">Message</label>
+                <textarea id="c-message" name="message" required minlength="5" maxlength="3000" placeholder="How can we help?"></textarea>
+              </div>
+              <button class="btn btn-primary" type="submit" id="c-submit">Send Message</button>
+              <div class="contact-status" id="c-status" aria-live="polite"></div>
+            </form>
+          </section>
+
+          <aside style="display:flex;flex-direction:column;gap:16px;">
+            <div class="card">
+              <h3>Chat on WhatsApp</h3>
+              <p style="margin-bottom:16px;">Speak directly with the UgaDocs team on WhatsApp.</p>
+              <a
+                class="btn wa-btn"
+                href="https://wa.me/256726128513?text=Hello%20UgaDocs%20team%2C%20I%20would%20like%20to%20get%20in%20touch."
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                WhatsApp: +256 726 128 513
+              </a>
+            </div>
+
+            <div class="card">
+              <h3>Direct Email</h3>
+              <p style="margin-bottom:8px;">Prefer your own mail client?</p>
+              <a href="mailto:joronimoamanya@gmail.com" style="font-weight:700;">joronimoamanya@gmail.com</a>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom" style="border-top:0;padding-top:0;">
+          <span>&copy; 2026 UgaDocs &middot; <a href="/">Home</a> &middot; <a href="/features">Product</a> &middot; <a href="/blog">About</a></span>
+          <span>Zero third-party trackers</span>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        const form = document.getElementById("contact-form");
+        const btn = document.getElementById("c-submit");
+        const status = document.getElementById("c-status");
+        if (!form) return;
+
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const name = document.getElementById("c-name").value.trim();
+          const email = document.getElementById("c-email").value.trim();
+          const message = document.getElementById("c-message").value.trim();
+          const website = form.querySelector('[name="website"]')?.value || "";
+
+          btn.disabled = true;
+          status.className = "contact-status";
+          status.textContent = "Sending message...";
+          try {
+            const res = await fetch("/api/v1/contact", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name, email, message, website }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error?.message || "Could not send message.");
+            status.className = "contact-status ok";
+            status.textContent = "Message sent! We will reply shortly.";
+            form.reset();
+          } catch (err) {
+            status.className = "contact-status err";
+            status.textContent = err.message;
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

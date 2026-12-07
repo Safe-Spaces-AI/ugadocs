@@ -39,6 +39,7 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
       "mcp-docs.html",
       "self-hosting.html",
       "demo.html",
+      "contact.html",
       "reader.html",
       "site.css",
       "site.js",
@@ -94,6 +95,12 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     expect(landingHtml).toContain('rel="canonical" href="https://ugadocs.dev/"');
     expect(landingHtml).toContain("application/ld+json");
     expect(landingHtml).toContain("twitter:card");
+    expect(landingHtml).not.toMatch(/Powered by OpenDoc/i);
+
+    const contactHtml = fs.readFileSync(path.join(publicDir, "contact.html"), "utf8");
+    expect(contactHtml).toContain("https://wa.me/256726128513");
+    expect(contactHtml).toContain("joronimoamanya@gmail.com");
+    expect(contactHtml).toContain("/api/v1/contact");
 
     for (const page of ["landing.html", "features.html", "solutions.html", "demo.html", "mcp-docs.html", "self-hosting.html"]) {
       const html = fs.readFileSync(path.join(publicDir, page), "utf8");
