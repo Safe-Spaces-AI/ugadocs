@@ -12,7 +12,7 @@
 // - inserts used by the Durable Object migration are idempotent (`ON CONFLICT DO NOTHING`);
 // - reads exclude soft-deleted rows unless a caller explicitly asks for them.
 
-import { randomId } from "../security.ts";
+import { randomId, sha256Hex } from "../security.ts";
 
 export interface UserRow {
   id: string;
@@ -83,6 +83,7 @@ export interface WorkspaceInviteRow {
   invited_by: string;
   expires_at: string;
   accepted_at: string | null;
+  rejected_at: string | null;
   revoked_at: string | null;
   created_at: string;
 }
@@ -152,8 +153,20 @@ export interface CmsPostRow {
   author_user_id: string | null;
   author_name: string;
   published_at: string | null;
+  read_count?: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface CmsCommentRow {
+  id: string;
+  post_id: string;
+  parent_id: string | null;
+  author_user_id: string | null;
+  author_name: string;
+  body: string;
+  status: "visible" | "hidden";
+  created_at: string;
 }
 
 export interface MemberRow {
@@ -223,6 +236,25 @@ export interface CommentRow {
   resolved: number;
   created_at: string;
   updated_at: string | null;
+}
+
+export interface OrganizationRow {
+  id: string;
+  name: string;
+  slug: string;
+  allowed_domains_json: string;
+  enforce_org_ai_only: number;
+  status: "active" | "suspended";
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrganizationMemberRow {
+  org_id: string;
+  user_id: string;
+  role: "owner" | "admin" | "member";
+  created_at: string;
 }
 
 export interface AuditRow {
@@ -738,8 +770,17 @@ export class D1Store {
   listWorkspaceInvites(workspaceId: string): Promise<WorkspaceInviteRow[]> {
     return this.all<WorkspaceInviteRow>(
       `SELECT * FROM workspace_invites
-        WHERE workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL
+        WHERE workspace_id = ? AND accepted_at IS NULL AND rejected_at IS NULL AND revoked_at IS NULL
         ORDER BY created_at DESC LIMIT 100`,
+      workspaceId,
+    );
+  }
+
+  listAllWorkspaceInvites(workspaceId: string): Promise<WorkspaceInviteRow[]> {
+    return this.all<WorkspaceInviteRow>(
+      `SELECT * FROM workspace_invites
+        WHERE workspace_id = ?
+        ORDER BY created_at DESC LIMIT 200`,
       workspaceId,
     );
   }
@@ -750,6 +791,15 @@ export class D1Store {
       new Date().toISOString(),
       inviteId,
     ).run();
+  }
+
+  async markWorkspaceInviteRejected(inviteId: string): Promise<boolean> {
+    const res = await this.stmt(
+      "UPDATE workspace_invites SET rejected_at = ? WHERE id = ? AND accepted_at IS NULL AND rejected_at IS NULL AND revoked_at IS NULL",
+      new Date().toISOString(),
+      inviteId,
+    ).run();
+    return (res.meta?.changes ?? 0) > 0;
   }
 
   async revokeWorkspaceInvite(workspaceId: string, inviteId: string): Promise<boolean> {
@@ -1063,6 +1113,79 @@ export class D1Store {
   async deleteCmsPost(id: string): Promise<boolean> {
     const res = await this.stmt("DELETE FROM cms_posts WHERE id = ?", id).run();
     return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async incrementCmsPostReads(postId: string): Promise<number> {
+    await this.stmt(
+      "UPDATE cms_posts SET read_count = COALESCE(read_count, 0) + 1 WHERE id = ?",
+      postId,
+    ).run();
+    const row = await this.one<{ read_count: number }>(
+      "SELECT COALESCE(read_count, 0) AS read_count FROM cms_posts WHERE id = ? LIMIT 1",
+      postId,
+    );
+    return Number(row?.read_count ?? 0);
+  }
+
+  async listCmsCommentCounts(): Promise<Record<string, number>> {
+    const rows = await this.all<{ post_id: string; cnt: number }>(
+      "SELECT post_id, COUNT(*) AS cnt FROM cms_comments WHERE status = 'visible' GROUP BY post_id",
+    );
+    const out: Record<string, number> = {};
+    for (const r of rows) out[r.post_id] = Number(r.cnt ?? 0);
+    return out;
+  }
+
+  listCmsComments(postId: string, limit = 250): Promise<CmsCommentRow[]> {
+    return this.all<CmsCommentRow>(
+      "SELECT * FROM cms_comments WHERE post_id = ? AND status = 'visible' ORDER BY created_at ASC LIMIT ?",
+      postId,
+      Math.max(1, Math.min(500, limit)),
+    );
+  }
+
+  getCmsCommentById(id: string): Promise<CmsCommentRow | null> {
+    return this.one<CmsCommentRow>("SELECT * FROM cms_comments WHERE id = ? LIMIT 1", id);
+  }
+
+  async createCmsComment(input: {
+    postId: string;
+    parentId?: string | null;
+    authorUserId?: string | null;
+    authorName: string;
+    body: string;
+  }): Promise<CmsCommentRow> {
+    const id = randomId("cmtc", 10);
+    const now = new Date().toISOString();
+    const authorName = input.authorName.trim().slice(0, 60);
+    const body = input.body.trim().slice(0, 2000);
+    if (!authorName || authorName.length < 2) {
+      throw new Error("Author name must be at least 2 characters.");
+    }
+    if (!body || body.length < 2) {
+      throw new Error("Comment body must be at least 2 characters.");
+    }
+    let parentId: string | null = input.parentId?.trim() || null;
+    if (parentId) {
+      const parent = await this.getCmsCommentById(parentId);
+      if (!parent || parent.post_id !== input.postId || parent.status !== "visible") {
+        throw new Error("Parent comment not found on this post.");
+      }
+    }
+    await this.stmt(
+      `INSERT INTO cms_comments (id, post_id, parent_id, author_user_id, author_name, body, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'visible', ?)`,
+      id,
+      input.postId,
+      parentId,
+      input.authorUserId ?? null,
+      authorName,
+      body,
+      now,
+    ).run();
+    const created = await this.getCmsCommentById(id);
+    if (!created) throw new Error("Failed to persist blog comment.");
+    return created;
   }
 
   async recordDocumentDelivery(input: {
@@ -1576,23 +1699,199 @@ export class D1Store {
     requestId?: string | null;
   }): Promise<string> {
     const id = input.id ?? randomId("aud");
+    const createdAt = new Date().toISOString();
+    const detailJson = JSON.stringify(input.detail ?? {});
+    const scopeKey = input.workspaceId ?? "__global__";
+    const prevRow = input.workspaceId
+      ? await this.one<{ event_hash: string | null }>(
+          "SELECT event_hash FROM audit_events WHERE workspace_id = ? AND event_hash IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1",
+          input.workspaceId,
+        )
+      : null;
+    const prevHash = prevRow?.event_hash ?? "GENESIS";
+    const canonical = [
+      prevHash,
+      id,
+      scopeKey,
+      input.documentId ?? "",
+      input.actorUserId ?? "",
+      input.actorLabel,
+      input.action,
+      detailJson,
+      createdAt,
+    ].join("|");
+    const eventHash = await sha256Hex(canonical);
     await this.stmt(
       `INSERT INTO audit_events (id, workspace_id, document_id, actor_user_id, actor_label, action,
-                                 detail_json, created_at, ip, user_agent, request_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                 detail_json, created_at, ip, user_agent, request_id, prev_hash, event_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       input.workspaceId ?? null,
       input.documentId ?? null,
       input.actorUserId ?? null,
       input.actorLabel,
       input.action,
-      JSON.stringify(input.detail ?? {}),
-      new Date().toISOString(),
+      detailJson,
+      createdAt,
       input.ip ?? null,
       input.userAgent ?? null,
       input.requestId ?? null,
+      prevHash,
+      eventHash,
     ).run();
     return id;
+  }
+
+  async verifyWorkspaceAuditChain(workspaceId: string): Promise<{
+    valid: boolean;
+    checked: number;
+    brokenAtId: string | null;
+    reason: string | null;
+  }> {
+    const rows = await this.all<{
+      id: string;
+      workspace_id: string | null;
+      document_id: string | null;
+      actor_user_id: string | null;
+      actor_label: string;
+      action: string;
+      detail_json: string;
+      created_at: string;
+      prev_hash: string | null;
+      event_hash: string | null;
+    }>(
+      "SELECT id, workspace_id, document_id, actor_user_id, actor_label, action, detail_json, created_at, prev_hash, event_hash FROM audit_events WHERE workspace_id = ? AND event_hash IS NOT NULL ORDER BY created_at ASC, id ASC",
+      workspaceId,
+    );
+    let expectedPrev = "GENESIS";
+    for (const r of rows) {
+      if ((r.prev_hash ?? "") !== expectedPrev) {
+        return { valid: false, checked: rows.length, brokenAtId: r.id, reason: "prev_hash mismatch" };
+      }
+      const canonical = [
+        expectedPrev,
+        r.id,
+        r.workspace_id ?? "__global__",
+        r.document_id ?? "",
+        r.actor_user_id ?? "",
+        r.actor_label,
+        r.action,
+        r.detail_json ?? "{}",
+        r.created_at,
+      ].join("|");
+      const computed = await sha256Hex(canonical);
+      if (computed !== r.event_hash) {
+        return { valid: false, checked: rows.length, brokenAtId: r.id, reason: "event_hash tampered" };
+      }
+      expectedPrev = r.event_hash;
+    }
+    return { valid: true, checked: rows.length, brokenAtId: null, reason: null };
+  }
+
+  // -------------------------------------------------------------------------
+  // First-class Organizations (multi-tenant isolation) & Distributed Rate Limits
+  // -------------------------------------------------------------------------
+
+  async createOrganization(input: {
+    name: string;
+    slug?: string;
+    allowedDomains?: string[];
+    enforceOrgAiOnly?: boolean;
+    ownerUserId: string;
+  }): Promise<OrganizationRow> {
+    const id = randomId("org", 10);
+    const now = new Date().toISOString();
+    const cleanName = input.name.trim().slice(0, 100);
+    if (cleanName.length < 2) throw new Error("Organization name must be at least 2 characters.");
+    const baseSlug = (input.slug || cleanName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || id;
+    const slug = (await this.one("SELECT id FROM organizations WHERE slug = ? LIMIT 1", baseSlug))
+      ? `${baseSlug}-${id.slice(-4)}`
+      : baseSlug;
+    const domains = (input.allowedDomains ?? []).map((d) => d.trim().toLowerCase()).filter(Boolean);
+    await this.db.batch([
+      this.stmt(
+        `INSERT INTO organizations (id, name, slug, allowed_domains_json, enforce_org_ai_only, status, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+        id,
+        cleanName,
+        slug,
+        JSON.stringify(domains),
+        input.enforceOrgAiOnly ? 1 : 0,
+        input.ownerUserId,
+        now,
+        now,
+      ),
+      this.stmt(
+        `INSERT INTO organization_members (org_id, user_id, role, created_at)
+         VALUES (?, ?, 'owner', ?)`,
+        id,
+        input.ownerUserId,
+        now,
+      ),
+    ]);
+    const row = await this.getOrganizationById(id);
+    if (!row) throw new Error("Failed to create organization.");
+    return row;
+  }
+
+  getOrganizationById(id: string): Promise<OrganizationRow | null> {
+    return this.one<OrganizationRow>("SELECT * FROM organizations WHERE id = ? LIMIT 1", id);
+  }
+
+  listOrganizationsForUser(userId: string): Promise<Array<OrganizationRow & { member_role: string }>> {
+    return this.all<OrganizationRow & { member_role: string }>(
+      `SELECT o.*, m.role AS member_role
+         FROM organizations o
+         JOIN organization_members m ON m.org_id = o.id
+        WHERE m.user_id = ?
+        ORDER BY o.created_at DESC`,
+      userId,
+    );
+  }
+
+  async getOrganizationMemberRole(orgId: string, userId: string): Promise<"owner" | "admin" | "member" | null> {
+    const row = await this.one<{ role: "owner" | "admin" | "member" }>(
+      "SELECT role FROM organization_members WHERE org_id = ? AND user_id = ? LIMIT 1",
+      orgId,
+      userId,
+    );
+    return row?.role ?? null;
+  }
+
+  async consumeDistributedRateLimit(
+    bucketKey: string,
+    limit: number,
+    windowMs: number,
+  ): Promise<{ allowed: boolean; remaining: number; resetAt: number; retryAfterSec: number }> {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const row = await this.one<{ count: number; window_start_ms: number }>(
+      `INSERT INTO rate_limits (bucket_key, count, window_start_ms)
+       VALUES (?, 1, ?)
+       ON CONFLICT(bucket_key) DO UPDATE SET
+         count = CASE WHEN rate_limits.window_start_ms <= ? THEN 1 ELSE rate_limits.count + 1 END,
+         window_start_ms = CASE WHEN rate_limits.window_start_ms <= ? THEN ? ELSE rate_limits.window_start_ms END
+       RETURNING count, window_start_ms`,
+      bucketKey,
+      now,
+      cutoff,
+      cutoff,
+      now,
+    );
+    const count = Number(row?.count ?? 1);
+    const start = Number(row?.window_start_ms ?? now);
+    const resetAt = start + windowMs;
+    const allowed = count <= limit;
+    return {
+      allowed,
+      remaining: Math.max(0, limit - count),
+      resetAt,
+      retryAfterSec: allowed ? 0 : Math.max(1, Math.ceil((resetAt - now) / 1000)),
+    };
   }
 
   async importAudit(row: AuditRow): Promise<boolean> {
@@ -1625,6 +1924,15 @@ export class D1Store {
           clamped,
         )
       : this.all<AuditRow>("SELECT * FROM audit_events ORDER BY created_at DESC LIMIT ?", clamped);
+  }
+
+  listWorkspaceAudit(workspaceId: string, limit = 100): Promise<AuditRow[]> {
+    const clamped = Math.max(1, Math.min(200, limit));
+    return this.all<AuditRow>(
+      "SELECT * FROM audit_events WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ?",
+      workspaceId,
+      clamped,
+    );
   }
 
   // -------------------------------------------------------------------------

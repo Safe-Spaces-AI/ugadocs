@@ -101,6 +101,9 @@ export function migrationFiles(): string[] {
     "0004_enterprise_team_controls.sql",
     "0005_cms_blog_and_changelog.sql",
     "0006_cloudflare_email_provider.sql",
+    "0007_invite_reject_and_views.sql",
+    "0008_cms_reads_and_comments.sql",
+    "0009_orgs_security_and_rate_limits.sql",
   ];
 }
 

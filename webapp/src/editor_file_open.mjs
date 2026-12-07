@@ -251,7 +251,14 @@ export function createFileOpen(ed) {
       ed.setStatus("Loading the sample document…");
       const early = prefetched.get(url);
       prefetched.delete(url);
-      const response = await (early ?? fetch(url));
+      const fetchOpts = { credentials: "same-origin" };
+      if (typeof url === "string" && url.includes("/api/v1/documents/")) {
+        try {
+          const tok = localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || "";
+          if (tok) fetchOpts.headers = { Authorization: `Bearer ${tok}` };
+        } catch {}
+      }
+      const response = await (early ?? fetch(url, fetchOpts));
       if (!response.ok) throw new Error(`sample request returned ${response.status}`);
       await openBytes(new Uint8Array(await response.arrayBuffer()), name, onOpened, onRendered);
     } catch (err) {

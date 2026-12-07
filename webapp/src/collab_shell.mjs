@@ -185,16 +185,21 @@ export function createCollaborationShell({ root, getDocument, getTransport, setT
 
   async function loadStartup(params, load) {
     if (!params.has("document")) return false;
-    const source = sharedDocument(window.location.href, params.get("document"));
+    const rawDoc = (params.get("document") || "").trim();
+    const isUgadocsId = /^doc_[a-zA-Z0-9_-]+$/.test(rawDoc);
+    const source = isUgadocsId
+      ? `${window.location.origin}/api/v1/documents/${encodeURIComponent(rawDoc)}/raw`
+      : sharedDocument(window.location.href, rawDoc);
     const revision = Number(params.get("revision") || 0);
-    if (!source || !hostConfig().room || !Number.isSafeInteger(revision) || revision < 0) { status(t("collab.shareInvalid"), "error"); return true; }
-    const name = (params.get("name") || "").trim() || "shared-document.json";
+    if (!source || (!isUgadocsId && !hostConfig().room) || !Number.isSafeInteger(revision) || revision < 0) { status(t("collab.shareInvalid"), "error"); return true; }
+    const name = (params.get("name") || "").trim() || (isUgadocsId ? `${rawDoc}.md` : "shared-document.json");
     await load(source, name); return true;
   }
   function commands() {
     return [
       { id: "collab.share", label: t("collab.share"), group: "File", kw: "share link collaborate join room",
-      enabled: share.available(), disabledReason: t("collab.shareHostRequired"), run: shareDocument },
+      enabled: Boolean(root.getElementById?.("ugEditorShareBtn")) || share.available(), disabledReason: t("collab.shareHostRequired"),
+      run: () => { const b = root.getElementById?.("ugEditorShareBtn"); if (b) { b.click(); return; } return shareDocument(); } },
       { id: "collab.recover", label: t("collab.recover"), group: "Review", kw: "recover pending local edits snapshot",
         enabled: Boolean(getTransport()) && recovery.needed() && !recovery.pending(),
         disabledReason: t(recovery.pending() ? "collab.recoveryPending" : "collab.recoveryNotNeeded"),

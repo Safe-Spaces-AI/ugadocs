@@ -2000,6 +2000,8 @@ function updatePageNumber() {
 }
 
 const { boot, newBlankDocument, openBytes } = createFileOpen(ed);
+window.__ugadocsEditorApi = { newBlankDocument, openBytes };
+window.dispatchEvent(new CustomEvent("ugadocs:editor-ready"));
 
 // Provision the host-owned named families in one bounded batch/repagination,
 // then fetch only the script fallbacks this document's uncovered code points

@@ -76,7 +76,7 @@ describe("Worker WASM routing and static asset staging", () => {
         expect(fs.readFileSync(path.join(tmpOut, htmlFile), "utf8")).not.toContain("\u2014");
       }
       expect(fs.readFileSync(path.join(tmpOut, "404.html"), "utf8")).toContain("Lost in docs?");
-      expect(fs.readFileSync(path.join(tmpOut, "404.html"), "utf8")).toContain("Return to Ugadocs");
+      expect(fs.readFileSync(path.join(tmpOut, "404.html"), "utf8")).toMatch(/Return to Uga[Dd]ocs/);
       const headersFile = fs.readFileSync(path.join(tmpOut, "_headers"), "utf8");
       expect(headersFile).toContain("/assets/fonts/*");
       expect(headersFile).toContain("Access-Control-Allow-Origin: *");

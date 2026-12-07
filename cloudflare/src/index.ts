@@ -35,6 +35,7 @@ import {
   resolveRoomAccess,
 } from "./authorization.ts";
 import { renderBlogIndexPage, renderBlogPostPage, renderChangelogPage } from "./cms.ts";
+import { DOCUMENT_TEMPLATES } from "./templates.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
 import { decryptSecret, encryptSecret } from "./crypto.ts";
 import { D1Store, type DocumentRow } from "./db/d1.ts";
@@ -106,7 +107,7 @@ app.onError((err, c) => {
   );
 });
 
-// Strict CORS allowlist (defaults to https://ugadocs.dev + ALLOWED_ORIGINS)
+// Strict CORS allowlist, CSRF/Origin validation for cookie-auth mutations, and security headers
 app.use("*", async (c, next) => {
   const reqOrigin = c.req.header("Origin") ?? null;
   const allowOrigin = resolveCorsOrigin(reqOrigin, c.env.ALLOWED_ORIGINS);
@@ -125,10 +126,30 @@ app.use("*", async (c, next) => {
       },
     });
   }
+
+  // CSRF defense: reject cross-origin cookie-authenticated state-changing requests
+  const method = c.req.method.toUpperCase();
+  const isMutation = method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
+  if (isMutation && reqOrigin) {
+    const cookie = c.req.header("Cookie") || "";
+    const hasBearer = Boolean(c.req.header("Authorization") || c.req.header("X-API-Key") || c.req.header("X-Ugadocs-Key"));
+    const requestSelfOrigin = new URL(c.req.url).origin;
+    if (cookie.includes("ugadocs_session=") && !hasBearer && reqOrigin !== allowOrigin && reqOrigin !== requestSelfOrigin) {
+      return c.json(
+        { error: { code: "csrf_origin_mismatch", message: "Cross-origin cookie-authenticated mutation rejected." } },
+        403,
+      );
+    }
+  }
+
   await next();
   c.header("Access-Control-Allow-Origin", allowOrigin);
   c.header("Access-Control-Allow-Credentials", "true");
   c.header("Vary", "Origin");
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
 });
 
 // ---------------------------------------------------------------------------
@@ -441,22 +462,49 @@ function setSessionCookie(c: { header: (k: string, v: string) => void }, token: 
 // Landing Page, Studio UI, Health, OpenAPI & MCP Discovery
 // ---------------------------------------------------------------------------
 
-app.get("/", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
+app.get("/", (c) => {
+  const url = new URL(c.req.url);
+  if (url.searchParams.has("invite") || url.searchParams.has("next")) {
+    return c.redirect(`/signin${url.search}`, 302);
+  }
+  return c.env.ASSETS.fetch(new Request(new URL("/landing.html", c.req.url), c.req.raw));
+});
+app.get("/signin", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/ecosystem", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/hub", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
+app.get("/features", (c) => c.env.ASSETS.fetch(new Request(new URL("/features.html", c.req.url), c.req.raw)));
+app.get("/solutions", (c) => c.env.ASSETS.fetch(new Request(new URL("/solutions.html", c.req.url), c.req.raw)));
+app.get("/mcp-docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/mcp-docs.html", c.req.url), c.req.raw)));
+app.get("/self-hosting", (c) => c.env.ASSETS.fetch(new Request(new URL("/self-hosting.html", c.req.url), c.req.raw)));
+app.get("/demo", (c) => c.env.ASSETS.fetch(new Request(new URL("/demo.html", c.req.url), c.req.raw)));
+app.get("/read/:id", (c) => c.env.ASSETS.fetch(new Request(new URL("/reader.html", c.req.url), c.req.raw)));
 app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
+
+app.get("/api/v1/templates", (c) => {
+  return c.json({
+    count: DOCUMENT_TEMPLATES.length,
+    templates: DOCUMENT_TEMPLATES,
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Public Blog (`/blog`, `/blog/:slug`) & Changelog (`/changelog`) CMS pages
 // ---------------------------------------------------------------------------
 
+const BOT_UA_RE = /bot|crawler|spider|slurp|facebookexternalhit|twitterbot|whatsapp|telegrambot|preview|curl|wget|headless/i;
+
 app.get("/blog", async (c) => {
-  const posts = await store(c.env).listCmsPosts({ kind: "blog", status: "published", limit: 50 });
-  return c.html(renderBlogIndexPage(posts));
+  const db = store(c.env);
+  const [posts, commentCounts] = await Promise.all([
+    db.listCmsPosts({ kind: "blog", status: "published", limit: 50 }),
+    db.listCmsCommentCounts(),
+  ]);
+  return c.html(renderBlogIndexPage(posts, commentCounts));
 });
 
 app.get("/blog/:slug", async (c) => {
-  const post = await store(c.env).getCmsPostBySlug(c.req.param("slug"), true);
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
   if (!post || post.kind !== "blog") {
     const notFoundPage = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
     return new Response(notFoundPage.body, {
@@ -464,7 +512,16 @@ app.get("/blog/:slug", async (c) => {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
   }
-  return c.html(renderBlogPostPage(post));
+  const ua = c.req.header("User-Agent") || "";
+  let readCount = Number(post.read_count ?? 0);
+  if (!BOT_UA_RE.test(ua)) {
+    const rl = checkRateLimit(`blog-read:${clientIp(c.req.raw)}:${post.id}`, "api");
+    if (rl.allowed) {
+      readCount = await db.incrementCmsPostReads(post.id);
+    }
+  }
+  const comments = await db.listCmsComments(post.id, 250);
+  return c.html(renderBlogPostPage({ ...post, read_count: readCount }, comments));
 });
 
 app.get("/changelog", async (c) => {
@@ -473,9 +530,13 @@ app.get("/changelog", async (c) => {
 });
 
 app.get("/api/v1/cms/posts", async (c) => {
+  const db = store(c.env);
   const kindParam = c.req.query("kind");
   const kind = kindParam === "blog" || kindParam === "changelog" ? kindParam : undefined;
-  const posts = await store(c.env).listCmsPosts({ kind, status: "published", limit: 100 });
+  const [posts, commentCounts] = await Promise.all([
+    db.listCmsPosts({ kind, status: "published", limit: 100 }),
+    db.listCmsCommentCounts(),
+  ]);
   return c.json({
     posts: posts.map((p) => ({
       id: p.id,
@@ -486,10 +547,109 @@ app.get("/api/v1/cms/posts", async (c) => {
       versionTag: p.version_tag,
       category: p.category,
       authorName: p.author_name,
+      readCount: Number(p.read_count ?? 0),
+      commentCount: commentCounts[p.id] ?? 0,
       publishedAt: p.published_at,
       updatedAt: p.updated_at,
     })),
   });
+});
+
+app.post("/api/v1/cms/posts/:slug/read", async (c) => {
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post || post.kind !== "blog") {
+    return c.json({ error: { code: "not_found", message: "Blog post not found." } }, 404);
+  }
+  const rl = checkRateLimit(`blog-read-api:${clientIp(c.req.raw)}:${post.id}`, "api");
+  if (!rl.allowed) {
+    return c.json({ postId: post.id, slug: post.slug, readCount: Number(post.read_count ?? 0), throttled: true });
+  }
+  const readCount = await db.incrementCmsPostReads(post.id);
+  return c.json({ postId: post.id, slug: post.slug, readCount });
+});
+
+app.get("/api/v1/cms/posts/:slug/comments", async (c) => {
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post || post.kind !== "blog") {
+    return c.json({ error: { code: "not_found", message: "Blog post not found." } }, 404);
+  }
+  const rows = await db.listCmsComments(post.id, 250);
+  return c.json({
+    postId: post.id,
+    slug: post.slug,
+    readCount: Number(post.read_count ?? 0),
+    count: rows.length,
+    comments: rows.map((r) => ({
+      id: r.id,
+      postId: r.post_id,
+      parentId: r.parent_id,
+      authorName: r.author_name,
+      isMember: Boolean(r.author_user_id),
+      body: r.body,
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+app.post("/api/v1/cms/posts/:slug/comments", async (c) => {
+  const ip = clientIp(c.req.raw);
+  const rl = checkRateLimit(`blog-comment:${ip}`, "auth");
+  if (!rl.allowed) {
+    return c.json(
+      { error: { code: "rate_limited", message: `Too many comments. Retry in ${rl.retryAfterSec}s.` } },
+      429,
+    );
+  }
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
+  if (!post || post.kind !== "blog") {
+    return c.json({ error: { code: "not_found", message: "Blog post not found." } }, 404);
+  }
+  const payload = await c.req
+    .json<{ authorName?: string; body?: string; parentId?: string | null; website?: string }>()
+    .catch(() => null);
+  if (!payload || typeof payload.body !== "string") {
+    return c.json({ error: { code: "bad_request", message: "Comment body is required." } }, 400);
+  }
+  if (payload.website && payload.website.trim().length > 0) {
+    return c.json({ error: { code: "bad_request", message: "Invalid submission." } }, 400);
+  }
+  const principal = await resolvePrincipal(c.req.raw, c.env);
+  const isSignedInUser = principal.kind === "user";
+  const authorName = (payload.authorName?.trim() || (isSignedInUser ? principal.name : "")).slice(0, 60);
+  if (authorName.length < 2) {
+    return c.json({ error: { code: "bad_request", message: "Please provide a display name (at least 2 characters)." } }, 400);
+  }
+  try {
+    const created = await db.createCmsComment({
+      postId: post.id,
+      parentId: payload.parentId ?? null,
+      authorUserId: isSignedInUser ? principal.id : null,
+      authorName,
+      body: payload.body,
+    });
+    return c.json(
+      {
+        comment: {
+          id: created.id,
+          postId: created.post_id,
+          parentId: created.parent_id,
+          authorName: created.author_name,
+          isMember: Boolean(created.author_user_id),
+          body: created.body,
+          createdAt: created.created_at,
+        },
+      },
+      201,
+    );
+  } catch (err) {
+    return c.json(
+      { error: { code: "bad_request", message: err instanceof Error ? err.message : "Could not save comment." } },
+      400,
+    );
+  }
 });
 
 app.get("/api/v1/cms/posts/:slug", async (c) => {
@@ -573,7 +733,8 @@ app.get("/.well-known/mcp.json", (c) => {
       types: `${origin}/api/v1/codemode/types`,
       execute: `${origin}/api/v1/codemode/execute`,
     },
-    capabilities: ["documents", "fields", "files", "collaboration", "embed", "ai-org-byok", "codemode", "rbac", "teams"],
+    capabilities: ["documents", "search", "templates", "fields", "files", "collaboration", "embed", "ai-org-byok", "codemode", "rbac", "teams"],
+    docs: `${origin}/mcp-docs`,
     oauthProtectedResource: `${origin}/.well-known/oauth-protected-resource`,
   });
 });
@@ -633,7 +794,8 @@ function serializeWorkspace(w: {
 // ---------------------------------------------------------------------------
 
 app.post("/api/auth/register", async (c) => {
-  const rl = checkRateLimit(clientIp(c.req.raw), "auth");
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env).consumeDistributedRateLimit(`auth:register:${ip}`, 15, 60_000).catch(() => checkRateLimit(ip, "auth"));
   if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many auth attempts." } }, 429);
   const body = (await c.req.json().catch(() => ({}))) as {
     email?: string;
@@ -679,7 +841,8 @@ app.post("/api/auth/register", async (c) => {
 });
 
 app.post("/api/auth/login", async (c) => {
-  const rl = checkRateLimit(clientIp(c.req.raw), "auth");
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env).consumeDistributedRateLimit(`auth:login:${ip}`, 20, 60_000).catch(() => checkRateLimit(ip, "auth"));
   if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many auth attempts." } }, 429);
   const body = (await c.req.json().catch(() => ({}))) as { email?: string; password?: string };
   try {
@@ -821,9 +984,10 @@ app.get("/api/v1/workspaces/invites/preview", async (c) => {
   const inviter = inv.invited_by ? await db.getUserById(inv.invited_by) : null;
   const expired = new Date(inv.expires_at).getTime() < Date.now();
   const used = Boolean(inv.accepted_at);
+  const rejected = Boolean(inv.rejected_at);
   const revoked = Boolean(inv.revoked_at);
   return c.json({
-    valid: !expired && !used && !revoked,
+    valid: !expired && !used && !rejected && !revoked,
     workspaceName: ws?.name || "Ugadocs Team Workspace",
     inviterName: inviter?.name || "A workspace owner",
     role: inv.role,
@@ -831,8 +995,38 @@ app.get("/api/v1/workspaces/invites/preview", async (c) => {
     expiresAt: inv.expires_at,
     expired,
     used,
+    rejected,
     revoked,
   });
+});
+
+app.post("/api/v1/workspaces/invites/reject", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { token?: string };
+  const rawToken = (body.token || "").trim();
+  if (!rawToken || rawToken.length < 12) {
+    return c.json({ error: { code: "invalid_request", message: "Invitation token is required." } }, 400);
+  }
+  const db = store(c.env);
+  const hash = await sha256Hex(rawToken);
+  const inv = await db.getWorkspaceInviteByHash(hash);
+  if (!inv) return c.json({ error: { code: "not_found", message: "Invitation not found." } }, 404);
+  if (inv.accepted_at) return c.json({ error: { code: "invite_already_accepted", message: "This invitation was already accepted." } }, 409);
+  if (inv.revoked_at) return c.json({ error: { code: "invite_revoked", message: "This invitation was cancelled." } }, 410);
+  if (inv.rejected_at) return c.json({ rejected: true, alreadyRejected: true });
+
+  await db.markWorkspaceInviteRejected(inv.id);
+  await db
+    .recordAudit({
+      workspaceId: inv.workspace_id,
+      actorUserId: null,
+      actorLabel: inv.email,
+      action: "workspace.invite.rejected",
+      detail: { inviteId: inv.id, email: inv.email, role: inv.role },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+
+  return c.json({ rejected: true, email: maskEmail(inv.email) });
 });
 
 app.post("/api/v1/workspaces/invites/accept", async (c) => {
@@ -850,6 +1044,16 @@ app.post("/api/v1/workspaces/invites/accept", async (c) => {
   if (!user) return c.json({ error: { code: "unauthorized", message: "User not found." } }, 401);
   try {
     const joined = await authService(c.env).acceptWorkspaceInvite(user, body.token);
+    await db
+      .recordAudit({
+        workspaceId: joined.workspace.id,
+        actorUserId: user.id,
+        actorLabel: user.name,
+        action: "workspace.invite.accepted",
+        detail: { email: user.email, role: joined.role },
+        ip: clientIp(c.req.raw),
+      })
+      .catch(() => undefined);
     const origin = new URL(c.req.url).origin;
     const welcome = renderTeamJoinedEmail({
       workspaceName: joined.workspace.name,
@@ -887,12 +1091,170 @@ app.get("/api/v1/workspaces/:id/members", async (c) => {
   const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
   if (!role) return c.json({ error: { code: "forbidden", message: "No access to this workspace." } }, 403);
   const members = await db.listMembers(ws.id);
-  const invites = role === "owner" ? await db.listWorkspaceInvites(ws.id) : [];
+  const isOwner = role === "owner";
+  const allInvites = isOwner ? await db.listAllWorkspaceInvites(ws.id) : [];
+  const nowMs = Date.now();
+  const serializeInvite = (i: {
+    id: string;
+    email: string;
+    role: string;
+    expires_at: string;
+    created_at: string;
+    accepted_at: string | null;
+    rejected_at: string | null;
+    revoked_at: string | null;
+  }) => {
+    let status: "pending" | "accepted" | "rejected" | "revoked" | "expired" = "pending";
+    if (i.accepted_at) status = "accepted";
+    else if (i.rejected_at) status = "rejected";
+    else if (i.revoked_at) status = "revoked";
+    else if (new Date(i.expires_at).getTime() < nowMs) status = "expired";
+    return {
+      id: i.id,
+      email: i.email,
+      role: i.role,
+      status,
+      expiresAt: i.expires_at,
+      createdAt: i.created_at,
+      acceptedAt: i.accepted_at,
+      rejectedAt: i.rejected_at,
+      revokedAt: i.revoked_at,
+    };
+  };
   return c.json({
     workspace: serializeWorkspace({ ...ws, member_role: role }),
+    isOwner,
     members: members.map((m) => ({ userId: m.user_id, email: m.email, name: m.name, role: m.role, joinedAt: m.created_at })),
-    invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, expiresAt: i.expires_at, createdAt: i.created_at })),
+    invites: allInvites.map(serializeInvite),
   });
+});
+
+app.get("/api/v1/workspaces/:id/activity", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(
+      buildError("workspace_owner_required", "authorization", "Only workspace owners can view the document views and activity log."),
+      403,
+    );
+  }
+  const limit = Math.max(1, Math.min(200, Number(c.req.query("limit") || 100)));
+  const events = await db.listWorkspaceAudit(ws.id, limit);
+  const docs = await db.listDocuments(ws.id);
+  const docTitleById = new Map(docs.map((d) => [d.id, d.title]));
+  const serialized = events.map((e) => {
+    let detail: Record<string, unknown> = {};
+    try {
+      detail = JSON.parse(e.detail_json || "{}") as Record<string, unknown>;
+    } catch {}
+    const docTitle = (typeof detail.title === "string" && detail.title) || (e.document_id ? docTitleById.get(e.document_id) || null : null);
+    return {
+      id: e.id,
+      action: e.action,
+      actor: e.actor_label,
+      documentId: e.document_id,
+      documentTitle: docTitle,
+      detail,
+      createdAt: e.created_at,
+    };
+  });
+
+  if (c.req.query("format") === "csv") {
+    const csvCell = (val: unknown) => {
+      const s = String(val ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = "id,createdAt,action,actor,documentId,documentTitle,detail";
+    const rows = serialized.map((ev) =>
+      [ev.id, ev.createdAt, ev.action, ev.actor, ev.documentId ?? "", ev.documentTitle ?? "", JSON.stringify(ev.detail)]
+        .map(csvCell)
+        .join(","),
+    );
+    return new Response([header, ...rows].join("\r\n"), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="ugadocs-audit-${ws.slug || ws.id}.csv"`,
+      },
+    });
+  }
+
+  return c.json({
+    workspaceId: ws.id,
+    events: serialized,
+  });
+});
+
+app.get("/api/v1/workspaces/:id/audit/verify", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
+  if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
+  const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can verify the audit chain."), 403);
+  }
+  const result = await db.verifyWorkspaceAuditChain(ws.id);
+  return c.json({ workspaceId: ws.id, ...result });
+});
+
+app.get("/api/v1/organizations", async (c) => {
+  const gate = await requireIdentity(c.req.raw, c.env, "api");
+  if (!gate.ok) return gate.response;
+  const orgs = await store(c.env).listOrganizationsForUser(gate.principal.id);
+  return c.json({
+    organizations: orgs.map((o) => ({
+      id: o.id,
+      name: o.name,
+      slug: o.slug,
+      allowedDomains: JSON.parse(o.allowed_domains_json || "[]"),
+      enforceOrgAiOnly: Boolean(o.enforce_org_ai_only),
+      status: o.status,
+      role: o.member_role,
+      createdAt: o.created_at,
+    })),
+  });
+});
+
+app.post("/api/v1/organizations", async (c) => {
+  const gate = await requireIdentity(c.req.raw, c.env, "api");
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    name?: string;
+    slug?: string;
+    allowedDomains?: string[];
+    enforceOrgAiOnly?: boolean;
+  };
+  try {
+    const org = await store(c.env).createOrganization({
+      name: body.name || "",
+      slug: body.slug,
+      allowedDomains: body.allowedDomains,
+      enforceOrgAiOnly: Boolean(body.enforceOrgAiOnly),
+      ownerUserId: gate.principal.id,
+    });
+    return c.json(
+      {
+        organization: {
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          allowedDomains: JSON.parse(org.allowed_domains_json || "[]"),
+          enforceOrgAiOnly: Boolean(org.enforce_org_ai_only),
+          status: org.status,
+          role: "owner",
+          createdAt: org.created_at,
+        },
+      },
+      201,
+    );
+  } catch (err) {
+    return c.json({ error: { code: "bad_request", message: err instanceof Error ? err.message : "Invalid organization." } }, 400);
+  }
 });
 
 app.post("/api/v1/workspaces/:id/invites", async (c) => {
@@ -950,7 +1312,7 @@ app.post("/api/v1/workspaces/:id/invites", async (c) => {
     expiresAt,
   });
   const origin = new URL(c.req.url).origin;
-  const inviteUrl = `${origin}/?invite=${encodeURIComponent(rawToken)}`;
+  const inviteUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}`;
   const emailTpl = renderTeamInviteEmail({
     workspaceName: ws.name,
     inviterName: gate.principal.name,
@@ -1022,7 +1384,7 @@ app.post("/api/v1/workspaces/:id/invites/:inviteId/resend", async (c) => {
     return c.json(buildError("invite_not_found", "validation", "Invitation could not be updated."), 404);
   }
   const origin = new URL(c.req.url).origin;
-  const inviteUrl = `${origin}/?invite=${encodeURIComponent(rawToken)}`;
+  const inviteUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}`;
   const emailTpl = renderTeamInviteEmail({
     workspaceName: ws.name,
     inviterName: gate.principal.name,
@@ -1279,7 +1641,9 @@ app.get("/api/v1/workspaces/:id/policies", async (c) => {
   const ws = (await db.getWorkspaceById(c.req.param("id"))) ?? (await db.getWorkspaceBySlug(c.req.param("id")));
   if (!ws) return c.json(buildError("workspace_not_found", "workspace", "Workspace not found."), 404);
   const role = await effectiveWorkspaceRole(db, gate.principal, ws.id);
-  if (!role) return c.json(buildError("workspace_access_denied", "authorization", "No access to this workspace."), 403);
+  if (role !== "owner") {
+    return c.json(buildError("workspace_owner_required", "authorization", "Only workspace owners can view team safety rules and policies."), 403);
+  }
   const p = await db.getWorkspacePolicy(ws.id);
   return c.json({
     policies: p
@@ -1524,6 +1888,130 @@ app.post("/api/v1/documents/:id/deliver", async (c) => {
     })
     .catch(() => undefined);
   return c.json({ delivery: logged, documentUrl: docUrl }, sent.delivered ? 200 : 502);
+});
+
+app.post("/api/v1/documents/:id/share", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!docGate.ok) return docGate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    emails?: string[];
+    domain?: string;
+    role?: EmbedRole;
+    message?: string;
+    enableLink?: boolean;
+  };
+  const db = store(c.env);
+  const ws = await db.getWorkspaceById(docGate.document.workspace_id);
+  const shareRole = delegableRole(body.role || "viewer", docGate.role);
+  const origin = new URL(c.req.url).origin;
+  const docUrl = `${origin}/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}`;
+
+  const emails = Array.isArray(body.emails)
+    ? body.emails.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))
+    : [];
+  const rawDomain = (body.domain || "").trim().toLowerCase().replace(/^@+/, "");
+  const validDomain = rawDomain && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain) ? rawDomain : "";
+
+  if (!emails.length && !validDomain && !body.enableLink) {
+    return c.json(
+      buildError("share_target_required", "validation", "Enter at least one email address, a domain (e.g. company.com), or enable link sharing."),
+      400,
+    );
+  }
+
+  // Enable document link access at the requested (clamped) role so invited readers can open it cleanly
+  if (body.enableLink || validDomain || emails.length) {
+    const currentPublic = docGate.document.public_role as EmbedRole | null;
+    if (!currentPublic || roleRank(currentPublic) < roleRank(shareRole)) {
+      await documentsService(c.env).updateDocument(
+        docGate.document.id,
+        { publicRole: shareRole, actor: gate.principal.name },
+        { workspaceId: docGate.document.workspace_id },
+      );
+    }
+  }
+
+  // If a domain was provided and caller is workspace owner, also record it on workspace domain guardrails
+  const wsRole = ws ? await effectiveWorkspaceRole(db, gate.principal, ws.id) : null;
+  let domainAdded = false;
+  if (validDomain && ws && wsRole === "owner") {
+    const existingPolicy = await db.getWorkspacePolicy(ws.id);
+    const prevDomains: string[] = existingPolicy ? JSON.parse(existingPolicy.allowed_email_domains_json || "[]") : [];
+    const merged = Array.from(new Set([...prevDomains, validDomain]));
+    await db.upsertWorkspacePolicy({
+      workspaceId: ws.id,
+      allowedEmailDomains: merged,
+      allowPublicLinks: existingPolicy ? Boolean(existingPolicy.allow_public_links) : true,
+      allowPersonalByok: existingPolicy ? Boolean(existingPolicy.allow_personal_byok) : true,
+      requireEncryption: existingPolicy ? Boolean(existingPolicy.require_encryption) : false,
+      syncRetentionDays: existingPolicy?.sync_retention_days ?? 90,
+      updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
+    });
+    domainAdded = true;
+  }
+
+  // Send individual invitation emails via Cloudflare Email Service (or workspace mail)
+  const emailed: Array<{ email: string; delivered: boolean; inviteUrl: string; error?: string }> = [];
+  for (const email of emails.slice(0, 20)) {
+    let targetUrl = `${origin}/?next=${encodeURIComponent(`/editor.html?room=${docGate.document.room_id}&document=${docGate.document.id}`)}`;
+    // If this is a team workspace and caller is owner, also mint a real team invite token so accepting joins them!
+    if (ws && ws.kind === "team" && wsRole === "owner") {
+      const rawToken = randomId("ugdoc_inv", 24);
+      const tokenHash = await sha256Hex(rawToken);
+      const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+      await db.createWorkspaceInvite({
+        workspaceId: ws.id,
+        email,
+        role: shareRole,
+        tokenHash,
+        invitedBy: gate.principal.id,
+        expiresAt,
+      });
+      targetUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}&next=${encodeURIComponent(`/editor.html?room=${docGate.document.room_id}&document=${docGate.document.id}`)}`;
+    }
+    const tpl = renderDocumentDeliveryEmail({
+      workspaceName: ws?.name || "Ugadocs",
+      senderName: gate.principal.name,
+      documentTitle: docGate.document.title,
+      documentUrl: targetUrl,
+      message: body.message?.trim() || `You have been invited (${shareRole}) to open "${docGate.document.title}".`,
+    });
+    const sent = await dispatchWorkspaceEmail(c.env, db, docGate.document.workspace_id, {
+      to: [email],
+      subject: tpl.subject,
+      html: tpl.html,
+      text: tpl.text,
+    });
+    emailed.push({
+      email,
+      delivered: Boolean(sent?.delivered),
+      inviteUrl: targetUrl,
+      ...(sent?.error ? { error: sent.error } : {}),
+    });
+  }
+
+  await db
+    .recordAudit({
+      workspaceId: docGate.document.workspace_id,
+      documentId: docGate.document.id,
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "document.shared",
+      detail: { title: docGate.document.title, emails, domain: validDomain || null, role: shareRole },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+
+  return c.json({
+    shared: true,
+    role: shareRole,
+    documentUrl: docUrl,
+    domain: validDomain || null,
+    domainAdded,
+    emailed,
+  });
 });
 
 app.get("/api/v1/documents/:id/deliveries", async (c) => {
@@ -1801,7 +2289,41 @@ app.get("/api/v1/documents/:id", async (c) => {
   if (!docGate.ok) return docGate.response;
   const doc = await documentsService(c.env).getDocument(c.req.param("id"), docGate.document.workspace_id);
   if (!doc) return c.json({ error: { code: "not_found", message: "Document not found." } }, 404);
+  const logView = store(c.env)
+    .recordAudit({
+      workspaceId: docGate.document.workspace_id,
+      documentId: doc.id,
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "document.viewed",
+      detail: { title: doc.title },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+  try {
+    c.executionCtx.waitUntil(logView);
+  } catch {
+    await logView;
+  }
   return c.json({ document: doc });
+});
+
+app.get("/api/v1/documents/:id/raw", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
+  if (!docGate.ok) return docGate.response;
+  const doc = await documentsService(c.env).getDocument(c.req.param("id"), docGate.document.workspace_id);
+  if (!doc) return c.json({ error: { code: "not_found", message: "Document not found." } }, 404);
+  return new Response(doc.content ?? "", {
+    status: 200,
+    headers: {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "X-Ugadocs-Title": encodeURIComponent(doc.title || "Untitled"),
+      "X-Ugadocs-Revision": String(doc.revision ?? 1),
+      "Cache-Control": "no-store",
+    },
+  });
 });
 
 app.patch("/api/v1/documents/:id", async (c) => {
@@ -2639,7 +3161,7 @@ app.post("/api/v1/admin/migration/import", async (c) => {
         const imported = await db.importUser({
           id: String(u.id),
           email: String(u.email),
-          name: String(u.name ?? "UgaDocs User"),
+          name: String(u.name ?? "Ugadocs User"),
           initials: String(u.initials ?? "UG"),
           color: String(u.color ?? "#1a73e8"),
           role: String(u.role ?? "editor"),

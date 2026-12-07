@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Live Interactive Demo: UgaDocs</title>
+    <meta
+      name="description"
+      content="Try UgaDocs without signing up: edit typed structured fields on real institutional templates, test schema validation, and inspect live MCP tool payloads."
+    />
+    <link rel="canonical" href="https://ugadocs.dev/demo" />
+    <meta property="og:site_name" content="UgaDocs" />
+    <meta property="og:title" content="Live Interactive Demo: UgaDocs" />
+    <meta property="og:url" content="https://ugadocs.dev/demo" />
+    <meta property="og:image" content="https://ugadocs.dev/assets/site-editor.webp" />
+    <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <script src="/site.js"></script>
+    <style>
+      .demo-shell {
+        display: grid;
+        grid-template-columns: 380px minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      .field-row { margin-bottom: 14px; }
+      .field-row label {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.84rem;
+        font-weight: 600;
+        margin-bottom: 5px;
+        color: var(--ink);
+      }
+      .field-type {
+        font-family: var(--mono);
+        font-size: 0.72rem;
+        color: var(--muted);
+        background: var(--surface-2);
+        padding: 1px 6px;
+        border-radius: 4px;
+      }
+      .field-input {
+        width: 100%;
+        padding: 9px 11px;
+        border-radius: 8px;
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 0.9rem;
+      }
+      .field-input.invalid { border-color: var(--danger); background: var(--danger-soft); }
+      .field-err { font-size: 0.78rem; color: var(--danger); margin-top: 4px; }
+
+      .doc-paper {
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        padding: 36px 40px;
+        box-shadow: var(--shadow-md);
+        min-height: 460px;
+      }
+      .doc-paper h1 { font-size: 1.55rem; margin: 0 0 12px; }
+      .doc-paper h2 { font-size: 1.12rem; margin: 22px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+      .doc-paper p { margin: 0 0 12px; color: var(--ink-2); }
+      .doc-paper .kv-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 18px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin: 14px 0 20px;
+        font-size: 0.88rem;
+      }
+      .filled-val {
+        background: var(--accent-soft);
+        color: var(--accent);
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-weight: 600;
+      }
+      .missing-val {
+        background: var(--danger-soft);
+        color: var(--danger);
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-family: var(--mono);
+        font-size: 0.85em;
+      }
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .status-pill.ok { background: var(--accent-soft); color: var(--accent); }
+      .status-pill.err { background: var(--danger-soft); color: var(--danger); }
+
+      @media (max-width: 920px) {
+        .demo-shell { grid-template-columns: 1fr; }
+        .doc-paper { padding: 24px 20px; }
+        .doc-paper .kv-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <div class="ug-ribbon" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/opendoc-mark.svg" alt="UgaDocs logo" width="28" height="28" />
+          <span>UgaDocs</span>
+          <span class="brand-badge">Demo</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/features">Product</a>
+          <a href="/self-hosting">Technology</a>
+          <a href="/mcp-docs">Developers</a>
+          <a href="/docs">Documentation</a>
+          <a href="/blog">About</a>
+        </nav>
+
+        <div class="header-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/Safe-Spaces-AI/ugadocs" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a class="btn btn-primary btn-sm" href="/editor.html">Open UgaDocs</a>
+          <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="section section-tight">
+      <div class="container">
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px; margin-bottom:24px;">
+          <div>
+            <div class="eyebrow">No Sign-Up Required</div>
+            <h1 style="margin-bottom:8px;">Interactive Structured Document Demo</h1>
+            <p class="lede" style="margin-bottom:0;">
+              Edit typed fields on the left to see real-time schema validation, live document
+              merging, and the exact MCP JSON payload an AI agent would send.
+            </p>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" type="button" id="download-md-btn">Download .md</button>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="window.print()">Print / PDF</button>
+            <a class="btn btn-secondary" href="/editor.html">Open Full Rust/WASM Editor</a>
+            <a class="btn btn-primary" href="/signin?mode=register">Save in Free Workspace &rarr;</a>
+          </div>
+        </div>
+
+        <!-- Template selector -->
+        <div class="tabs" id="template-tabs" role="tablist" aria-label="Choose a sample template"></div>
+
+        <div class="demo-shell">
+          <!-- LEFT: Structured Fields Form -->
+          <section class="card" aria-label="Structured field editor">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+              <h2 style="font-size:1.1rem; margin:0;">Structured Fields</h2>
+              <span id="validation-badge" class="status-pill ok">Valid</span>
+            </div>
+            <div id="fields-form"></div>
+            <div style="display:flex; gap:8px; margin-top:16px;">
+              <button class="btn btn-secondary btn-sm" type="button" id="reset-demo-btn">Reset Sample</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="clear-demo-btn">Test Validation Errors</button>
+            </div>
+          </section>
+
+          <!-- RIGHT: Live Preview & MCP Payload -->
+          <section data-tab-group>
+            <div class="tabs" role="tablist">
+              <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="preview">Live Document Preview</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="mcp">Live MCP Tool Payload</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="source">Raw Template Tokens</button>
+            </div>
+
+            <div data-tab-panel="preview">
+              <div class="doc-paper" id="doc-preview"></div>
+            </div>
+
+            <div data-tab-panel="mcp" hidden>
+              <div class="code-block" style="margin-top:0;">
+                <div class="code-head">
+                  <span>MCP fill_fields call (live)</span>
+                  <button class="copy-btn" type="button" data-copy-target="mcp-live-json">Copy</button>
+                </div>
+                <pre id="mcp-live-json"></pre>
+              </div>
+              <p style="font-size:0.86rem; color:var(--muted);">
+                Any MCP-compatible agent (Claude Desktop, Claude Code, Cursor) can execute this
+                exact payload against <code class="inline">https://ugadocs.dev/mcp</code>.
+                <a href="/mcp-docs">Read the full MCP specification &rarr;</a>
+              </p>
+            </div>
+
+            <div data-tab-panel="source" hidden>
+              <div class="code-block" style="margin-top:0;">
+                <div class="code-head">
+                  <span>Markdown template with {{field:type|default}} tokens</span>
+                  <button class="copy-btn" type="button" data-copy-target="raw-template-src">Copy</button>
+                </div>
+                <pre id="raw-template-src"></pre>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom" style="border-top:0; padding-top:0;">
+          <span>&copy; Ugadocs &middot; <a href="/">Home</a> &middot; <a href="/features">Features</a> &middot; <a href="/mcp-docs">MCP Docs</a> &middot; <a href="/self-hosting">Self-Hosting</a></span>
+          <span>Runs 100% locally in your browser &middot; Zero trackers</span>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        const TEMPLATES = [
+          {
+            id: "gov-memo",
+            name: "Government Cabinet Memo",
+            title: "Cabinet Memorandum: Sovereign Document Infrastructure",
+            fields: [
+              { key: "memo_ref", label: "Reference Number", kind: "plainText", required: true, value: "CAB/ICT/2026/042" },
+              { key: "ministry_name", label: "Submitting Ministry", kind: "plainText", required: true, value: "Ministry of ICT & National Guidance" },
+              { key: "submission_date", label: "Submission Date", kind: "date", required: true, value: "2026-12-10" },
+              { key: "classification", label: "Classification", kind: "dropDownList", required: true, options: ["Official", "Restricted", "Confidential"], value: "Restricted" },
+              { key: "budget_ugx", label: "Estimated Budget (UGX)", kind: "number", required: true, value: 450000000 },
+              { key: "officer_email", label: "Accounting Officer Email", kind: "email", required: true, value: "ps@ict.go.ug" },
+              { key: "dr_verified", label: "Domestic DR Facility Verified", kind: "checkbox", required: false, value: true },
+              { key: "summary", label: "Executive Summary", kind: "richText", required: true, value: "Proposal to deploy self-hosted Ugadocs nodes across 18 ministries with domestic MinIO replication and audit trails." }
+            ],
+            raw: "# Cabinet Memorandum {{memo_ref}}\n\n**Ministry:** {{ministry_name}}\n**Date:** {{submission_date:date}}\n**Classification:** {{classification:dropDownList|Official}}\n**Budget (UGX):** {{budget_ugx:number}}\n**Accounting Officer:** {{officer_email:email}}\n**Domestic DR Verified:** {{dr_verified:checkbox}}\n\n## Executive Summary\n{{summary:richText}}"
+          },
+          {
+            id: "research-note",
+            name: "University Research Note",
+            title: "Research Protocol & Ethics Clearance Note",
+            fields: [
+              { key: "project_code", label: "Grant / Protocol ID", kind: "plainText", required: true, value: "MAK-CS-2026-119" },
+              { key: "principal_investigator", label: "Principal Investigator", kind: "plainText", required: true, value: "Dr. Sarah Namukasa" },
+              { key: "institution", label: "Faculty / Department", kind: "plainText", required: true, value: "Makerere University, College of Computing" },
+              { key: "review_date", label: "IRB Review Date", kind: "date", required: true, value: "2026-12-15" },
+              { key: "pi_email", label: "PI Institutional Email", kind: "email", required: true, value: "snamukasa@cit.ac.ug" },
+              { key: "sample_size", label: "Participant Sample Size", kind: "number", required: true, value: 240 },
+              { key: "summary", label: "Methodology & Data Governance", kind: "richText", required: true, value: "All anonymized transcripts remain on campus storage; local Llama 3.1 inference runs strictly inside the faculty VLAN." }
+            ],
+            raw: "# Research Note {{project_code}}\n\n**PI:** {{principal_investigator}} ({{pi_email:email}})\n**Department:** {{institution}}\n**IRB Date:** {{review_date:date}}\n**Sample Size:** {{sample_size:number}}\n\n## Methodology & Data Governance\n{{summary:richText}}"
+          },
+          {
+            id: "meeting-minutes",
+            name: "Meeting Minutes + Actions",
+            title: "Executive Committee Minutes & Action Register",
+            fields: [
+              { key: "meeting_id", label: "Meeting ID", kind: "plainText", required: true, value: "EXCO-2026-W49" },
+              { key: "chairperson", label: "Chairperson", kind: "plainText", required: true, value: "Eng. David Okello" },
+              { key: "meeting_date", label: "Meeting Date", kind: "date", required: true, value: "2026-12-05" },
+              { key: "status", label: "Approval Status", kind: "dropDownList", required: true, options: ["Draft", "Pending Review", "Approved"], value: "Pending Review" },
+              { key: "action_owner_email", label: "Lead Action Owner", kind: "email", required: true, value: "ops@organisation.ug" },
+              { key: "action_items_count", label: "Open Action Items", kind: "number", required: true, value: 4 },
+              { key: "summary", label: "Key Decisions & Next Steps", kind: "richText", required: true, value: "1. Approve Q1 MCP rollout for policy analysts. 2. Complete MinIO DR failover test by December 18. 3. Onboard Legal & Procurement workspaces." }
+            ],
+            raw: "# Committee Minutes {{meeting_id}}\n\n**Chair:** {{chairperson}}\n**Date:** {{meeting_date:date}}\n**Status:** {{status:dropDownList|Draft}}\n**Lead Owner:** {{action_owner_email:email}}\n**Open Actions:** {{action_items_count:number}}\n\n## Decisions & Action Items\n{{summary:richText}}"
+          },
+          {
+            id: "contract-review",
+            name: "Contract Review Sheet",
+            title: "Vendor Service Agreement Legal Review",
+            fields: [
+              { key: "contract_ref", label: "Contract Reference", kind: "plainText", required: true, value: "LGL/2026/VND-088" },
+              { key: "vendor_name", label: "Counterparty / Vendor", kind: "plainText", required: true, value: "East Africa Cloud Fibre Ltd." },
+              { key: "effective_date", label: "Effective Date", kind: "date", required: true, value: "2027-01-01" },
+              { key: "annual_value_usd", label: "Annual Value (USD)", kind: "number", required: true, value: 84000 },
+              { key: "risk_rating", label: "Risk Rating", kind: "dropDownList", required: true, options: ["Low", "Medium", "High"], value: "Medium" },
+              { key: "counsel_email", label: "Reviewing Counsel Email", kind: "email", required: true, value: "legal@enterprise.ug" },
+              { key: "summary", label: "Clause Notes & Redlines", kind: "richText", required: true, value: "Clause 9.2 updated to mandate 24-hour breach notification and Ugandan jurisdiction for data residency disputes." }
+            ],
+            raw: "# Contract Review {{contract_ref}}\n\n**Vendor:** {{vendor_name}}\n**Effective:** {{effective_date:date}}\n**Annual Value (USD):** {{annual_value_usd:number}}\n**Risk Rating:** {{risk_rating:dropDownList|Medium}}\n**Counsel:** {{counsel_email:email}}\n\n## Clause Notes & Redlines\n{{summary:richText}}"
+          }
+        ];
+
+        const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+        let activeIdx = 0;
+        let state = {};
+
+        function esc(s) {
+          return String(s ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function loadTemplate(idx) {
+          activeIdx = idx;
+          state = {};
+          for (const f of TEMPLATES[idx].fields) state[f.key] = f.value;
+          renderTabs();
+          renderForm();
+          renderOutputs();
+        }
+
+        function validateAll() {
+          const tpl = TEMPLATES[activeIdx];
+          const errors = {};
+          for (const f of tpl.fields) {
+            const v = state[f.key];
+            const empty = v === undefined || v === null || v === "";
+            if (empty) {
+              if (f.required) errors[f.key] = `${f.label} is required.`;
+              continue;
+            }
+            if (f.kind === "email" && !EMAIL_RE.test(String(v))) {
+              errors[f.key] = "Must be a valid email address.";
+            } else if (f.kind === "date" && !DATE_RE.test(String(v))) {
+              errors[f.key] = "Must be an ISO date (YYYY-MM-DD).";
+            } else if (f.kind === "number" && (Number.isNaN(Number(v)) || Number(v) < 0)) {
+              errors[f.key] = "Must be a non-negative number.";
+            } else if (f.kind === "dropDownList" && f.options && !f.options.includes(String(v))) {
+              errors[f.key] = `Must be one of: ${f.options.join(", ")}`;
+            }
+          }
+          return errors;
+        }
+
+        function renderTabs() {
+          const wrap = document.getElementById("template-tabs");
+          wrap.innerHTML = TEMPLATES.map((t, i) => `
+            <button class="tab-btn ${i === activeIdx ? "active" : ""}" type="button" role="tab" aria-selected="${i === activeIdx}" data-tpl-idx="${i}">
+              ${esc(t.name)}
+            </button>
+          `).join("");
+          wrap.querySelectorAll("[data-tpl-idx]").forEach((btn) => {
+            btn.addEventListener("click", () => loadTemplate(Number(btn.getAttribute("data-tpl-idx"))));
+          });
+        }
+
+        function renderForm() {
+          const tpl = TEMPLATES[activeIdx];
+          const errors = validateAll();
+          const container = document.getElementById("fields-form");
+          container.innerHTML = tpl.fields.map((f) => {
+            const val = state[f.key];
+            const err = errors[f.key];
+            const invalidCls = err ? " invalid" : "";
+            let control = "";
+            if (f.kind === "dropDownList") {
+              control = `<select class="field-input${invalidCls}" data-field-key="${esc(f.key)}">
+                ${(f.options || []).map((opt) => `<option value="${esc(opt)}" ${String(val) === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+              </select>`;
+            } else if (f.kind === "checkbox") {
+              control = `<label style="justify-content:flex-start; gap:8px; font-weight:500; cursor:pointer;">
+                <input type="checkbox" data-field-key="${esc(f.key)}" ${val ? "checked" : ""} />
+                <span>Enabled / Confirmed</span>
+              </label>`;
+            } else if (f.kind === "richText") {
+              control = `<textarea rows="3" class="field-input${invalidCls}" data-field-key="${esc(f.key)}">${esc(val)}</textarea>`;
+            } else {
+              const typeAttr = f.kind === "number" ? "number" : f.kind === "date" ? "date" : f.kind === "email" ? "email" : "text";
+              control = `<input type="${typeAttr}" class="field-input${invalidCls}" data-field-key="${esc(f.key)}" value="${esc(val)}" />`;
+            }
+            return `<div class="field-row">
+              <label>
+                <span>${esc(f.label)}${f.required ? " *" : ""}</span>
+                <span class="field-type">${esc(f.kind)}</span>
+              </label>
+              ${control}
+              ${err ? `<div class="field-err">${esc(err)}</div>` : ""}
+            </div>`;
+          }).join("");
+
+          container.querySelectorAll("[data-field-key]").forEach((el) => {
+            const key = el.getAttribute("data-field-key");
+            const field = tpl.fields.find((x) => x.key === key);
+            const ev = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
+            el.addEventListener(ev, () => {
+              if (el.type === "checkbox") state[key] = el.checked;
+              else if (field && field.kind === "number") state[key] = el.value === "" ? "" : Number(el.value);
+              else state[key] = el.value;
+              renderOutputs();
+              updateErrorStates();
+            });
+          });
+        }
+
+        function updateErrorStates() {
+          const errors = validateAll();
+          const badge = document.getElementById("validation-badge");
+          const count = Object.keys(errors).length;
+          badge.className = `status-pill ${count === 0 ? "ok" : "err"}`;
+          badge.textContent = count === 0 ? "Schema Valid" : `${count} Validation Error${count > 1 ? "s" : ""}`;
+        }
+
+        function renderOutputs() {
+          const tpl = TEMPLATES[activeIdx];
+          const errors = validateAll();
+          updateErrorStates();
+
+          const fmt = (f) => {
+            const v = state[f.key];
+            if (v === undefined || v === null || v === "") return `<span class="missing-val">{{${esc(f.key)}}}</span>`;
+            if (f.kind === "checkbox") return `<span class="filled-val">${v ? "Yes (Verified)" : "No"}</span>`;
+            if (f.kind === "number" && !Number.isNaN(Number(v))) return `<span class="filled-val">${Number(v).toLocaleString()}</span>`;
+            return `<span class="filled-val">${esc(v)}</span>`;
+          };
+
+          const metaFields = tpl.fields.filter((f) => f.key !== "summary");
+          const summaryField = tpl.fields.find((f) => f.key === "summary");
+
+          document.getElementById("doc-preview").innerHTML = `
+            <div style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--accent); font-weight:700; margin-bottom:6px;">
+              Ugadocs Structured Document Preview
+            </div>
+            <h1>${esc(tpl.title)}</h1>
+            <div class="kv-grid">
+              ${metaFields.map((f) => `<div><strong>${esc(f.label)}:</strong><br/>${fmt(f)}</div>`).join("")}
+            </div>
+            <h2>${esc(summaryField ? summaryField.label : "Summary")}</h2>
+            <p>${summaryField ? fmt(summaryField) : ""}</p>
+            ${Object.keys(errors).length > 0 ? `<div class="callout warn" style="margin-top:20px;"><strong>Validation blocked merge:</strong> ${Object.values(errors).map(esc).join(" ")}</div>` : ""}
+          `;
+
+          const mcpPayload = {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name: "fill_fields",
+              arguments: {
+                documentId: `doc_${tpl.id}_sample`,
+                values: state,
+                format: "markdown",
+                persistValues: true
+              }
+            }
+          };
+          document.getElementById("mcp-live-json").textContent = JSON.stringify(mcpPayload, null, 2);
+          document.getElementById("raw-template-src").textContent = tpl.raw;
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+          document.getElementById("download-md-btn").addEventListener("click", () => {
+            const tpl = TEMPLATES[activeIdx];
+            const merged = tpl.raw.replace(/\{\{\s*([a-zA-Z_][a-zA-Z0-9_.-]*)(?::[a-zA-Z]+)?(?:\|[^}]*)?\s*\}\}/g, (_m, k) => {
+              const v = state[k];
+              return v === undefined || v === null || v === "" ? `{{${k}}}` : String(v);
+            });
+            const blob = new Blob([merged], { type: "text/markdown;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `${tpl.id}.md`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          });
+          document.getElementById("reset-demo-btn").addEventListener("click", () => loadTemplate(activeIdx));
+          document.getElementById("clear-demo-btn").addEventListener("click", () => {
+            const tpl = TEMPLATES[activeIdx];
+            for (const f of tpl.fields) {
+              if (f.kind === "email") state[f.key] = "not-an-email";
+              else if (f.required) state[f.key] = "";
+            }
+            renderForm();
+            renderOutputs();
+          });
+          loadTemplate(0);
+        });
+      })();
+    </script>
+  </body>
+</html>

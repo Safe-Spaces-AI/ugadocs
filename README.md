@@ -1,9 +1,9 @@
 # ugadocs
 
-# Ugadocs-uganda's Enterprise Docs
+# Ugadocs: Sovereign Enterprise Docs
 
-> **Uganda's Sovereign Enterprise Document Engine**
-> Independent, self-hosted, collaborative document runtime designed for enterprise and governmental sovereignty. Built with Google Docs styling and native security controls.
+> **Sovereign Enterprise Document Engine**
+> Independent, self-hosted and Cloudflare-deployable collaborative document platform engineered for data sovereignty, controlled transfer of classified and sensitive information, and daily institutional productivity.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/status-pre--release--hardening-yellow.svg)](docs/184-SELF-HOSTED-COLLABORATION-ACCOUNTS-AND-AI-HUB.md)
@@ -14,9 +14,37 @@
 
 ## Overview
 
-**Ugadocs-uganda's Enterprise Docs** is a high-performance, self-hosted document platform providing real-time collaborative editing, granular organizational access control, national perimeter security, and sovereign document management.
+**Ugadocs: Sovereign Enterprise Docs** is a high-performance, self-hosted document platform providing real-time collaborative editing, granular organizational access control, national perimeter security, and sovereign document management.
 
-Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable** within national borders, private clouds, or air-gapped on-premises data centers without external SaaS dependencies.
+Unlike cloud-dependent office suites, Ugadocs is **100% independently hostable** within national borders, private clouds, or air-gapped on-premises data centers without external SaaS dependencies — and also ships a Cloudflare Workers/D1/R2/Durable Objects deployment for teams running in their own Cloudflare account.
+
+---
+
+## Data Sovereignty & Classified Information Governance
+
+Ugadocs is built so that **governments, ministries, universities, and regulated enterprises** retain complete legal, technical, and operational control over every document, revision, AI prompt, and audit record.
+
+### Core Data Sovereignty Guarantees
+- **Infrastructure Independence:** Deploy the Rust Hub (`opendoc-hub`) on domestic data centres, campus clusters, or air-gapped networks with local NVMe, MinIO, or Ceph storage — or run the full Workers/D1/R2 stack inside your own Cloudflare account with automatic external S3 mirroring.
+- **Sovereign AI Control (Zero Silent Fallback):** Organisations pin approved private AI endpoints (local Ollama, vLLM, or private enterprise gateways) and can disable personal external API keys via workspace policy. Ugadocs never silently routes confidential drafts to unapproved third-party models.
+- **Zero Third-Party Trackers:** No analytics beacons, ad pixels, or external font/CDN trackers. All browser assets and fonts are self-hosted.
+- **Cryptographic Integrity & Multi-Tenancy:** First-class organisation isolation, AES-256-GCM envelope encryption for workspace credentials, distributed rate limiting, CSRF/Origin enforcement on cookie-authenticated mutations, and SHA-256 hash-chained workspace audit trails (`GET /api/v1/workspaces/:id/audit/verify`).
+
+### Transferring Classified & Sensitive Information (Governments & Public Institutions)
+Governments and public agencies can use Ugadocs as a controlled alternative to emailing unencrypted Word attachments or uploading state drafts to foreign SaaS clouds:
+- **Controlled Distribution & Resharing Locks:** Share restricted Cabinet memos, legislative bills, and inter-agency briefs strictly with verified organisational email domains or named recipient groups (`Cabinet Ministers`, `Audit Committee`), with `restrict_resharing` enabled so recipients cannot forward access outside approved boundaries.
+- **Real-Time Owner Security Alerts:** Document owners receive immediate notifications on sensitive actions (`notify_on_download`, `notify_on_copy`, `notify_on_share`) alongside exportable JSON/CSV activity trails.
+- **Role-Enforced Least Privilege:** Assign `viewer`, `commenter`, `suggester`, `editor`, or `owner` roles per document so sensitive briefings can be reviewed without granting uncontrolled editing or resharing rights.
+- **Structured Ministerial Templates:** Standardise official correspondence, Cabinet memos, and budget proposals with typed structured fields (`{{memo_ref}}`, `{{classification}}`, `{{budget_ugx:number}}`, `{{officer_email:email}}`) validated before merge.
+
+> **Operational Note:** Ugadocs is in `pre-release-hardening`. True national data residency and classified-information assurance also depend on the operator's physical hosting facilities, TLS/network perimeter, SIEM/WORM audit replication, and tested disaster-recovery drills. See [`docs/190-PRODUCTION-HARDENING-AND-RELEASE-GATES.md`](docs/190-PRODUCTION-HARDENING-AND-RELEASE-GATES.md) and [`docs/186-UGANDAN-LOCAL-INFRASTRUCTURE-AND-IN-COUNTRY-DR.md`](docs/186-UGANDAN-LOCAL-INFRASTRUCTURE-AND-IN-COUNTRY-DR.md).
+
+### Daily Use for Organisations & Teams
+- **Familiar Real-Time Collaboration:** Draft, review, comment, and track changes daily in a Google Docs-familiar Rust/WASM editor with high-fidelity DOCX, ODT, RTF, and PDF support — plus a lightweight mobile reader (`/read/:id`) for executives on the move.
+- **Instant Starter Templates & Guest Tryability:** Start daily work immediately from structured templates (Formal Letter, Book Cover, Budget Template, Meeting Minutes, Contract Review, Research Notes).
+- **Native Agent Automation (18-Tool Remote MCP + Code Mode):** Connect Claude, Cursor, or internal institutional agents to `/mcp` with least-privilege Bearer tokens to search documents, validate and fill structured fields, and post anchored review comments under strict RBAC.
+
+---
 
 ### Core Capabilities
 
@@ -196,7 +224,7 @@ server {
 Create `/etc/systemd/system/ugadocs.service`:
 ```ini
 [Unit]
-Description=Ugadocs-uganda's Enterprise Docs Service
+Description=Ugadocs: Sovereign Enterprise Docs Service
 After=network.target
 
 [Service]
