@@ -103,7 +103,7 @@ jobs:
 
   migrate:
     name: d1-migrate
-    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -147,7 +147,7 @@ jobs:
 
   deploy:
     name: deploy
-    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     needs: [verify, migrate]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
