@@ -1807,7 +1807,10 @@ impl HubStore {
         }
         if let Some(ref role) = public_role
             && role != "none"
-            && !matches!(role.as_str(), "viewer" | "commenter" | "suggester" | "editor")
+            && !matches!(
+                role.as_str(),
+                "viewer" | "commenter" | "suggester" | "editor"
+            )
         {
             return Err(StoreError::BadRequest(format!(
                 "Invalid public link role `{role}`. Public links cannot grant owner access."
@@ -2578,10 +2581,18 @@ impl HubStore {
         } else {
             for workspace in self.workspaces.values() {
                 if workspace.owner_id == requester_id
-                    || workspace.members.iter().any(|member| member.user_id == requester_id)
+                    || workspace
+                        .members
+                        .iter()
+                        .any(|member| member.user_id == requester_id)
                 {
                     visible_ids.insert(workspace.owner_id.clone());
-                    visible_ids.extend(workspace.members.iter().map(|member| member.user_id.clone()));
+                    visible_ids.extend(
+                        workspace
+                            .members
+                            .iter()
+                            .map(|member| member.user_id.clone()),
+                    );
                 }
             }
             for doc in self.documents.values() {
@@ -2590,7 +2601,10 @@ impl HubStore {
                     || doc.workspace_id.as_deref().is_some_and(|workspace_id| {
                         self.workspaces.get(workspace_id).is_some_and(|workspace| {
                             workspace.owner_id == requester_id
-                                || workspace.members.iter().any(|member| member.user_id == requester_id)
+                                || workspace
+                                    .members
+                                    .iter()
+                                    .any(|member| member.user_id == requester_id)
                         })
                     });
                 if can_access {

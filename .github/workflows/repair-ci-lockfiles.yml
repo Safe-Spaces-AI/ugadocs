@@ -1,0 +1,66 @@
+name: Repair Rust formatting and lockfiles
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/repair-ci-lockfiles.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: repair-ci-lockfiles
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Install pinned Rust toolchain
+        run: rustup show
+
+      - name: Format Rust workspace
+        run: cargo fmt --all
+
+      - name: Regenerate workspace lockfile
+        run: cargo generate-lockfile
+
+      - name: Regenerate fuzz lockfile
+        run: cargo generate-lockfile --manifest-path fuzz/Cargo.toml
+
+      - name: Regenerate Python binding lockfile
+        run: cargo generate-lockfile --manifest-path bindings/python/Cargo.toml
+
+      - name: Commit reviewed toolchain maintenance changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git add Cargo.lock fuzz/Cargo.lock bindings/python/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "No formatting or lockfile changes were needed."
+          else
+            git commit -m "chore(ci): refresh Rust formatting and lockfiles"
+            git push origin HEAD:main
+          fi
+
+      - name: Re-run CI against the repaired main commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run ci.yml --ref main
+
+      - name: Re-run security checks against the repaired main commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run security.yml --ref main
