@@ -159,10 +159,10 @@ function pageShell(title: string, description: string, activeNav: "blog" | "chan
           <span>UgaDocs</span>
         </a>
         <nav class="site-nav" aria-label="Primary navigation">
-          <a href="https://docs.ugadocs.dev/features">Product</a>
-          <a href="https://docs.ugadocs.dev/self-hosting">Technology</a>
-          <a href="https://docs.ugadocs.dev/mcp">Developers</a>
-          <a href="https://docs.ugadocs.dev/">Documentation</a>
+          <a href="https://docs.ugadocs.dev/features" target="_blank" rel="noopener noreferrer">Product</a>
+          <a href="https://docs.ugadocs.dev/self-hosting" target="_blank" rel="noopener noreferrer">Technology</a>
+          <a href="https://docs.ugadocs.dev/mcp" target="_blank" rel="noopener noreferrer">Developers</a>
+          <a href="https://docs.ugadocs.dev/" target="_blank" rel="noopener noreferrer">Documentation</a>
           <a href="https://blog.ugadocs.dev/" class="${activeNav === "blog" ? "active" : ""}">About</a>
         </nav>
         <div class="header-actions">

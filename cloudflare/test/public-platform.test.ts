@@ -108,8 +108,17 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     expect(landingHtml).toContain("https://docs.ugadocs.dev/mcp");
     expect(landingHtml).toContain("https://docs.ugadocs.dev/");
     expect(landingHtml).toContain("https://blog.ugadocs.dev/");
+    expect(landingHtml).toContain('target="_blank" rel="noopener noreferrer"');
+    expect(landingHtml).toContain('class="ug-drawer"');
+    expect(landingHtml).toContain('id="rev-avatar"');
+    expect(landingHtml).toContain('data-cms-key="hero_title"');
+    expect(landingHtml).toContain("/api/v1/site-content");
     expect(landingHtml).toContain("/api/v1/reviews");
     expect(landingHtml).toContain("/api/v1/newsletter/subscribe");
+
+    const siteJs = fs.readFileSync(path.join(publicDir, "site.js"), "utf8");
+    expect(siteJs).toContain("Back to top");
+    expect(siteJs).toContain("Go to bottom");
 
     for (const page of ["features.html", "solutions.html", "demo.html", "mcp-docs.html", "self-hosting.html"]) {
       const html = fs.readFileSync(path.join(publicDir, page), "utf8");
@@ -235,10 +244,11 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     const sqlite = new SqliteD1();
     const store = new D1Store(sqlite as unknown as D1Database);
 
-    // 1. Approved review is visible publicly WITHOUT email, and enrolls email in newsletter
+    // 1. Approved review is visible publicly WITH optional avatar and WITHOUT email, and enrolls email in newsletter
     const good = await store.createProductReview({
       authorName: "Grace Nambi",
       authorEmail: "grace@example.ug",
+      avatarUrl: "/api/v1/reviews/avatar/av_test123.jpg",
       rating: 5,
       reviewText: "Fast, clean, and works smoothly with our Word documents.",
       flagged: false,
@@ -256,7 +266,18 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     expect(publicReviews.length).toBe(1);
     expect(publicReviews[0].id).toBe(good.id);
     expect(publicReviews[0].author_name).toBe("Grace Nambi");
+    expect(publicReviews[0].avatar_url).toBe("/api/v1/reviews/avatar/av_test123.jpg");
     expect("author_email" in publicReviews[0]).toBe(false);
+
+    // 6. Superadmin live site content overrides
+    const updatedContent = await store.upsertSiteContent(
+      { hero_title: "Uganda's Sovereign Document Workspace", announcement_banner: "UgaDocs v2.1 is live!" },
+      "Superadmin",
+    );
+    expect(updatedContent.hero_title).toBe("Uganda's Sovereign Document Workspace");
+    expect(updatedContent.announcement_banner).toBe("UgaDocs v2.1 is live!");
+    expect(await store.deleteSiteContentKey("announcement_banner")).toBe(true);
+    expect((await store.getSiteContentMap()).announcement_banner).toBeUndefined();
 
     // 3. Admin sees both reviews and can delete vulgar ones permanently
     const adminReviews = await store.listAllProductReviewsForAdmin(10);

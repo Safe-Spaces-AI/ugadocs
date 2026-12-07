@@ -272,10 +272,18 @@ export interface ProductReviewRow {
   id: string;
   author_name: string;
   author_email: string;
+  avatar_url: string | null;
   rating: number;
   review_text: string;
   status: "approved" | "flagged" | "hidden";
   created_at: string;
+}
+
+export interface SiteContentRow {
+  key: string;
+  value: string;
+  updated_by: string | null;
+  updated_at: string;
 }
 
 export interface NewsletterSubscriberRow {
@@ -2138,6 +2146,7 @@ export class D1Store {
   async createProductReview(input: {
     authorName: string;
     authorEmail: string;
+    avatarUrl?: string | null;
     rating?: number;
     reviewText: string;
     flagged?: boolean;
@@ -2146,6 +2155,7 @@ export class D1Store {
     const now = new Date().toISOString();
     const authorName = input.authorName.trim().slice(0, 80);
     const authorEmail = input.authorEmail.trim().toLowerCase().slice(0, 120);
+    const avatarUrl = input.avatarUrl ? input.avatarUrl.trim().slice(0, 260) : null;
     const reviewText = input.reviewText.trim().slice(0, 1000);
     const rating = Math.max(1, Math.min(5, Math.round(Number(input.rating ?? 5) || 5)));
     if (authorName.length < 2) throw new Error("Please enter your name (at least 2 characters).");
@@ -2153,11 +2163,12 @@ export class D1Store {
     if (reviewText.length < 5) throw new Error("Please write a short review (at least 5 characters).");
     const status: ProductReviewRow["status"] = input.flagged ? "flagged" : "approved";
     await this.stmt(
-      `INSERT INTO product_reviews (id, author_name, author_email, rating, review_text, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO product_reviews (id, author_name, author_email, avatar_url, rating, review_text, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       authorName,
       authorEmail,
+      avatarUrl,
       rating,
       reviewText,
       status,
@@ -2168,9 +2179,15 @@ export class D1Store {
     return (await this.one<ProductReviewRow>("SELECT * FROM product_reviews WHERE id = ? LIMIT 1", id))!;
   }
 
-  listPublicProductReviews(limit = 12): Promise<Array<{ id: string; author_name: string; rating: number; review_text: string; created_at: string }>> {
+  getProductReviewById(id: string): Promise<ProductReviewRow | null> {
+    return this.one<ProductReviewRow>("SELECT * FROM product_reviews WHERE id = ? LIMIT 1", id);
+  }
+
+  listPublicProductReviews(
+    limit = 12,
+  ): Promise<Array<{ id: string; author_name: string; avatar_url: string | null; rating: number; review_text: string; created_at: string }>> {
     return this.all(
-      "SELECT id, author_name, rating, review_text, created_at FROM product_reviews WHERE status = 'approved' ORDER BY created_at DESC LIMIT ?",
+      "SELECT id, author_name, avatar_url, rating, review_text, created_at FROM product_reviews WHERE status = 'approved' ORDER BY created_at DESC LIMIT ?",
       Math.max(1, Math.min(50, limit)),
     );
   }
@@ -2189,6 +2206,46 @@ export class D1Store {
 
   async deleteProductReview(id: string): Promise<boolean> {
     const res = await this.stmt("DELETE FROM product_reviews WHERE id = ?", id).run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  // -------------------------------------------------------------------------
+  // Superadmin Live Site Content Overrides (`site_content`)
+  // -------------------------------------------------------------------------
+
+  async getSiteContentMap(): Promise<Record<string, string>> {
+    const rows = await this.all<SiteContentRow>("SELECT key, value, updated_by, updated_at FROM site_content");
+    const out: Record<string, string> = {};
+    for (const r of rows) out[r.key] = r.value;
+    return out;
+  }
+
+  listSiteContentRows(): Promise<SiteContentRow[]> {
+    return this.all<SiteContentRow>("SELECT key, value, updated_by, updated_at FROM site_content ORDER BY key ASC");
+  }
+
+  async upsertSiteContent(entries: Record<string, string>, updatedBy: string): Promise<Record<string, string>> {
+    const now = new Date().toISOString();
+    const stmts = Object.entries(entries).map(([key, value]) =>
+      this.stmt(
+        `INSERT INTO site_content (key, value, updated_by, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           updated_by = excluded.updated_by,
+           updated_at = excluded.updated_at`,
+        key,
+        value,
+        updatedBy,
+        now,
+      ),
+    );
+    if (stmts.length > 0) await this.db.batch(stmts);
+    return this.getSiteContentMap();
+  }
+
+  async deleteSiteContentKey(key: string): Promise<boolean> {
+    const res = await this.stmt("DELETE FROM site_content WHERE key = ?", key).run();
     return (res.meta?.changes ?? 0) > 0;
   }
 

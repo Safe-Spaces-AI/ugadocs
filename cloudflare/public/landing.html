@@ -45,6 +45,7 @@
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
     <div class="ug-ribbon" aria-hidden="true"></div>
+    <div id="site-announcement" class="site-announcement" hidden></div>
 
     <header class="site-header">
       <div class="header-inner">
@@ -55,11 +56,11 @@
         </a>
 
         <nav class="site-nav" aria-label="Primary navigation">
-          <a href="https://docs.ugadocs.dev/features">Product</a>
-          <a href="https://docs.ugadocs.dev/self-hosting">Technology</a>
-          <a href="https://docs.ugadocs.dev/mcp">Developers</a>
-          <a href="https://docs.ugadocs.dev/">Documentation</a>
-          <a href="https://blog.ugadocs.dev/">About</a>
+          <a href="https://docs.ugadocs.dev/features" target="_blank" rel="noopener noreferrer">Product</a>
+          <a href="https://docs.ugadocs.dev/self-hosting" target="_blank" rel="noopener noreferrer">Technology</a>
+          <a href="https://docs.ugadocs.dev/mcp" target="_blank" rel="noopener noreferrer">Developers</a>
+          <a href="https://docs.ugadocs.dev/" target="_blank" rel="noopener noreferrer">Documentation</a>
+          <a href="https://blog.ugadocs.dev/" target="_blank" rel="noopener noreferrer">About</a>
         </nav>
 
         <div class="header-actions">
@@ -75,9 +76,9 @@
       <!-- HERO -->
       <section class="hero">
         <div class="container">
-          <div class="eyebrow">Private &middot; Collaborative &middot; Sovereign</div>
-          <h1>Documents your organisation truly owns.</h1>
-          <p class="lede">
+          <div class="eyebrow" data-cms-key="hero_eyebrow">Sovereign Collaborative Documents</div>
+          <h1 data-cms-key="hero_title">Documents your organisation truly owns.</h1>
+          <p class="lede" data-cms-key="hero_subtitle">
             Write, review, and share documents together in real time, with full control over where
             your data lives and which AI your team uses.
           </p>
@@ -198,14 +199,14 @@
           <div class="grid-2" style="align-items:center; gap:32px;">
             <div>
               <div class="eyebrow">Digital Sovereignty</div>
-              <h2>Independent document infrastructure for Uganda, Africa, and beyond.</h2>
-              <p class="lede" style="margin-bottom:20px;">
+              <h2 data-cms-key="sovereignty_title">Independent document infrastructure for Uganda, Africa, and beyond.</h2>
+              <p class="lede" style="margin-bottom:20px;" data-cms-key="sovereignty_subtitle">
                 Built for governments, universities, and companies that handle sensitive records and
                 want modern collaboration without handing control to outside platforms.
               </p>
               <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <a class="btn btn-primary" href="https://docs.ugadocs.dev/solutions">Who It's For</a>
-                <a class="btn btn-secondary" href="https://docs.ugadocs.dev/features">Explore Product</a>
+                <a class="btn btn-primary" href="https://docs.ugadocs.dev/solutions" target="_blank" rel="noopener noreferrer">Who It's For</a>
+                <a class="btn btn-secondary" href="https://docs.ugadocs.dev/features" target="_blank" rel="noopener noreferrer">Explore Product</a>
               </div>
             </div>
 
@@ -240,9 +241,9 @@
               <p>All engineering details, developer guides, and deployment instructions live in our dedicated technical pages.</p>
             </div>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              <a class="btn btn-secondary btn-sm" href="https://docs.ugadocs.dev/mcp">Developers</a>
-              <a class="btn btn-secondary btn-sm" href="https://docs.ugadocs.dev/self-hosting">Technology</a>
-              <a class="btn btn-secondary btn-sm" href="https://docs.ugadocs.dev/">Documentation</a>
+              <a class="btn btn-secondary btn-sm" href="https://docs.ugadocs.dev/mcp" target="_blank" rel="noopener noreferrer">Developers</a>
+              <a class="btn btn-secondary btn-sm" href="https://docs.ugadocs.dev/self-hosting" target="_blank" rel="noopener noreferrer">Technology</a>
+              <a class="btn btn-secondary btn-sm" href="https://docs.ugadocs.dev/" target="_blank" rel="noopener noreferrer">Documentation</a>
             </div>
           </div>
         </div>
@@ -252,8 +253,8 @@
       <section class="section section-tight" style="padding-top:0;">
         <div class="container">
           <div class="cta-banner">
-            <h2>Start writing on your own terms.</h2>
-            <p>
+            <h2 data-cms-key="cta_title">Start writing on your own terms.</h2>
+            <p data-cms-key="cta_subtitle">
               Open UgaDocs right now in your browser (no account required to try), or create a
               free workspace to save and share with your team.
             </p>
@@ -265,70 +266,85 @@
         </div>
       </section>
 
-      <!-- PRODUCT REVIEWS & NEWSLETTER -->
-      <section class="section section-alt" id="reviews">
+      <!-- COMPACT COLLAPSIBLE REVIEWS & NEWSLETTER DROPDOWNS -->
+      <section class="section section-tight" style="padding-top:0;" id="reviews">
         <div class="container">
-          <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:24px;">
-            <div>
-              <div class="eyebrow">Community Reviews</div>
-              <h2 style="margin-bottom:6px;">What people say about UgaDocs</h2>
-              <p class="lede" style="margin:0;">Real feedback from teams and individuals using UgaDocs every day.</p>
-            </div>
-          </div>
-
-          <div id="reviews-list" class="grid-3" style="margin-bottom:28px;">
-            <article class="card">
-              <p style="color:var(--muted); margin:0;">Loading reviews...</p>
-            </article>
-          </div>
-
-          <div class="grid-2" style="gap:20px; align-items:start;">
-            <div class="card">
-              <h3 style="margin-top:0; margin-bottom:6px;">Share your review</h3>
-              <p style="margin-top:0; font-size:0.9rem; color:var(--muted);">
-                Your email is kept completely private and only used to send UgaDocs product updates.
-              </p>
-              <form id="review-form" style="display:grid; gap:10px;">
-                <input type="text" name="website" autocomplete="off" tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;" aria-hidden="true" />
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                  <input id="rev-name" name="name" type="text" required minlength="2" maxlength="80" placeholder="Your name" style="padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;" />
-                  <input id="rev-email" name="email" type="email" required maxlength="120" placeholder="Email (kept private)" style="padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;" />
+          <div class="drawer-stack">
+            <details class="ug-drawer" id="reviews-drawer">
+              <summary>
+                <div class="drawer-summary-left">
+                  <span class="drawer-title" data-cms-key="reviews_heading">Community Reviews</span>
+                  <span class="drawer-pill" id="reviews-count-pill">Tap to view &amp; write a review</span>
                 </div>
-                <div style="display:flex; align-items:center; gap:10px;">
-                  <label for="rev-rating" style="font-size:0.86rem; color:var(--muted); font-weight:600;">Rating</label>
-                  <select id="rev-rating" name="rating" style="padding:8px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;">
-                    <option value="5" selected>5 stars</option>
-                    <option value="4">4 stars</option>
-                    <option value="3">3 stars</option>
-                    <option value="2">2 stars</option>
-                    <option value="1">1 star</option>
-                  </select>
+                <span class="drawer-chevron" aria-hidden="true">&#9662;</span>
+              </summary>
+              <div class="drawer-body">
+                <div id="reviews-list" class="grid-3" style="margin:16px 0 20px;">
+                  <article class="card">
+                    <p style="color:var(--muted); margin:0;">Loading reviews...</p>
+                  </article>
                 </div>
-                <textarea id="rev-text" name="review" required minlength="8" maxlength="1000" rows="3" placeholder="Tell others what you like about UgaDocs..." style="padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;resize:vertical;"></textarea>
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                  <button class="btn btn-primary btn-sm" type="submit" id="rev-submit">Submit Review</button>
-                  <span id="rev-status" style="font-size:0.84rem; color:var(--muted);"></span>
-                </div>
-              </form>
-            </div>
 
-            <div class="card" id="newsletter">
-              <div class="eyebrow" style="margin-bottom:6px;">Newsletter</div>
-              <h3 style="margin-top:0; margin-bottom:6px;">Stay in the loop</h3>
-              <p style="margin-top:0; font-size:0.92rem; color:var(--muted);">
-                Get notified from <strong>newsletter@ugadocs.dev</strong> whenever we publish a new
-                blog post, changelog release, or major update. Unsubscribe anytime with one click.
-              </p>
-              <form id="newsletter-form" style="display:grid; gap:10px; margin-top:14px;">
-                <input type="text" name="website" autocomplete="off" tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;" aria-hidden="true" />
-                <input id="nl-name" name="name" type="text" maxlength="80" placeholder="Your name (optional)" style="padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;" />
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <input id="nl-email" name="email" type="email" required maxlength="120" placeholder="you@organization.org" style="flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;" />
+                <div class="card" style="background:var(--surface-2);">
+                  <h3 style="margin-top:0; margin-bottom:4px; font-size:1rem;">Share your review</h3>
+                  <p style="margin-top:0; font-size:0.86rem; color:var(--muted);">
+                    Your email is kept completely private and only used to send UgaDocs product updates.
+                  </p>
+                  <form id="review-form" style="display:grid; gap:10px;">
+                    <input type="text" name="website" autocomplete="off" tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;" aria-hidden="true" />
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                      <input id="rev-name" name="name" type="text" required minlength="2" maxlength="80" placeholder="Your name" style="padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;" />
+                      <input id="rev-email" name="email" type="email" required maxlength="120" placeholder="Email (kept private)" style="padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;" />
+                    </div>
+                    <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                      <div style="display:flex; align-items:center; gap:8px;">
+                        <label for="rev-rating" style="font-size:0.85rem; color:var(--muted); font-weight:600;">Rating</label>
+                        <select id="rev-rating" name="rating" style="padding:7px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;">
+                          <option value="5" selected>5 stars</option>
+                          <option value="4">4 stars</option>
+                          <option value="3">3 stars</option>
+                          <option value="2">2 stars</option>
+                          <option value="1">1 star</option>
+                        </select>
+                      </div>
+                      <div style="display:flex; align-items:center; gap:8px;">
+                        <label for="rev-avatar" style="font-size:0.85rem; color:var(--muted); font-weight:600;">Profile picture (optional)</label>
+                        <input id="rev-avatar" type="file" accept="image/png,image/jpeg,image/webp" style="font-size:0.82rem; color:var(--muted); max-width:210px;" />
+                        <img id="rev-avatar-preview" class="review-avatar" alt="Selected profile preview" hidden />
+                      </div>
+                    </div>
+                    <textarea id="rev-text" name="review" required minlength="8" maxlength="1000" rows="3" placeholder="Tell others what you like about UgaDocs..." style="padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;resize:vertical;"></textarea>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                      <button class="btn btn-primary btn-sm" type="submit" id="rev-submit">Submit Review</button>
+                      <span id="rev-status" style="font-size:0.84rem; color:var(--muted);"></span>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </details>
+
+            <details class="ug-drawer" id="newsletter">
+              <summary>
+                <div class="drawer-summary-left">
+                  <span class="drawer-title" data-cms-key="newsletter_heading">Subscribe to Newsletter</span>
+                  <span class="drawer-sub">Blog posts &amp; changelog alerts from newsletter@ugadocs.dev</span>
+                </div>
+                <span class="drawer-chevron" aria-hidden="true">&#9662;</span>
+              </summary>
+              <div class="drawer-body">
+                <p style="margin:14px 0 12px; font-size:0.9rem; color:var(--muted);">
+                  Get notified from <strong>newsletter@ugadocs.dev</strong> whenever we publish a new
+                  blog post, changelog release, or major update. Unsubscribe anytime with one click.
+                </p>
+                <form id="newsletter-form" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                  <input type="text" name="website" autocomplete="off" tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;" aria-hidden="true" />
+                  <input id="nl-name" name="name" type="text" maxlength="80" placeholder="Your name (optional)" style="flex:1;min-width:170px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;" />
+                  <input id="nl-email" name="email" type="email" required maxlength="120" placeholder="you@organization.org" style="flex:1.4;min-width:210px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;" />
                   <button class="btn btn-primary btn-sm" type="submit" id="nl-submit">Subscribe</button>
-                </div>
-                <span id="nl-status" style="font-size:0.84rem; color:var(--muted);"></span>
-              </form>
-            </div>
+                </form>
+                <div id="nl-status" style="font-size:0.84rem; color:var(--muted); margin-top:8px;"></div>
+              </div>
+            </details>
           </div>
         </div>
       </section>
@@ -342,7 +358,7 @@
               <img src="/opendoc-mark.svg" alt="" width="24" height="24" />
               <span>UgaDocs</span>
             </a>
-            <p style="margin:8px 0 0; max-width:34ch;">
+            <p style="margin:8px 0 0; max-width:34ch;" data-cms-key="footer_tagline">
               Sovereign collaborative documents for teams, institutions, and governments. Zero
               third-party trackers.
             </p>
@@ -351,8 +367,8 @@
           <div class="footer-col">
             <h4>Product</h4>
             <ul>
-              <li><a href="https://docs.ugadocs.dev/features">Features</a></li>
-              <li><a href="https://docs.ugadocs.dev/solutions">Solutions</a></li>
+              <li><a href="https://docs.ugadocs.dev/features" target="_blank" rel="noopener noreferrer">Features</a></li>
+              <li><a href="https://docs.ugadocs.dev/solutions" target="_blank" rel="noopener noreferrer">Solutions</a></li>
               <li><a href="/demo">Live Demo</a></li>
               <li><a href="/editor.html">Open UgaDocs</a></li>
               <li><a href="/signin">Sign in</a></li>
@@ -362,9 +378,9 @@
           <div class="footer-col">
             <h4>Developers</h4>
             <ul>
-              <li><a href="https://docs.ugadocs.dev/mcp">Developer Guide</a></li>
-              <li><a href="https://docs.ugadocs.dev/self-hosting">Technology &amp; Hosting</a></li>
-              <li><a href="https://docs.ugadocs.dev/">Documentation</a></li>
+              <li><a href="https://docs.ugadocs.dev/mcp" target="_blank" rel="noopener noreferrer">Developer Guide</a></li>
+              <li><a href="https://docs.ugadocs.dev/self-hosting" target="_blank" rel="noopener noreferrer">Technology &amp; Hosting</a></li>
+              <li><a href="https://docs.ugadocs.dev/" target="_blank" rel="noopener noreferrer">Documentation</a></li>
               <li><a href="https://github.com/Safe-Spaces-AI/ugadocs" target="_blank" rel="noopener noreferrer">GitHub</a></li>
             </ul>
           </div>
@@ -372,8 +388,8 @@
           <div class="footer-col">
             <h4>About</h4>
             <ul>
-              <li><a href="https://blog.ugadocs.dev/">Blog</a></li>
-              <li><a href="https://blog.ugadocs.dev/changelog">Changelog</a></li>
+              <li><a href="https://blog.ugadocs.dev/" target="_blank" rel="noopener noreferrer">Blog</a></li>
+              <li><a href="https://blog.ugadocs.dev/changelog" target="_blank" rel="noopener noreferrer">Changelog</a></li>
               <li><a href="/contact">Contact Us</a></li>
               <li><a href="/health">System Status</a></li>
             </ul>
@@ -390,12 +406,18 @@
     <script>
       (function () {
         const listEl = document.getElementById("reviews-list");
+        const countPill = document.getElementById("reviews-count-pill");
+        const reviewsDrawer = document.getElementById("reviews-drawer");
         const reviewForm = document.getElementById("review-form");
         const reviewStatus = document.getElementById("rev-status");
         const reviewBtn = document.getElementById("rev-submit");
+        const avatarInput = document.getElementById("rev-avatar");
+        const avatarPreview = document.getElementById("rev-avatar-preview");
         const nlForm = document.getElementById("newsletter-form");
         const nlStatus = document.getElementById("nl-status");
         const nlBtn = document.getElementById("nl-submit");
+        let avatarDataUrl = "";
+        let reviewsLoaded = false;
 
         function escHtml(s) {
           return String(s || "").replace(/[&<>"']/g, function (c) {
@@ -403,9 +425,93 @@
           });
         }
 
+        function initialsOf(name) {
+          return String(name || "U")
+            .trim()
+            .split(/\s+/)
+            .map(function (w) { return w[0] || ""; })
+            .join("")
+            .slice(0, 2)
+            .toUpperCase() || "U";
+        }
+
         function renderStars(n) {
           const count = Math.max(1, Math.min(5, Number(n || 5)));
           return "★".repeat(count) + "☆".repeat(5 - count);
+        }
+
+        // Hydrate Superadmin live web content edits
+        fetch("/api/v1/site-content")
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (!data || !data.content) return;
+            const c = data.content;
+            document.querySelectorAll("[data-cms-key]").forEach(function (el) {
+              const key = el.getAttribute("data-cms-key");
+              if (key && typeof c[key] === "string" && c[key].trim().length > 0) {
+                el.textContent = c[key];
+              }
+            });
+            const banner = document.getElementById("site-announcement");
+            if (banner && typeof c.announcement_banner === "string" && c.announcement_banner.trim().length > 0) {
+              banner.textContent = c.announcement_banner.trim();
+              banner.hidden = false;
+            }
+          })
+          .catch(function () {});
+
+        // Resize optional profile picture to crisp 160x160 JPEG/WebP client-side
+        function resizeAvatarFile(file) {
+          return new Promise(function (resolve, reject) {
+            const img = new Image();
+            const url = URL.createObjectURL(file);
+            img.onload = function () {
+              URL.revokeObjectURL(url);
+              const size = 160;
+              const canvas = document.createElement("canvas");
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext("2d");
+              const minSide = Math.min(img.width, img.height);
+              const sx = Math.floor((img.width - minSide) / 2);
+              const sy = Math.floor((img.height - minSide) / 2);
+              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+              resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = function () {
+              URL.revokeObjectURL(url);
+              reject(new Error("Could not read selected image."));
+            };
+            img.src = url;
+          });
+        }
+
+        if (avatarInput) {
+          avatarInput.addEventListener("change", async function () {
+            const file = avatarInput.files && avatarInput.files[0];
+            if (!file) {
+              avatarDataUrl = "";
+              if (avatarPreview) avatarPreview.hidden = true;
+              return;
+            }
+            if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+              reviewStatus.style.color = "#b91c1c";
+              reviewStatus.textContent = "Please choose a JPEG, PNG, or WebP image.";
+              avatarInput.value = "";
+              return;
+            }
+            try {
+              avatarDataUrl = await resizeAvatarFile(file);
+              if (avatarPreview) {
+                avatarPreview.src = avatarDataUrl;
+                avatarPreview.hidden = false;
+              }
+              reviewStatus.textContent = "";
+            } catch (err) {
+              reviewStatus.style.color = "#b91c1c";
+              reviewStatus.textContent = err.message || "Invalid image.";
+            }
+          });
         }
 
         async function loadReviews() {
@@ -414,6 +520,10 @@
             const res = await fetch("/api/v1/reviews?limit=9");
             const data = await res.json();
             const rows = Array.isArray(data.reviews) ? data.reviews : [];
+            reviewsLoaded = true;
+            if (countPill) {
+              countPill.textContent = rows.length > 0 ? rows.length + (rows.length === 1 ? " review" : " reviews") : "Be the first to review";
+            }
             if (rows.length === 0) {
               listEl.innerHTML =
                 '<article class="card" style="grid-column:1/-1;"><p style="margin:0;color:var(--muted);">Be the first to leave a review below.</p></article>';
@@ -422,11 +532,17 @@
             listEl.innerHTML = rows
               .map(function (r) {
                 const dt = (r.createdAt || "").slice(0, 10);
+                const avHtml = r.avatarUrl
+                  ? '<img class="review-avatar" src="' + escHtml(r.avatarUrl) + '" alt="' + escHtml(r.authorName) + '" loading="lazy" />'
+                  : '<span class="review-avatar-fallback" aria-hidden="true">' + escHtml(initialsOf(r.authorName)) + "</span>";
                 return (
                   '<article class="card">' +
-                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
-                  '<strong style="font-size:0.95rem;">' + escHtml(r.authorName) + "</strong>" +
-                  '<span style="color:#d97706;font-size:0.9rem;letter-spacing:1px;" aria-label="' + Number(r.rating) + ' out of 5 stars">' + renderStars(r.rating) + "</span>" +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">' +
+                  '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+                  avHtml +
+                  '<strong style="font-size:0.94rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(r.authorName) + "</strong>" +
+                  "</div>" +
+                  '<span style="color:#d97706;font-size:0.86rem;letter-spacing:1px;flex-shrink:0;" aria-label="' + Number(r.rating) + ' out of 5 stars">' + renderStars(r.rating) + "</span>" +
                   "</div>" +
                   '<p style="margin:0 0 10px;color:var(--ink-2);line-height:1.55;">' + escHtml(r.reviewText) + "</p>" +
                   '<div style="font-size:0.78rem;color:var(--muted);">' + escHtml(dt) + "</div>" +
@@ -439,6 +555,14 @@
               '<article class="card" style="grid-column:1/-1;"><p style="margin:0;color:var(--muted);">Reviews are temporarily unavailable.</p></article>';
           }
         }
+
+        if (reviewsDrawer) {
+          reviewsDrawer.addEventListener("toggle", function () {
+            if (reviewsDrawer.open && !reviewsLoaded) loadReviews();
+          });
+        }
+        // Lightweight count fetch so badge shows live count even while collapsed
+        loadReviews();
 
         if (reviewForm) {
           reviewForm.addEventListener("submit", async function (e) {
@@ -455,6 +579,7 @@
                   email: fd.get("email"),
                   rating: Number(fd.get("rating") || 5),
                   review: fd.get("review"),
+                  avatarDataUrl: avatarDataUrl || undefined,
                   website: fd.get("website") || "",
                 }),
               });
@@ -463,6 +588,8 @@
               reviewStatus.style.color = "var(--accent)";
               reviewStatus.textContent = data.message || "Thank you for your review!";
               reviewForm.reset();
+              avatarDataUrl = "";
+              if (avatarPreview) avatarPreview.hidden = true;
               loadReviews();
             } catch (err) {
               reviewStatus.style.color = "#b91c1c";
@@ -502,8 +629,6 @@
             }
           });
         }
-
-        loadReviews();
       })();
     </script>
   </body>

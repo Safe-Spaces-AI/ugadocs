@@ -78,6 +78,50 @@
       });
     });
 
+    // Floating side Back-to-Top and Go-to-Bottom controls
+    const rail = document.createElement("div");
+    rail.className = "scroll-rail";
+    rail.setAttribute("aria-label", "Page scroll navigation");
+
+    const topBtn = document.createElement("button");
+    topBtn.type = "button";
+    topBtn.className = "scroll-fab";
+    topBtn.title = "Back to top";
+    topBtn.setAttribute("aria-label", "Back to top");
+    topBtn.textContent = "↑";
+    topBtn.hidden = true;
+    topBtn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+    const bottomBtn = document.createElement("button");
+    bottomBtn.type = "button";
+    bottomBtn.className = "scroll-fab";
+    bottomBtn.title = "Go to bottom";
+    bottomBtn.setAttribute("aria-label", "Go to bottom");
+    bottomBtn.textContent = "↓";
+    bottomBtn.hidden = true;
+    bottomBtn.addEventListener("click", () =>
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" }),
+    );
+
+    rail.appendChild(topBtn);
+    rail.appendChild(bottomBtn);
+    document.body.appendChild(rail);
+
+    function syncScrollButtons() {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      if (maxScroll < 260) {
+        topBtn.hidden = true;
+        bottomBtn.hidden = true;
+        return;
+      }
+      topBtn.hidden = y < 260;
+      bottomBtn.hidden = y >= maxScroll - 220;
+    }
+    window.addEventListener("scroll", syncScrollButtons, { passive: true });
+    window.addEventListener("resize", syncScrollButtons, { passive: true });
+    syncScrollButtons();
+
     // Privacy-safe first-party page view metric (zero cookies, zero PII, zero third-party trackers)
     try {
       const payload = JSON.stringify({ event: "page_view", path: window.location.pathname || "/" });

@@ -619,6 +619,10 @@
             <span class="nav-item-left"><svg class="icon"><use href="#i-newspaper"/></svg> Blog &amp; Changelog</span>
             <span class="nav-count" id="nav-count-cms">0</span>
           </button>
+          <button class="nav-item" data-tab="sitecontent">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-edit"/></svg> Site Content</span>
+            <span class="nav-count" id="nav-count-sitecontent">0</span>
+          </button>
           <button class="nav-item" data-tab="reviews">
             <span class="nav-item-left"><svg class="icon"><use href="#i-quote"/></svg> Product Reviews</span>
             <span class="nav-count" id="nav-count-reviews">0</span>
@@ -1021,6 +1025,24 @@
                 </div>
               </div>
             </section>
+
+            <!-- PANEL 8: Superadmin Live Site Content Editor -->
+            <section class="panel" id="panel-sitecontent">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-edit"/></svg> Live Website Content Editor (ugadocs.dev)</h2>
+                  <div class="row-inline">
+                    <span class="muted">Edits publish immediately to ugadocs.dev without redeploying.</span>
+                    <button class="btn primary sm" id="btn-save-sitecontent" type="button">
+                      <svg class="icon icon-sm"><use href="#i-save"/></svg> Save All Changes
+                    </button>
+                  </div>
+                </div>
+                <div id="sitecontent-fields" style="display:grid; gap:14px; padding-top:6px;">
+                  <div class="muted">Loading editable site content...</div>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </div>
@@ -1036,10 +1058,12 @@
       let cachedAudit = [];
       let cachedReviews = [];
       let cachedSubscribers = [];
+      let cachedSiteFields = [];
       let previewMode = false;
 
       const TAB_TITLES = {
         cms: "Blog & Changelog CMS",
+        sitecontent: "Live Website Content Editor",
         reviews: "Product Reviews Moderation",
         newsletter: "Newsletter Subscribers",
         users: "Users & Roles",
@@ -1594,7 +1618,7 @@
           subEl.textContent = `${p.platformRole || p.kind} · Active session`;
           avEl.textContent = (p.name || "SA").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "SA";
 
-          const [usersRes, wsRes, auditRes, migRes, cmsRes, revRes, nlRes] = await Promise.all([
+          const [usersRes, wsRes, auditRes, migRes, cmsRes, revRes, nlRes, scRes] = await Promise.all([
             api("/api/v1/admin/users"),
             api("/api/v1/admin/workspaces"),
             api("/api/v1/admin/audit?limit=100"),
@@ -1602,6 +1626,7 @@
             api("/api/v1/admin/cms/posts"),
             api("/api/v1/admin/reviews").catch(() => ({ reviews: [], summary: { total: 0, flagged: 0 } })),
             api("/api/v1/admin/newsletter/subscribers").catch(() => ({ subscribers: [], activeCount: 0, total: 0 })),
+            api("/api/v1/admin/site-content").catch(() => ({ fields: [] })),
           ]);
 
           cachedUsers = usersRes.users || [];
@@ -1610,6 +1635,7 @@
           cachedAudit = auditRes.events || [];
           cachedReviews = revRes.reviews || [];
           cachedSubscribers = nlRes.subscribers || [];
+          cachedSiteFields = scRes.fields || [];
 
           renderUsers(document.getElementById("user-search").value);
           renderCmsTable();
@@ -1617,7 +1643,9 @@
           renderAudit(document.getElementById("audit-search").value);
           renderReviewsTable();
           renderNewsletterTable(nlRes.activeCount ?? cachedSubscribers.filter((s) => s.status === "active").length);
+          renderSiteContentEditor();
 
+          document.getElementById("nav-count-sitecontent").textContent = String(cachedSiteFields.filter((f) => f.overridden).length);
           document.getElementById("nav-count-reviews").textContent = String(cachedReviews.length);
           document.getElementById("nav-count-newsletter").textContent = String(nlRes.activeCount ?? cachedSubscribers.length);
           document.getElementById("reviews-flagged-pill").textContent = `${cachedReviews.filter((r) => r.status === "flagged").length} flagged`;
@@ -1701,8 +1729,13 @@
           .map((r) => {
             const pillClass = r.status === "approved" ? "" : r.status === "flagged" ? "danger" : "neutral";
             const stars = "★".repeat(Math.max(1, Math.min(5, Number(r.rating || 5))));
+            const initials = (r.author_name || "U").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "U";
+            const avatarUrl = r.avatar_url ? (r.avatar_url.startsWith("http") ? r.avatar_url : `https://ugadocs.dev${r.avatar_url}`) : "";
+            const avatarHtml = avatarUrl
+              ? `<img src="${esc(avatarUrl)}" alt="" style="width:30px;height:30px;border-radius:999px;object-fit:cover;border:1px solid var(--line-strong);flex-shrink:0;" />`
+              : `<span style="width:30px;height:30px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:0.75rem;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${esc(initials)}</span>`;
             return `<tr>
-              <td><strong>${esc(r.author_name)}</strong></td>
+              <td><div style="display:flex;align-items:center;gap:8px;">${avatarHtml}<strong>${esc(r.author_name)}</strong></div></td>
               <td style="color:#d97706;white-space:nowrap;">${stars} (${esc(r.rating)})</td>
               <td style="max-width:420px;white-space:pre-wrap;">${esc(r.review_text)}</td>
               <td><span class="pill ${pillClass}">${esc(r.status)}</span>${r.flagged_reason ? `<div class="muted" style="font-size:0.72rem;margin-top:2px;">${esc(r.flagged_reason)}</div>` : ""}</td>
@@ -1770,6 +1803,73 @@
             </tr>`;
           })
           .join("");
+      }
+
+      function renderSiteContentEditor() {
+        const host = document.getElementById("sitecontent-fields");
+        if (!host) return;
+        if (!cachedSiteFields.length) {
+          host.innerHTML = '<div class="muted">No editable content fields available.</div>';
+          return;
+        }
+        host.innerHTML = cachedSiteFields
+          .map((f) => {
+            const control = f.multiline
+              ? `<textarea data-sc-input="${esc(f.key)}" rows="3" maxlength="${esc(f.maxLen)}" style="width:100%;padding:9px 11px;border:1px solid var(--line-strong);border-radius:8px;font:inherit;resize:vertical;">${esc(f.value)}</textarea>`
+              : `<input data-sc-input="${esc(f.key)}" type="text" maxlength="${esc(f.maxLen)}" value="${esc(f.value)}" style="width:100%;padding:9px 11px;border:1px solid var(--line-strong);border-radius:8px;font:inherit;" />`;
+            return `<div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface-2);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                <div>
+                  <span class="pill blue" style="margin-right:6px;">${esc(f.section)}</span>
+                  <strong style="font-size:0.88rem;">${esc(f.label)}</strong>
+                  ${f.overridden ? '<span class="pill" style="margin-left:6px;">Customized</span>' : ""}
+                </div>
+                <div class="row-inline">
+                  ${f.updatedAt ? `<span class="muted" style="font-size:0.74rem;">Updated ${esc(f.updatedAt.slice(0, 10))}</span>` : ""}
+                  ${f.overridden ? `<button class="btn sm" type="button" data-sc-reset="${esc(f.key)}">Reset Default</button>` : ""}
+                </div>
+              </div>
+              ${control}
+            </div>`;
+          })
+          .join("");
+
+        host.querySelectorAll("[data-sc-reset]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const key = btn.getAttribute("data-sc-reset");
+            try {
+              await api(`/api/v1/admin/site-content/${encodeURIComponent(key)}`, { method: "DELETE" });
+              toast("Field reset to default.", "ok");
+              loadAll(false);
+            } catch (err) {
+              toast(err.message, "error");
+            }
+          });
+        });
+      }
+
+      const saveScBtn = document.getElementById("btn-save-sitecontent");
+      if (saveScBtn) {
+        saveScBtn.addEventListener("click", async () => {
+          saveScBtn.disabled = true;
+          try {
+            const values = {};
+            document.querySelectorAll("[data-sc-input]").forEach((el) => {
+              const key = el.getAttribute("data-sc-input");
+              if (key) values[key] = el.value;
+            });
+            await api("/api/v1/admin/site-content", {
+              method: "PUT",
+              body: JSON.stringify({ values }),
+            });
+            toast("Live website content updated on ugadocs.dev!", "ok");
+            loadAll(false);
+          } catch (err) {
+            toast(err.message, "error");
+          } finally {
+            saveScBtn.disabled = false;
+          }
+        });
       }
 
       refreshZeroTrustBadge();

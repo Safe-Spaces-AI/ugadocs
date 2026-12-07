@@ -702,8 +702,136 @@ app.get("/docs", (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// Public Product Reviews & Newsletter Subscriptions
+// Public Product Reviews (with optional R2 profile avatar), Newsletter & Live Site Content
 // ---------------------------------------------------------------------------
+
+const SITE_CONTENT_FIELDS: Array<{
+  key: string;
+  label: string;
+  section: string;
+  multiline?: boolean;
+  maxLen: number;
+  defaultValue: string;
+}> = [
+  {
+    key: "announcement_banner",
+    label: "Top Announcement Banner (optional)",
+    section: "Banner",
+    maxLen: 220,
+    defaultValue: "",
+  },
+  {
+    key: "hero_eyebrow",
+    label: "Hero Eyebrow Label",
+    section: "Hero",
+    maxLen: 80,
+    defaultValue: "Sovereign Collaborative Documents",
+  },
+  {
+    key: "hero_title",
+    label: "Hero Headline",
+    section: "Hero",
+    maxLen: 140,
+    defaultValue: "Documents your organisation truly owns.",
+  },
+  {
+    key: "hero_subtitle",
+    label: "Hero Subtitle",
+    section: "Hero",
+    multiline: true,
+    maxLen: 360,
+    defaultValue:
+      "Write, review, and share documents together in real time with complete control over where your data lives and which AI your team uses.",
+  },
+  {
+    key: "sovereignty_title",
+    label: "Sovereignty Section Headline",
+    section: "Sovereignty",
+    maxLen: 160,
+    defaultValue: "Independent document infrastructure for Uganda, Africa, and beyond.",
+  },
+  {
+    key: "sovereignty_subtitle",
+    label: "Sovereignty Section Description",
+    section: "Sovereignty",
+    multiline: true,
+    maxLen: 360,
+    defaultValue:
+      "Built for governments, universities, and companies that handle sensitive records and want modern collaboration without handing control to outside platforms.",
+  },
+  {
+    key: "cta_title",
+    label: "Bottom CTA Headline",
+    section: "Call to Action",
+    maxLen: 140,
+    defaultValue: "Start writing on your own terms.",
+  },
+  {
+    key: "cta_subtitle",
+    label: "Bottom CTA Description",
+    section: "Call to Action",
+    multiline: true,
+    maxLen: 320,
+    defaultValue:
+      "Open UgaDocs right now in your browser (no account required to try), or create a free workspace to save and share with your team.",
+  },
+  {
+    key: "reviews_heading",
+    label: "Reviews Dropdown Title",
+    section: "Community",
+    maxLen: 80,
+    defaultValue: "Community Reviews",
+  },
+  {
+    key: "newsletter_heading",
+    label: "Newsletter Dropdown Title",
+    section: "Community",
+    maxLen: 80,
+    defaultValue: "Subscribe to Newsletter",
+  },
+  {
+    key: "footer_tagline",
+    label: "Footer Tagline",
+    section: "Footer",
+    multiline: true,
+    maxLen: 240,
+    defaultValue: "Sovereign collaborative documents for teams, institutions, and governments. Zero third-party trackers.",
+  },
+];
+
+const SITE_CONTENT_FIELD_MAP = new Map(SITE_CONTENT_FIELDS.map((f) => [f.key, f]));
+
+app.get("/api/v1/site-content", async (c) => {
+  const overrides = await store(c.env).getSiteContentMap().catch(() => ({} as Record<string, string>));
+  const content: Record<string, string> = {};
+  for (const f of SITE_CONTENT_FIELDS) {
+    content[f.key] = overrides[f.key] !== undefined ? overrides[f.key] : f.defaultValue;
+  }
+  c.header("Cache-Control", "public, max-age=30");
+  return c.json({ content });
+});
+
+app.get("/api/v1/reviews/avatar/:file", async (c) => {
+  const file = c.req.param("file");
+  if (!/^[a-z0-9_-]+\.(jpg|png|webp)$/i.test(file)) {
+    return c.json({ error: { code: "not_found", message: "Avatar not found." } }, 404);
+  }
+  const obj = await c.env.UGADOCS_R2.get(`review-avatars/${file}`);
+  if (!obj) {
+    return c.json({ error: { code: "not_found", message: "Avatar not found." } }, 404);
+  }
+  const ct =
+    obj.httpMetadata?.contentType ||
+    (file.endsWith(".png") ? "image/png" : file.endsWith(".webp") ? "image/webp" : "image/jpeg");
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      "Content-Type": ct,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
+});
 
 app.get("/api/v1/reviews", async (c) => {
   const limit = Math.max(1, Math.min(50, Number(c.req.query("limit") || 18)));
@@ -712,6 +840,7 @@ app.get("/api/v1/reviews", async (c) => {
     reviews: reviews.map((r) => ({
       id: r.id,
       authorName: r.author_name,
+      avatarUrl: r.avatar_url || null,
       rating: r.rating,
       reviewText: r.review_text,
       createdAt: r.created_at,
@@ -732,6 +861,7 @@ app.post("/api/v1/reviews", async (c) => {
     email?: string;
     review?: string;
     rating?: number;
+    avatarDataUrl?: string;
     website?: string;
   };
   if (body.website && body.website.trim().length > 0) {
@@ -750,10 +880,37 @@ app.post("/api/v1/reviews", async (c) => {
   if (reviewText.length < 8) {
     return c.json({ error: { code: "bad_request", message: "Please write a short review (at least 8 characters)." } }, 400);
   }
+
+  let avatarUrl: string | null = null;
+  if (typeof body.avatarDataUrl === "string" && body.avatarDataUrl.trim().length > 0) {
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(body.avatarDataUrl.trim());
+    if (!match) {
+      return c.json({ error: { code: "bad_request", message: "Profile picture must be a JPEG, PNG, or WebP image." } }, 400);
+    }
+    const mime = match[1];
+    const b64 = match[2];
+    if (b64.length > 700_000) {
+      return c.json({ error: { code: "bad_request", message: "Profile picture is too large (max 500 KB)." } }, 400);
+    }
+    const rawBin = atob(b64);
+    const bytes = new Uint8Array(rawBin.length);
+    for (let i = 0; i < rawBin.length; i++) bytes[i] = rawBin.charCodeAt(i);
+    if (bytes.byteLength > 512 * 1024) {
+      return c.json({ error: { code: "bad_request", message: "Profile picture is too large (max 500 KB)." } }, 400);
+    }
+    const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+    const filename = `${randomId("av", 10)}.${ext}`;
+    await c.env.UGADOCS_R2.put(`review-avatars/${filename}`, bytes, {
+      httpMetadata: { contentType: mime },
+    });
+    avatarUrl = `/api/v1/reviews/avatar/${filename}`;
+  }
+
   const isVulgar = VULGAR_WORD_RE.test(`${name} ${reviewText}`);
   const created = await store(c.env).createProductReview({
     authorName: name,
     authorEmail: email,
+    avatarUrl,
     rating,
     reviewText,
     flagged: isVulgar,
@@ -768,6 +925,7 @@ app.post("/api/v1/reviews", async (c) => {
       review: {
         id: created.id,
         authorName: created.author_name,
+        avatarUrl: created.avatar_url || null,
         rating: created.rating,
         reviewText: created.review_text,
         status: created.status,
@@ -3758,8 +3916,15 @@ app.delete("/api/v1/admin/reviews/:id", async (c) => {
   const gate = await requireAdmin(c.req.raw, c.env);
   if (!gate.ok) return gate.response;
   const id = c.req.param("id");
+  const existing = await store(c.env).getProductReviewById(id);
   const deleted = await store(c.env).deleteProductReview(id);
   if (deleted) {
+    if (existing?.avatar_url && existing.avatar_url.startsWith("/api/v1/reviews/avatar/")) {
+      const file = existing.avatar_url.slice("/api/v1/reviews/avatar/".length);
+      if (/^[a-z0-9_-]+\.(jpg|png|webp)$/i.test(file)) {
+        await c.env.UGADOCS_R2.delete(`review-avatars/${file}`).catch(() => undefined);
+      }
+    }
     await store(c.env)
       .recordAudit({
         actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
@@ -3771,6 +3936,79 @@ app.delete("/api/v1/admin/reviews/:id", async (c) => {
       .catch(() => undefined);
   }
   return c.json({ deleted }, deleted ? 200 : 404);
+});
+
+app.get("/api/v1/admin/site-content", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const rows = await store(c.env).listSiteContentRows();
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  return c.json({
+    fields: SITE_CONTENT_FIELDS.map((f) => {
+      const row = byKey.get(f.key);
+      return {
+        key: f.key,
+        label: f.label,
+        section: f.section,
+        multiline: Boolean(f.multiline),
+        maxLen: f.maxLen,
+        defaultValue: f.defaultValue,
+        value: row ? row.value : f.defaultValue,
+        overridden: Boolean(row),
+        updatedBy: row?.updated_by ?? null,
+        updatedAt: row?.updated_at ?? null,
+      };
+    }),
+  });
+});
+
+app.put("/api/v1/admin/site-content", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as { values?: Record<string, string> };
+  const input = body.values && typeof body.values === "object" ? body.values : {};
+  const cleanText = (s: string) => s.replace(/\s*\u2014\s*/g, ": ").replace(/\u2014/g, "-").trim();
+  const toUpsert: Record<string, string> = {};
+  const toDelete: string[] = [];
+  for (const [k, rawVal] of Object.entries(input)) {
+    const spec = SITE_CONTENT_FIELD_MAP.get(k);
+    if (!spec || typeof rawVal !== "string") continue;
+    const cleaned = cleanText(rawVal).slice(0, spec.maxLen);
+    if (cleaned === spec.defaultValue) {
+      toDelete.push(k);
+    } else {
+      toUpsert[k] = cleaned;
+    }
+  }
+  const db = store(c.env);
+  if (Object.keys(toUpsert).length > 0) {
+    await db.upsertSiteContent(toUpsert, gate.principal.name);
+  }
+  for (const k of toDelete) {
+    await db.deleteSiteContentKey(k);
+  }
+  await db
+    .recordAudit({
+      actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+      actorLabel: gate.principal.name,
+      action: "site_content.updated",
+      detail: { updatedKeys: Object.keys(toUpsert), resetKeys: toDelete },
+      ip: clientIp(c.req.raw),
+    })
+    .catch(() => undefined);
+  const overrides = await db.getSiteContentMap();
+  return c.json({ ok: true, overrides });
+});
+
+app.delete("/api/v1/admin/site-content/:key", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const key = c.req.param("key");
+  if (!SITE_CONTENT_FIELD_MAP.has(key)) {
+    return c.json(buildError("unknown_content_key", "validation", "Unknown site content key."), 400);
+  }
+  const deleted = await store(c.env).deleteSiteContentKey(key);
+  return c.json({ ok: true, reset: deleted });
 });
 
 app.get("/api/v1/admin/newsletter/subscribers", async (c) => {
