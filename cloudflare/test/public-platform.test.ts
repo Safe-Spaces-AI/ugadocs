@@ -54,11 +54,12 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
 
   it("renders Blog index with unified nav, dark mode hooks, and Building Ugadocs series", () => {
     const html = renderBlogIndexPage([]);
-    expect(html).toContain("/features");
-    expect(html).toContain("/solutions");
-    expect(html).toContain("/demo");
-    expect(html).toContain("/mcp-docs");
-    expect(html).toContain("/self-hosting");
+    expect(html).toContain(">Product<");
+    expect(html).toContain(">Technology<");
+    expect(html).toContain(">Developers<");
+    expect(html).toContain(">Documentation<");
+    expect(html).toContain(">About<");
+    expect(html).toContain(">Open UgaDocs<");
     expect(html).toContain("Building Ugadocs in Public");
     expect(html).not.toContain("\u2014");
   });
@@ -85,10 +86,19 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     expect(collabShell).toContain("/api/v1/documents/");
     expect(shareChrome).toContain("ugEditorShareBtn");
 
+    const siteCss = fs.readFileSync(path.join(publicDir, "site.css"), "utf8");
+    expect(siteCss).toContain("prefers-reduced-motion: reduce");
+
+    const landingHtml = fs.readFileSync(path.join(publicDir, "landing.html"), "utf8");
+    expect(landingHtml).toContain('rel="canonical" href="https://ugadocs.dev/"');
+    expect(landingHtml).toContain("application/ld+json");
+    expect(landingHtml).toContain("twitter:card");
+
     for (const page of ["landing.html", "features.html", "solutions.html", "demo.html", "mcp-docs.html", "self-hosting.html"]) {
       const html = fs.readFileSync(path.join(publicDir, page), "utf8");
-      for (const route of ["/features", "/solutions", "/demo", "/mcp-docs", "/self-hosting", "/blog"]) {
-        expect(html, `${page} should include nav link ${route}`).toContain(`href="${route}"`);
+      expect(html, `${page} should declare canonical URL`).toContain('rel="canonical"');
+      for (const route of ["/features", "/self-hosting", "/mcp-docs", "/docs", "/blog", "/editor.html"]) {
+        expect(html, `${page} should include nav/action link ${route}`).toContain(`href="${route}"`);
       }
     }
   });

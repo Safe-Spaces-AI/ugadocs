@@ -155,21 +155,20 @@ function pageShell(title: string, description: string, activeNav: "blog" | "chan
     <header class="site-header">
       <div class="header-inner">
         <a class="brand" href="/">
-          <img src="/opendoc-mark.svg" alt="Ugadocs" width="26" height="26" />
-          <span>Ugadocs</span>
+          <img src="/opendoc-mark.svg" alt="UgaDocs logo" width="26" height="26" />
+          <span>UgaDocs</span>
         </a>
         <nav class="site-nav" aria-label="Primary navigation">
-          <a href="/features">Features</a>
-          <a href="/solutions">Solutions</a>
-          <a href="/demo">Live Demo</a>
-          <a href="/mcp-docs">MCP Docs</a>
-          <a href="/self-hosting">Self-Hosting</a>
-          <a href="/blog" class="${activeNav === "blog" ? "active" : ""}">Blog</a>
+          <a href="/features">Product</a>
+          <a href="/self-hosting">Technology</a>
+          <a href="/mcp-docs">Developers</a>
+          <a href="/docs">Documentation</a>
+          <a href="/blog" class="${activeNav === "blog" ? "active" : ""}">About</a>
         </nav>
         <div class="header-actions">
           <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
-          <a class="btn btn-ghost btn-sm" href="/signin">Sign in</a>
-          <a class="btn btn-primary btn-sm" href="/signin?mode=register">Start Free</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/Safe-Spaces-AI/ugadocs" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a class="btn btn-primary btn-sm" href="/editor.html">Open UgaDocs</a>
           <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
         </div>
       </div>
