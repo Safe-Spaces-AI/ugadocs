@@ -508,3 +508,52 @@ export function renderContactFormEmail(params: {
   ].join("\n");
   return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
 }
+
+export function renderNewsletterNotificationEmail(params: {
+  kind: "blog" | "changelog" | "welcome";
+  title: string;
+  summary: string;
+  url: string;
+  unsubscribeUrl: string;
+}): { subject: string; html: string; text: string } {
+  const badge =
+    params.kind === "blog"
+      ? "New on UgaDocs Blog"
+      : params.kind === "changelog"
+        ? "UgaDocs Release Update"
+        : "Welcome to UgaDocs";
+  const ctaLabel =
+    params.kind === "blog"
+      ? "Read the Post"
+      : params.kind === "changelog"
+        ? "View Changelog"
+        : "Open UgaDocs";
+  const subject = `${badge}: ${params.title}`;
+  const preheader = params.summary || params.title;
+  const bodyHtml = `
+    <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#176b45;">${escapeHtml(badge)}</p>
+    <h1 style="margin:0 0 14px;font-size:21px;line-height:1.25;color:#111915;">${escapeHtml(params.title)}</h1>
+    <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#2f3b35;">${escapeHtml(params.summary)}</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
+      <tr>
+        <td style="border-radius:9px;background-color:#176b45;">
+          <a href="${escapeHtml(params.url)}" style="display:inline-block;padding:12px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">${escapeHtml(ctaLabel)}</a>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0;font-size:12px;color:#5c6b63;">
+      You are receiving this update from <strong>newsletter@ugadocs.dev</strong>.
+      <a href="${escapeHtml(params.unsubscribeUrl)}" style="color:#176b45;">Unsubscribe</a>
+    </p>
+  `;
+  const text = [
+    `${badge}: ${params.title}`,
+    "",
+    params.summary,
+    "",
+    `${ctaLabel}: ${params.url}`,
+    "",
+    `Unsubscribe: ${params.unsubscribeUrl}`,
+  ].join("\n");
+  return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
+}

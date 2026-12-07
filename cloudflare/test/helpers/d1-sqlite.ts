@@ -106,6 +106,7 @@ export function migrationFiles(): string[] {
     "0009_orgs_security_and_rate_limits.sql",
     "0010_email_verification_and_password_reset.sql",
     "0011_first_party_metrics.sql",
+    "0012_reviews_and_newsletter.sql",
   ];
 }
 

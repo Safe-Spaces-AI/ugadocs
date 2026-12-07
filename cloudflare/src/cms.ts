@@ -154,21 +154,21 @@ function pageShell(title: string, description: string, activeNav: "blog" | "chan
     <div class="ug-ribbon"></div>
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" href="/">
+        <a class="brand" href="https://ugadocs.dev/">
           <img src="/opendoc-mark.svg" alt="UgaDocs logo" width="26" height="26" />
           <span>UgaDocs</span>
         </a>
         <nav class="site-nav" aria-label="Primary navigation">
-          <a href="/features">Product</a>
-          <a href="/self-hosting">Technology</a>
-          <a href="/mcp-docs">Developers</a>
-          <a href="/docs">Documentation</a>
-          <a href="/blog" class="${activeNav === "blog" ? "active" : ""}">About</a>
+          <a href="https://docs.ugadocs.dev/features">Product</a>
+          <a href="https://docs.ugadocs.dev/self-hosting">Technology</a>
+          <a href="https://docs.ugadocs.dev/mcp">Developers</a>
+          <a href="https://docs.ugadocs.dev/">Documentation</a>
+          <a href="https://blog.ugadocs.dev/" class="${activeNav === "blog" ? "active" : ""}">About</a>
         </nav>
         <div class="header-actions">
           <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme">☾</button>
           <a class="btn btn-ghost btn-sm" href="https://github.com/Safe-Spaces-AI/ugadocs" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a class="btn btn-primary btn-sm" href="/editor.html">Open UgaDocs</a>
+          <a class="btn btn-primary btn-sm" href="https://ugadocs.dev/editor.html">Open UgaDocs</a>
           <button class="mobile-menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-label="Toggle navigation">☰</button>
         </div>
       </div>
@@ -177,8 +177,8 @@ function pageShell(title: string, description: string, activeNav: "blog" | "chan
     <footer class="site-footer">
       <div class="container">
         <div class="footer-bottom" style="border-top:0;padding-top:0;">
-          <span>Ugadocs: Sovereign Collaborative Documents</span>
-          <div><a href="/features">Features</a> &middot; <a href="/mcp-docs">MCP Docs</a> &middot; <a href="/self-hosting">Self-Hosting</a> &middot; <a href="/blog">Blog</a> &middot; <a href="/changelog">Changelog</a> &middot; <a href="https://github.com/Safe-Spaces-AI/ugadocs" target="_blank" rel="noopener">GitHub</a></div>
+          <span>&copy; 2026 UgaDocs</span>
+          <div><a href="https://docs.ugadocs.dev/features">Features</a> &middot; <a href="https://docs.ugadocs.dev/mcp">MCP Docs</a> &middot; <a href="https://docs.ugadocs.dev/self-hosting">Self-Hosting</a> &middot; <a href="https://blog.ugadocs.dev/">Blog</a> &middot; <a href="https://blog.ugadocs.dev/changelog">Changelog</a> &middot; <a href="https://ugadocs.dev/contact">Contact</a></div>
         </div>
       </div>
     </footer>
@@ -211,7 +211,7 @@ export function renderBlogIndexPage(posts: CmsPostRow[], commentCounts: Record<s
                 <span class="stat-pill">${esc(plural(reads, "read", "reads"))}</span>
                 <span class="stat-pill">${esc(plural(comments, "comment", "comments"))}</span>
               </div>
-              <h2><a href="/blog/${encodeURIComponent(p.slug)}">${esc(p.title)}</a></h2>
+              <h2><a href="/${encodeURIComponent(p.slug)}">${esc(p.title)}</a></h2>
               ${p.summary ? `<p style="margin:0;color:var(--muted);">${esc(p.summary)}</p>` : ""}
             </article>`;
           })
@@ -271,7 +271,7 @@ export function renderBlogPostPage(post: CmsPostRow, comments: CmsCommentRow[] =
   const reads = Number(post.read_count ?? 0);
   const slugEncoded = encodeURIComponent(post.slug);
   const body = `
-    <a class="back" href="/blog">&larr; Back to Blog</a>
+    <a class="back" href="https://blog.ugadocs.dev/">&larr; Back to Blog</a>
     <article class="card">
       <div class="meta">
         ${post.category ? `<span class="tag">${esc(post.category)}</span>` : ""}

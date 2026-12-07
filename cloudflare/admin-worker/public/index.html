@@ -619,6 +619,14 @@
             <span class="nav-item-left"><svg class="icon"><use href="#i-newspaper"/></svg> Blog &amp; Changelog</span>
             <span class="nav-count" id="nav-count-cms">0</span>
           </button>
+          <button class="nav-item" data-tab="reviews">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-quote"/></svg> Product Reviews</span>
+            <span class="nav-count" id="nav-count-reviews">0</span>
+          </button>
+          <button class="nav-item" data-tab="newsletter">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> Newsletter</span>
+            <span class="nav-count" id="nav-count-newsletter">0</span>
+          </button>
           <button class="nav-item" data-tab="users">
             <span class="nav-item-left"><svg class="icon"><use href="#i-users"/></svg> Users &amp; Roles</span>
             <span class="nav-count" id="nav-count-users">0</span>
@@ -643,11 +651,15 @@
             <span class="nav-item-left"><svg class="icon"><use href="#i-globe"/></svg> ugadocs.dev</span>
             <svg class="icon icon-sm"><use href="#i-external"/></svg>
           </a>
-          <a class="nav-item" href="https://ugadocs.dev/blog" target="_blank" rel="noopener">
-            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> Live Blog</span>
+          <a class="nav-item" href="https://docs.ugadocs.dev/" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> docs.ugadocs.dev</span>
             <svg class="icon icon-sm"><use href="#i-external"/></svg>
           </a>
-          <a class="nav-item" href="https://ugadocs.dev/changelog" target="_blank" rel="noopener">
+          <a class="nav-item" href="https://blog.ugadocs.dev/" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-newspaper"/></svg> blog.ugadocs.dev</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+          <a class="nav-item" href="https://blog.ugadocs.dev/changelog" target="_blank" rel="noopener">
             <span class="nav-item-left"><svg class="icon"><use href="#i-check"/></svg> Live Changelog</span>
             <svg class="icon icon-sm"><use href="#i-external"/></svg>
           </a>
@@ -967,6 +979,48 @@
                 <pre id="integrity-json">Loading...</pre>
               </div>
             </section>
+
+            <!-- PANEL 6: Product Reviews Moderation -->
+            <section class="panel" id="panel-reviews">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-quote"/></svg> Product Reviews Moderation</h2>
+                  <div class="row-inline">
+                    <span class="pill danger" id="reviews-flagged-pill">0 flagged</span>
+                    <span class="muted">Reviewer emails are hidden publicly and stored only in Newsletter. Delete vulgar or abusive reviews here.</span>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr><th>Author</th><th>Rating</th><th>Review</th><th>Status</th><th>Date</th><th>Moderation</th></tr>
+                    </thead>
+                    <tbody id="reviews-tbody"><tr><td colspan="6" class="muted">Loading reviews...</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <!-- PANEL 7: Newsletter Subscribers -->
+            <section class="panel" id="panel-newsletter">
+              <div class="card">
+                <div class="card-head">
+                  <h2><svg class="icon"><use href="#i-file-text"/></svg> Newsletter Subscribers</h2>
+                  <div class="row-inline">
+                    <span class="pill" id="newsletter-active-pill">0 active</span>
+                    <span class="muted">Auto-notified from <strong>newsletter@ugadocs.dev</strong> on every published blog post, changelog, and sign-up.</span>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr><th>Email</th><th>Name</th><th>Source</th><th>Status</th><th>Subscribed</th></tr>
+                    </thead>
+                    <tbody id="newsletter-tbody"><tr><td colspan="5" class="muted">Loading subscribers...</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </div>
@@ -980,10 +1034,14 @@
       let cachedPosts = [];
       let cachedWorkspaces = [];
       let cachedAudit = [];
+      let cachedReviews = [];
+      let cachedSubscribers = [];
       let previewMode = false;
 
       const TAB_TITLES = {
         cms: "Blog & Changelog CMS",
+        reviews: "Product Reviews Moderation",
+        newsletter: "Newsletter Subscribers",
         users: "Users & Roles",
         workspaces: "Workspaces & External Sync",
         audit: "Platform Audit Log",
@@ -1536,23 +1594,33 @@
           subEl.textContent = `${p.platformRole || p.kind} · Active session`;
           avEl.textContent = (p.name || "SA").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "SA";
 
-          const [usersRes, wsRes, auditRes, migRes, cmsRes] = await Promise.all([
+          const [usersRes, wsRes, auditRes, migRes, cmsRes, revRes, nlRes] = await Promise.all([
             api("/api/v1/admin/users"),
             api("/api/v1/admin/workspaces"),
             api("/api/v1/admin/audit?limit=100"),
             api("/api/v1/admin/migration/status"),
             api("/api/v1/admin/cms/posts"),
+            api("/api/v1/admin/reviews").catch(() => ({ reviews: [], summary: { total: 0, flagged: 0 } })),
+            api("/api/v1/admin/newsletter/subscribers").catch(() => ({ subscribers: [], activeCount: 0, total: 0 })),
           ]);
 
           cachedUsers = usersRes.users || [];
           cachedPosts = cmsRes.posts || [];
           cachedWorkspaces = wsRes.workspaces || [];
           cachedAudit = auditRes.events || [];
+          cachedReviews = revRes.reviews || [];
+          cachedSubscribers = nlRes.subscribers || [];
 
           renderUsers(document.getElementById("user-search").value);
           renderCmsTable();
           renderWorkspaces(document.getElementById("ws-search").value);
           renderAudit(document.getElementById("audit-search").value);
+          renderReviewsTable();
+          renderNewsletterTable(nlRes.activeCount ?? cachedSubscribers.filter((s) => s.status === "active").length);
+
+          document.getElementById("nav-count-reviews").textContent = String(cachedReviews.length);
+          document.getElementById("nav-count-newsletter").textContent = String(nlRes.activeCount ?? cachedSubscribers.length);
+          document.getElementById("reviews-flagged-pill").textContent = `${cachedReviews.filter((r) => r.status === "flagged").length} flagged`;
 
           const docCount = (migRes.counts || []).find((c) => c.table === "documents")?.count ?? 0;
           const syncCount = cachedWorkspaces.filter((w) => w.storageTarget && w.storageTarget.enabled).length;
@@ -1620,6 +1688,88 @@
             badge.className = "pill";
           }
         } catch {}
+      }
+
+      function renderReviewsTable() {
+        const tbody = document.getElementById("reviews-tbody");
+        if (!tbody) return;
+        if (!cachedReviews.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="muted">No product reviews yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = cachedReviews
+          .map((r) => {
+            const pillClass = r.status === "approved" ? "" : r.status === "flagged" ? "danger" : "neutral";
+            const stars = "★".repeat(Math.max(1, Math.min(5, Number(r.rating || 5))));
+            return `<tr>
+              <td><strong>${esc(r.author_name)}</strong></td>
+              <td style="color:#d97706;white-space:nowrap;">${stars} (${esc(r.rating)})</td>
+              <td style="max-width:420px;white-space:pre-wrap;">${esc(r.review_text)}</td>
+              <td><span class="pill ${pillClass}">${esc(r.status)}</span>${r.flagged_reason ? `<div class="muted" style="font-size:0.72rem;margin-top:2px;">${esc(r.flagged_reason)}</div>` : ""}</td>
+              <td class="muted" style="white-space:nowrap;">${esc((r.created_at || "").slice(0, 10))}</td>
+              <td style="white-space:nowrap;">
+                <div class="row-inline">
+                  ${r.status !== "approved" ? `<button class="btn sm" data-rev-act="approved" data-rev-id="${esc(r.id)}">Approve</button>` : `<button class="btn sm" data-rev-act="hidden" data-rev-id="${esc(r.id)}">Hide</button>`}
+                  <button class="btn sm danger" data-rev-del="${esc(r.id)}">Delete</button>
+                </div>
+              </td>
+            </tr>`;
+          })
+          .join("");
+
+        tbody.querySelectorAll("[data-rev-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-rev-id");
+            const status = btn.getAttribute("data-rev-act");
+            try {
+              await api(`/api/v1/admin/reviews/${encodeURIComponent(id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status }),
+              });
+              toast(`Review marked ${status}.`, "ok");
+              loadAll(false);
+            } catch (err) {
+              toast(err.message, "error");
+            }
+          });
+        });
+
+        tbody.querySelectorAll("[data-rev-del]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-rev-del");
+            if (!confirm("Permanently delete this review?")) return;
+            try {
+              await api(`/api/v1/admin/reviews/${encodeURIComponent(id)}`, { method: "DELETE" });
+              toast("Review deleted.", "ok");
+              loadAll(false);
+            } catch (err) {
+              toast(err.message, "error");
+            }
+          });
+        });
+      }
+
+      function renderNewsletterTable(activeCount) {
+        const tbody = document.getElementById("newsletter-tbody");
+        const pill = document.getElementById("newsletter-active-pill");
+        if (pill) pill.textContent = `${activeCount} active`;
+        if (!tbody) return;
+        if (!cachedSubscribers.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="muted">No newsletter subscribers yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = cachedSubscribers
+          .map((s) => {
+            const pillClass = s.status === "active" ? "" : "neutral";
+            return `<tr>
+              <td><strong>${esc(s.email)}</strong></td>
+              <td>${esc(s.name || "-")}</td>
+              <td><span class="pill blue">${esc(s.source)}</span></td>
+              <td><span class="pill ${pillClass}">${esc(s.status)}</span></td>
+              <td class="muted">${esc((s.createdAt || "").slice(0, 10))}</td>
+            </tr>`;
+          })
+          .join("");
       }
 
       refreshZeroTrustBadge();

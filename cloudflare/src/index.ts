@@ -48,6 +48,7 @@ import {
   renderContactFormEmail,
   renderDocumentDeliveryEmail,
   renderEmailVerificationEmail,
+  renderNewsletterNotificationEmail,
   renderPasswordResetEmail,
   renderTeamInviteEmail,
   renderTeamJoinedEmail,
@@ -462,12 +463,117 @@ function setSessionCookie(c: { header: (k: string, v: string) => void }, token: 
   );
 }
 
+const DOCS_ORIGIN = "https://docs.ugadocs.dev";
+const BLOG_ORIGIN = "https://blog.ugadocs.dev";
+const MAIN_ORIGIN = "https://ugadocs.dev";
+const NEWSLETTER_FROM_EMAIL = "newsletter@ugadocs.dev";
+const NEWSLETTER_FROM_NAME = "UgaDocs Newsletter";
+
+const VULGAR_WORD_RE =
+  /\b(fuck|fucker|fucking|fucked|shit|shitty|bitch|asshole|bastard|cunt|dick|pussy|whore|slut|motherfucker|bullshit|dumbass|retard|nigger|faggot)\b/i;
+
+function isDocsHost(url: URL): boolean {
+  return url.hostname === "docs.ugadocs.dev";
+}
+
+function isBlogHost(url: URL): boolean {
+  return url.hostname === "blog.ugadocs.dev";
+}
+
+function isMainProdHost(url: URL): boolean {
+  return url.hostname === "ugadocs.dev";
+}
+
+async function renderBlogPostResponse(
+  c: { env: Env; req: { url: string; raw: Request; header: (k: string) => string | undefined }; html: (s: string) => Response | Promise<Response> },
+  slug: string,
+): Promise<Response> {
+  const db = store(c.env);
+  const post = await db.getCmsPostBySlug(slug, true);
+  if (!post || post.kind !== "blog") {
+    const notFoundPage = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
+    return new Response(notFoundPage.body, {
+      status: 404,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+  const ua = c.req.header("User-Agent") || "";
+  let readCount = Number(post.read_count ?? 0);
+  if (!BOT_UA_RE.test(ua)) {
+    const rl = checkRateLimit(`blog-read:${clientIp(c.req.raw)}:${post.id}`, "api");
+    if (rl.allowed) {
+      readCount = await db.incrementCmsPostReads(post.id);
+    }
+  }
+  const comments = await db.listCmsComments(post.id, 250);
+  return c.html(renderBlogPostPage({ ...post, read_count: readCount }, comments));
+}
+
+async function notifyNewsletterSubscribers(
+  env: Env,
+  params: {
+    kind: "blog" | "changelog" | "welcome";
+    title: string;
+    summary?: string;
+    url: string;
+    singleRecipient?: { email: string; unsubscribeToken: string };
+  },
+): Promise<{ attempted: number; delivered: number }> {
+  const db = store(env);
+  const recipients = params.singleRecipient
+    ? [{ email: params.singleRecipient.email, unsubscribe_token: params.singleRecipient.unsubscribeToken }]
+    : await db.listNewsletterSubscribers(true, 500);
+  let delivered = 0;
+  for (const sub of recipients) {
+    try {
+      const unsubscribeUrl = `${MAIN_ORIGIN}/api/v1/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribe_token)}`;
+      const rendered = renderNewsletterNotificationEmail({
+        kind: params.kind,
+        title: params.title,
+        summary: params.summary || "",
+        url: params.url,
+        unsubscribeUrl,
+      });
+      const res = await sendMail(
+        {
+          provider: "cloudflare",
+          fromEmail: NEWSLETTER_FROM_EMAIL,
+          fromName: NEWSLETTER_FROM_NAME,
+        },
+        {
+          to: [sub.email],
+          subject: rendered.subject,
+          text: rendered.text,
+          html: rendered.html,
+        },
+        fetch,
+        env.EMAIL,
+      );
+      if (res.delivered) delivered++;
+    } catch {
+      // Never block or fail caller on an individual subscriber delivery failure
+    }
+  }
+  return { attempted: recipients.length, delivered };
+}
+
 // ---------------------------------------------------------------------------
-// Landing Page, Studio UI, Health, OpenAPI & MCP Discovery
+// Landing Page, Subdomains (`docs.ugadocs.dev`, `blog.ugadocs.dev`), Health & OpenAPI
 // ---------------------------------------------------------------------------
 
-app.get("/", (c) => {
+app.get("/", async (c) => {
   const url = new URL(c.req.url);
+  if (isDocsHost(url)) {
+    return c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw));
+  }
+  if (isBlogHost(url)) {
+    const db = store(c.env);
+    const [posts, commentCounts] = await Promise.all([
+      db.listCmsPosts({ kind: "blog", status: "published", limit: 50 }),
+      db.listCmsCommentCounts(),
+    ]);
+    return c.html(renderBlogIndexPage(posts, commentCounts));
+  }
   if (url.searchParams.has("invite") || url.searchParams.has("next")) {
     return c.redirect(`/signin${url.search}`, 302);
   }
@@ -476,10 +582,34 @@ app.get("/", (c) => {
 app.get("/signin", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/ecosystem", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
 app.get("/hub", (c) => c.env.ASSETS.fetch(new Request(new URL("/ecosystem.html", c.req.url), c.req.raw)));
-app.get("/features", (c) => c.env.ASSETS.fetch(new Request(new URL("/features.html", c.req.url), c.req.raw)));
-app.get("/solutions", (c) => c.env.ASSETS.fetch(new Request(new URL("/solutions.html", c.req.url), c.req.raw)));
-app.get("/mcp-docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/mcp-docs.html", c.req.url), c.req.raw)));
-app.get("/self-hosting", (c) => c.env.ASSETS.fetch(new Request(new URL("/self-hosting.html", c.req.url), c.req.raw)));
+app.get("/features", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url)) return c.redirect(`${DOCS_ORIGIN}/features`, 301);
+  return c.env.ASSETS.fetch(new Request(new URL("/features.html", c.req.url), c.req.raw));
+});
+app.get("/solutions", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url)) return c.redirect(`${DOCS_ORIGIN}/solutions`, 301);
+  return c.env.ASSETS.fetch(new Request(new URL("/solutions.html", c.req.url), c.req.raw));
+});
+app.get("/mcp-docs", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url)) return c.redirect(`${DOCS_ORIGIN}/mcp`, 301);
+  return c.env.ASSETS.fetch(new Request(new URL("/mcp-docs.html", c.req.url), c.req.raw));
+});
+app.get("/mcp", (c) => {
+  const url = new URL(c.req.url);
+  if (isDocsHost(url)) {
+    return c.env.ASSETS.fetch(new Request(new URL("/mcp-docs.html", c.req.url), c.req.raw));
+  }
+  return c.json({ error: { code: "method_not_allowed", message: "Use POST /mcp for MCP JSON-RPC requests." } }, 405);
+});
+app.get("/self-hosting", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url)) return c.redirect(`${DOCS_ORIGIN}/self-hosting`, 301);
+  return c.env.ASSETS.fetch(new Request(new URL("/self-hosting.html", c.req.url), c.req.raw));
+});
+app.get("/openapi", (c) => c.json(buildOpenApiSpec(MAIN_ORIGIN, c.env.ECOSYSTEM_VERSION || "2.0.0")));
 app.get("/demo", (c) => c.env.ASSETS.fetch(new Request(new URL("/demo.html", c.req.url), c.req.raw)));
 app.get("/contact", (c) => c.env.ASSETS.fetch(new Request(new URL("/contact.html", c.req.url), c.req.raw)));
 app.get("/read/:id", (c) => c.env.ASSETS.fetch(new Request(new URL("/reader.html", c.req.url), c.req.raw)));
@@ -565,7 +695,133 @@ app.get("/api/v1/metrics/summary", async (c) => {
   const summary = await store(c.env).getSiteMetricsSummary(days);
   return c.json({ days, ...summary });
 });
-app.get("/docs", (c) => c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw)));
+app.get("/docs", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url)) return c.redirect(`${DOCS_ORIGIN}/`, 301);
+  return c.env.ASSETS.fetch(new Request(new URL("/docs.html", c.req.url), c.req.raw));
+});
+
+// ---------------------------------------------------------------------------
+// Public Product Reviews & Newsletter Subscriptions
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/reviews", async (c) => {
+  const limit = Math.max(1, Math.min(50, Number(c.req.query("limit") || 18)));
+  const reviews = await store(c.env).listPublicProductReviews(limit);
+  return c.json({
+    reviews: reviews.map((r) => ({
+      id: r.id,
+      authorName: r.author_name,
+      rating: r.rating,
+      reviewText: r.review_text,
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+app.post("/api/v1/reviews", async (c) => {
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env)
+    .consumeDistributedRateLimit(`reviews:${ip}`, 5, 10 * 60_000)
+    .catch(() => checkRateLimit(ip, "auth"));
+  if (!rl.allowed) {
+    return c.json({ error: { code: "rate_limited", message: "Too many review submissions. Please try again later." } }, 429);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    name?: string;
+    email?: string;
+    review?: string;
+    rating?: number;
+    website?: string;
+  };
+  if (body.website && body.website.trim().length > 0) {
+    return c.json({ error: { code: "bad_request", message: "Invalid submission." } }, 400);
+  }
+  const name = (body.name || "").trim().slice(0, 80);
+  const email = (body.email || "").trim().slice(0, 120);
+  const reviewText = (body.review || "").trim().slice(0, 1000);
+  const rating = Math.max(1, Math.min(5, Math.round(Number(body.rating || 5))));
+  if (name.length < 2) {
+    return c.json({ error: { code: "bad_request", message: "Please enter your name." } }, 400);
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return c.json({ error: { code: "bad_request", message: "Please enter a valid email address." } }, 400);
+  }
+  if (reviewText.length < 8) {
+    return c.json({ error: { code: "bad_request", message: "Please write a short review (at least 8 characters)." } }, 400);
+  }
+  const isVulgar = VULGAR_WORD_RE.test(`${name} ${reviewText}`);
+  const created = await store(c.env).createProductReview({
+    authorName: name,
+    authorEmail: email,
+    rating,
+    reviewText,
+    flagged: isVulgar,
+  });
+  return c.json(
+    {
+      ok: true,
+      moderated: isVulgar,
+      message: isVulgar
+        ? "Thank you! Your review has been held for moderation before appearing publicly."
+        : "Thank you for your review! It is now live.",
+      review: {
+        id: created.id,
+        authorName: created.author_name,
+        rating: created.rating,
+        reviewText: created.review_text,
+        status: created.status,
+        createdAt: created.created_at,
+      },
+    },
+    201,
+  );
+});
+
+app.post("/api/v1/newsletter/subscribe", async (c) => {
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env)
+    .consumeDistributedRateLimit(`newsletter:${ip}`, 10, 10 * 60_000)
+    .catch(() => checkRateLimit(ip, "auth"));
+  if (!rl.allowed) {
+    return c.json({ error: { code: "rate_limited", message: "Too many attempts. Please wait a few minutes." } }, 429);
+  }
+  const body = (await c.req.json().catch(() => ({}))) as {
+    email?: string;
+    name?: string;
+    website?: string;
+  };
+  if (body.website && body.website.trim().length > 0) {
+    return c.json({ error: { code: "bad_request", message: "Invalid submission." } }, 400);
+  }
+  const email = (body.email || "").trim().slice(0, 120);
+  const name = (body.name || "").trim().slice(0, 80) || null;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return c.json({ error: { code: "bad_request", message: "Please enter a valid email address." } }, 400);
+  }
+  const sub = await store(c.env).upsertNewsletterSubscriber({ email, name, source: "newsletter" });
+  const sendTask = notifyNewsletterSubscribers(c.env, {
+    kind: "welcome",
+    title: "Welcome to UgaDocs Updates",
+    summary: "You are now subscribed to new blog posts, release notes, and changelog updates from UgaDocs.",
+    url: `${BLOG_ORIGIN}/`,
+    singleRecipient: { email: sub.email, unsubscribeToken: sub.unsubscribe_token },
+  });
+  try {
+    c.executionCtx.waitUntil(sendTask);
+  } catch {
+    await sendTask;
+  }
+  return c.json({ ok: true, subscribed: true, message: "Subscribed! Updates will arrive from newsletter@ugadocs.dev." });
+});
+
+app.get("/api/v1/newsletter/unsubscribe", async (c) => {
+  const token = (c.req.query("token") || "").trim();
+  const removed = token ? await store(c.env).unsubscribeNewsletterByToken(token) : false;
+  return c.html(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Unsubscribe | UgaDocs</title><style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#faf9f6;color:#111915;display:grid;place-items:center;min-height:100vh;padding:20px}.card{max-width:440px;background:#fff;border:1px solid #e6e4de;border-radius:14px;padding:28px;text-align:center}.ribbon{height:4px;background:linear-gradient(90deg,#111 0 33.3%,#fcdc04 33.3% 66.6%,#d90000 66.6% 100%);border-radius:4px;margin-bottom:20px}h1{margin:0 0 8px;font-size:1.25rem}p{color:#4b5a52;line-height:1.55;font-size:0.95rem}a{display:inline-block;margin-top:14px;color:#0f5132;font-weight:700;text-decoration:none}</style></head><body><div class="card"><div class="ribbon"></div><h1>${removed ? "You have been unsubscribed" : "Unsubscribe link not found"}</h1><p>${removed ? "You will no longer receive blog or changelog emails from newsletter@ugadocs.dev." : "This link may have already been used or is invalid."}</p><a href="${MAIN_ORIGIN}/">Return to UgaDocs</a></div></body></html>`,
+  );
+});
 
 app.get("/api/v1/templates", (c) => {
   return c.json({
@@ -581,6 +837,8 @@ app.get("/api/v1/templates", (c) => {
 const BOT_UA_RE = /bot|crawler|spider|slurp|facebookexternalhit|twitterbot|whatsapp|telegrambot|preview|curl|wget|headless/i;
 
 app.get("/blog", async (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/`, 301);
   const db = store(c.env);
   const [posts, commentCounts] = await Promise.all([
     db.listCmsPosts({ kind: "blog", status: "published", limit: 50 }),
@@ -590,28 +848,15 @@ app.get("/blog", async (c) => {
 });
 
 app.get("/blog/:slug", async (c) => {
-  const db = store(c.env);
-  const post = await db.getCmsPostBySlug(c.req.param("slug"), true);
-  if (!post || post.kind !== "blog") {
-    const notFoundPage = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
-    return new Response(notFoundPage.body, {
-      status: 404,
-      headers: { "Content-Type": "text/html; charset=utf-8" },
-    });
-  }
-  const ua = c.req.header("User-Agent") || "";
-  let readCount = Number(post.read_count ?? 0);
-  if (!BOT_UA_RE.test(ua)) {
-    const rl = checkRateLimit(`blog-read:${clientIp(c.req.raw)}:${post.id}`, "api");
-    if (rl.allowed) {
-      readCount = await db.incrementCmsPostReads(post.id);
-    }
-  }
-  const comments = await db.listCmsComments(post.id, 250);
-  return c.html(renderBlogPostPage({ ...post, read_count: readCount }, comments));
+  const url = new URL(c.req.url);
+  const slug = c.req.param("slug");
+  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/${encodeURIComponent(slug)}`, 301);
+  return renderBlogPostResponse(c, slug);
 });
 
 app.get("/changelog", async (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/changelog`, 301);
   const entries = await store(c.env).listCmsPosts({ kind: "changelog", status: "published", limit: 100 });
   return c.html(renderChangelogPage(entries));
 });
@@ -936,6 +1181,27 @@ app.post("/api/auth/register", async (c) => {
         c.env.EMAIL,
       );
       verificationSent = mailRes.delivered;
+    } catch {}
+
+    // Auto-enroll new account in newsletter updates and send welcome note from newsletter@ugadocs.dev
+    try {
+      const sub = await store(c.env).upsertNewsletterSubscriber({
+        email: res.user.email,
+        name: res.user.name,
+        source: "signup",
+      });
+      const welcomeTask = notifyNewsletterSubscribers(c.env, {
+        kind: "welcome",
+        title: `Welcome to UgaDocs, ${res.user.name}`,
+        summary: "Your account is ready. You will also receive occasional blog posts and changelog release notes from newsletter@ugadocs.dev.",
+        url: `${MAIN_ORIGIN}/editor.html`,
+        singleRecipient: { email: sub.email, unsubscribeToken: sub.unsubscribe_token },
+      });
+      try {
+        c.executionCtx.waitUntil(welcomeTask);
+      } catch {
+        // Ignore in test runtimes without executionCtx
+      }
     } catch {}
 
     await store(c.env)
@@ -3394,6 +3660,20 @@ app.post("/api/v1/admin/cms/posts", async (c) => {
       ip: clientIp(c.req.raw),
     })
     .catch(() => undefined);
+  if (post.status === "published") {
+    const postUrl = post.kind === "changelog" ? `${BLOG_ORIGIN}/changelog` : `${BLOG_ORIGIN}/${encodeURIComponent(post.slug)}`;
+    const broadcast = notifyNewsletterSubscribers(c.env, {
+      kind: post.kind,
+      title: post.title,
+      summary: post.summary || "",
+      url: postUrl,
+    });
+    try {
+      c.executionCtx.waitUntil(broadcast);
+    } catch {
+      await broadcast;
+    }
+  }
   return c.json({ post }, 201);
 });
 
@@ -3410,6 +3690,7 @@ app.patch("/api/v1/admin/cms/posts/:id", async (c) => {
     status?: "draft" | "published";
   };
   const cleanText = (s: string) => s.replace(/\s*\u2014\s*/g, ": ").replace(/\u2014/g, "-");
+  const existing = await store(c.env).getCmsPostById(c.req.param("id"));
   const updated = await store(c.env).updateCmsPost(c.req.param("id"), {
     title: body.title !== undefined ? cleanText(body.title) : undefined,
     slug: body.slug,
@@ -3420,6 +3701,20 @@ app.patch("/api/v1/admin/cms/posts/:id", async (c) => {
     status: body.status,
   });
   if (!updated) return c.json(buildError("cms_post_not_found", "document", "CMS post not found."), 404);
+  if (existing && existing.status !== "published" && updated.status === "published") {
+    const postUrl = updated.kind === "changelog" ? `${BLOG_ORIGIN}/changelog` : `${BLOG_ORIGIN}/${encodeURIComponent(updated.slug)}`;
+    const broadcast = notifyNewsletterSubscribers(c.env, {
+      kind: updated.kind,
+      title: updated.title,
+      summary: updated.summary || "",
+      url: postUrl,
+    });
+    try {
+      c.executionCtx.waitUntil(broadcast);
+    } catch {
+      await broadcast;
+    }
+  }
   return c.json({ post: updated });
 });
 
@@ -3428,6 +3723,72 @@ app.delete("/api/v1/admin/cms/posts/:id", async (c) => {
   if (!gate.ok) return gate.response;
   const deleted = await store(c.env).deleteCmsPost(c.req.param("id"));
   return c.json({ deleted }, deleted ? 200 : 404);
+});
+
+// ---------------------------------------------------------------------------
+// Admin Product Reviews Moderation & Newsletter Subscribers
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/admin/reviews", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const reviews = await store(c.env).listAllProductReviewsForAdmin(200);
+  const summary = {
+    total: reviews.length,
+    approved: reviews.filter((r) => r.status === "approved").length,
+    flagged: reviews.filter((r) => r.status === "flagged").length,
+    hidden: reviews.filter((r) => r.status === "hidden").length,
+  };
+  return c.json({ summary, reviews });
+});
+
+app.patch("/api/v1/admin/reviews/:id", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as { status?: "approved" | "flagged" | "hidden" };
+  if (body.status !== "approved" && body.status !== "flagged" && body.status !== "hidden") {
+    return c.json(buildError("invalid_status", "validation", "status must be approved, flagged, or hidden."), 400);
+  }
+  const updated = await store(c.env).updateProductReviewStatus(c.req.param("id"), body.status);
+  if (!updated) return c.json(buildError("review_not_found", "document", "Review not found."), 404);
+  return c.json({ review: updated });
+});
+
+app.delete("/api/v1/admin/reviews/:id", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const id = c.req.param("id");
+  const deleted = await store(c.env).deleteProductReview(id);
+  if (deleted) {
+    await store(c.env)
+      .recordAudit({
+        actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+        actorLabel: gate.principal.name,
+        action: "review.deleted",
+        detail: { reviewId: id },
+        ip: clientIp(c.req.raw),
+      })
+      .catch(() => undefined);
+  }
+  return c.json({ deleted }, deleted ? 200 : 404);
+});
+
+app.get("/api/v1/admin/newsletter/subscribers", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const subscribers = await store(c.env).listNewsletterSubscribers(false, 500);
+  return c.json({
+    total: subscribers.length,
+    activeCount: subscribers.filter((s) => s.status === "active").length,
+    subscribers: subscribers.map((s) => ({
+      id: s.id,
+      email: s.email,
+      name: s.name,
+      source: s.source,
+      status: s.status,
+      createdAt: s.created_at,
+    })),
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -3776,6 +4137,18 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+app.notFound(async (c) => {
+  const url = new URL(c.req.url);
+  if (isBlogHost(url) && /^\/[a-z0-9][a-z0-9-]*$/i.test(url.pathname)) {
+    return renderBlogPostResponse(c, url.pathname.slice(1));
+  }
+  const notFoundPage = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
+  return new Response(notFoundPage.body, {
+    status: 404,
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+});
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -3783,7 +4156,7 @@ export default {
       url.hostname = "ugadocs.dev";
       return Response.redirect(url.toString(), 301);
     }
-    if (url.pathname === "/mcp" || url.pathname.startsWith("/mcp/")) {
+    if (!isDocsHost(url) && (url.pathname === "/mcp" || url.pathname.startsWith("/mcp/"))) {
       if (request.method === "OPTIONS") {
         return new Response(null, {
           status: 204,

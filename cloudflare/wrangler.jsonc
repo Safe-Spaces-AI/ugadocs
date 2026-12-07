@@ -4,11 +4,12 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
-  // Custom domains (ugadocs.dev, www.ugadocs.dev) are attached to this Worker in the
-  // Cloudflare Dashboard (Workers & Pages > ugadocs > Settings > Domains & Routes).
-  // To manage them from this file instead, add:
-  //   "routes": [{ "pattern": "ugadocs.dev", "custom_domain": true },
-  //              { "pattern": "www.ugadocs.dev", "custom_domain": true }]
+  "routes": [
+    { "pattern": "ugadocs.dev", "custom_domain": true },
+    { "pattern": "www.ugadocs.dev", "custom_domain": true },
+    { "pattern": "docs.ugadocs.dev", "custom_domain": true },
+    { "pattern": "blog.ugadocs.dev", "custom_domain": true }
+  ],
   "observability": {
     "enabled": true,
     "logs": {
@@ -24,7 +25,7 @@
     "directory": "./dist/public",
     "binding": "ASSETS",
     "html_handling": "none",
-    "not_found_handling": "404-page",
+    "not_found_handling": "none",
     "run_worker_first": [
       "/",
       "/signin",
@@ -35,6 +36,7 @@
       "/self-hosting",
       "/demo",
       "/contact",
+      "/openapi",
       "/read/*",
       "/api/*",
       "/mcp",
@@ -111,7 +113,7 @@
     "ECOSYSTEM_NAME": "Ugadocs Agentic Ecosystem",
     "ECOSYSTEM_VERSION": "2.0.0",
     "AI_DEFAULT_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
-    "ALLOWED_ORIGINS": "https://ugadocs.dev,https://www.ugadocs.dev",
+    "ALLOWED_ORIGINS": "https://ugadocs.dev,https://www.ugadocs.dev,https://docs.ugadocs.dev,https://blog.ugadocs.dev",
     "REQUIRE_AUTH": "true",
     "EMAIL_FROM": "amanya@ugadocs.dev",
     "EMAIL_FROM_NAME": "UgaDocs"

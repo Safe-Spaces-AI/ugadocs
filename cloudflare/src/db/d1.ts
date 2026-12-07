@@ -268,6 +268,27 @@ export interface OrganizationMemberRow {
   created_at: string;
 }
 
+export interface ProductReviewRow {
+  id: string;
+  author_name: string;
+  author_email: string;
+  rating: number;
+  review_text: string;
+  status: "approved" | "flagged" | "hidden";
+  created_at: string;
+}
+
+export interface NewsletterSubscriberRow {
+  id: string;
+  email: string;
+  name: string | null;
+  source: "newsletter" | "review" | "signup" | "admin";
+  unsubscribe_token: string;
+  status: "active" | "unsubscribed";
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AuditRow {
   id: string;
   workspace_id: string | null;
@@ -2050,6 +2071,125 @@ export class D1Store {
       topPaths,
       daily: rows.map((r) => ({ day: r.day_utc, eventName: r.event_name, path: r.path, count: Number(r.count ?? 0) })),
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Product Reviews (public display hides emails; admin can delete vulgar items)
+  // & Newsletter Subscribers (notified from newsletter@ugadocs.dev)
+  // -------------------------------------------------------------------------
+
+  async upsertNewsletterSubscriber(input: {
+    email: string;
+    name?: string | null;
+    source: NewsletterSubscriberRow["source"];
+  }): Promise<NewsletterSubscriberRow> {
+    const email = input.email.trim().toLowerCase().slice(0, 120);
+    if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      throw new Error("A valid email address is required.");
+    }
+    const now = new Date().toISOString();
+    const existing = await this.one<NewsletterSubscriberRow>(
+      "SELECT * FROM newsletter_subscribers WHERE email = ? LIMIT 1",
+      email,
+    );
+    if (existing) {
+      await this.stmt(
+        "UPDATE newsletter_subscribers SET name = COALESCE(?, name), status = 'active', updated_at = ? WHERE id = ?",
+        input.name?.trim().slice(0, 80) || null,
+        now,
+        existing.id,
+      ).run();
+      return (await this.one<NewsletterSubscriberRow>("SELECT * FROM newsletter_subscribers WHERE id = ? LIMIT 1", existing.id))!;
+    }
+    const id = randomId("sub", 10);
+    const unsubToken = randomId("unsub", 20);
+    await this.stmt(
+      `INSERT INTO newsletter_subscribers (id, email, name, source, unsubscribe_token, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
+      id,
+      email,
+      input.name?.trim().slice(0, 80) || null,
+      input.source,
+      unsubToken,
+      now,
+      now,
+    ).run();
+    return (await this.one<NewsletterSubscriberRow>("SELECT * FROM newsletter_subscribers WHERE id = ? LIMIT 1", id))!;
+  }
+
+  async unsubscribeNewsletterByToken(token: string): Promise<boolean> {
+    const res = await this.stmt(
+      "UPDATE newsletter_subscribers SET status = 'unsubscribed', updated_at = ? WHERE unsubscribe_token = ? AND status = 'active'",
+      new Date().toISOString(),
+      token.trim(),
+    ).run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  listNewsletterSubscribers(onlyActive = true, limit = 500): Promise<NewsletterSubscriberRow[]> {
+    return this.all<NewsletterSubscriberRow>(
+      onlyActive
+        ? "SELECT * FROM newsletter_subscribers WHERE status = 'active' ORDER BY created_at DESC LIMIT ?"
+        : "SELECT * FROM newsletter_subscribers ORDER BY created_at DESC LIMIT ?",
+      Math.max(1, Math.min(1000, limit)),
+    );
+  }
+
+  async createProductReview(input: {
+    authorName: string;
+    authorEmail: string;
+    rating?: number;
+    reviewText: string;
+    flagged?: boolean;
+  }): Promise<ProductReviewRow> {
+    const id = randomId("rev", 10);
+    const now = new Date().toISOString();
+    const authorName = input.authorName.trim().slice(0, 80);
+    const authorEmail = input.authorEmail.trim().toLowerCase().slice(0, 120);
+    const reviewText = input.reviewText.trim().slice(0, 1000);
+    const rating = Math.max(1, Math.min(5, Math.round(Number(input.rating ?? 5) || 5)));
+    if (authorName.length < 2) throw new Error("Please enter your name (at least 2 characters).");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(authorEmail)) throw new Error("Please enter a valid email address.");
+    if (reviewText.length < 5) throw new Error("Please write a short review (at least 5 characters).");
+    const status: ProductReviewRow["status"] = input.flagged ? "flagged" : "approved";
+    await this.stmt(
+      `INSERT INTO product_reviews (id, author_name, author_email, rating, review_text, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      authorName,
+      authorEmail,
+      rating,
+      reviewText,
+      status,
+      now,
+    ).run();
+    // Always capture email into newsletter_subscribers (hidden from public reviews!)
+    await this.upsertNewsletterSubscriber({ email: authorEmail, name: authorName, source: "review" }).catch(() => undefined);
+    return (await this.one<ProductReviewRow>("SELECT * FROM product_reviews WHERE id = ? LIMIT 1", id))!;
+  }
+
+  listPublicProductReviews(limit = 12): Promise<Array<{ id: string; author_name: string; rating: number; review_text: string; created_at: string }>> {
+    return this.all(
+      "SELECT id, author_name, rating, review_text, created_at FROM product_reviews WHERE status = 'approved' ORDER BY created_at DESC LIMIT ?",
+      Math.max(1, Math.min(50, limit)),
+    );
+  }
+
+  listAllProductReviewsForAdmin(limit = 200): Promise<ProductReviewRow[]> {
+    return this.all<ProductReviewRow>(
+      "SELECT * FROM product_reviews ORDER BY CASE status WHEN 'flagged' THEN 0 ELSE 1 END, created_at DESC LIMIT ?",
+      Math.max(1, Math.min(500, limit)),
+    );
+  }
+
+  async updateProductReviewStatus(id: string, status: ProductReviewRow["status"]): Promise<boolean> {
+    const res = await this.stmt("UPDATE product_reviews SET status = ? WHERE id = ?", status, id).run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async deleteProductReview(id: string): Promise<boolean> {
+    const res = await this.stmt("DELETE FROM product_reviews WHERE id = ?", id).run();
+    return (res.meta?.changes ?? 0) > 0;
   }
 
   async importAudit(row: AuditRow): Promise<boolean> {

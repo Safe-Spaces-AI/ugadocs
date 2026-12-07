@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { renderBlogIndexPage } from "../src/cms.ts";
 import { D1Store } from "../src/db/d1.ts";
 import { extractPlaceholders } from "../src/fields.ts";
-import { renderEmailVerificationEmail, renderPasswordResetEmail } from "../src/mail.ts";
+import { renderEmailVerificationEmail, renderNewsletterNotificationEmail, renderPasswordResetEmail } from "../src/mail.ts";
 import { DOCUMENT_TEMPLATES } from "../src/templates.ts";
 import { SqliteD1 } from "./helpers/d1-sqlite.ts";
 
@@ -103,7 +103,15 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     expect(contactHtml).not.toContain("joronimoamanya@gmail.com");
     expect(contactHtml).toContain("/api/v1/contact");
 
-    for (const page of ["landing.html", "features.html", "solutions.html", "demo.html", "mcp-docs.html", "self-hosting.html"]) {
+    expect(landingHtml).toContain("https://docs.ugadocs.dev/features");
+    expect(landingHtml).toContain("https://docs.ugadocs.dev/self-hosting");
+    expect(landingHtml).toContain("https://docs.ugadocs.dev/mcp");
+    expect(landingHtml).toContain("https://docs.ugadocs.dev/");
+    expect(landingHtml).toContain("https://blog.ugadocs.dev/");
+    expect(landingHtml).toContain("/api/v1/reviews");
+    expect(landingHtml).toContain("/api/v1/newsletter/subscribe");
+
+    for (const page of ["features.html", "solutions.html", "demo.html", "mcp-docs.html", "self-hosting.html"]) {
       const html = fs.readFileSync(path.join(publicDir, page), "utf8");
       expect(html, `${page} should declare canonical URL`).toContain('rel="canonical"');
       for (const route of ["/features", "/self-hosting", "/mcp-docs", "/docs", "/blog", "/editor.html"]) {
@@ -221,5 +229,61 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     expect(summary.totalsByEvent.page_view).toBe(2);
     expect(summary.totalsByEvent.doc_shared).toBe(1);
     expect(summary.topPaths[0]).toEqual({ path: "/", count: 2 });
+  });
+
+  it("supports moderated product reviews (hiding reviewer emails) and newsletter@ugadocs.dev notifications", async () => {
+    const sqlite = new SqliteD1();
+    const store = new D1Store(sqlite as unknown as D1Database);
+
+    // 1. Approved review is visible publicly WITHOUT email, and enrolls email in newsletter
+    const good = await store.createProductReview({
+      authorName: "Grace Nambi",
+      authorEmail: "grace@example.ug",
+      rating: 5,
+      reviewText: "Fast, clean, and works smoothly with our Word documents.",
+      flagged: false,
+    });
+    // 2. Flagged vulgar review is hidden from public list until moderated/deleted
+    const bad = await store.createProductReview({
+      authorName: "Troll",
+      authorEmail: "troll@example.com",
+      rating: 1,
+      reviewText: "This is bullshit.",
+      flagged: true,
+    });
+
+    const publicReviews = await store.listPublicProductReviews(10);
+    expect(publicReviews.length).toBe(1);
+    expect(publicReviews[0].id).toBe(good.id);
+    expect(publicReviews[0].author_name).toBe("Grace Nambi");
+    expect("author_email" in publicReviews[0]).toBe(false);
+
+    // 3. Admin sees both reviews and can delete vulgar ones permanently
+    const adminReviews = await store.listAllProductReviewsForAdmin(10);
+    expect(adminReviews.length).toBe(2);
+    expect(await store.deleteProductReview(bad.id)).toBe(true);
+    expect((await store.listAllProductReviewsForAdmin(10)).length).toBe(1);
+
+    // 4. Reviewer email is stored in newsletter_subscribers and can unsubscribe via token
+    const subscribers = await store.listNewsletterSubscribers(true, 50);
+    const graceSub = subscribers.find((s) => s.email === "grace@example.ug");
+    expect(graceSub).toBeTruthy();
+    expect(graceSub?.source).toBe("review");
+    expect(await store.unsubscribeNewsletterByToken(graceSub!.unsubscribe_token)).toBe(true);
+    expect((await store.listNewsletterSubscribers(true, 50)).find((s) => s.email === "grace@example.ug")).toBeUndefined();
+
+    // 5. Branded newsletter notification email uses newsletter@ugadocs.dev, UgaDocs logo, and zero em-dashes
+    const mail = renderNewsletterNotificationEmail({
+      kind: "changelog",
+      title: "Subdomains & Reviews Release",
+      summary: "Docs and blog now live on dedicated subdomains.",
+      url: "https://blog.ugadocs.dev/changelog",
+      unsubscribeUrl: "https://ugadocs.dev/api/v1/newsletter/unsubscribe?token=tok123",
+    });
+    expect(mail.html).toContain("https://ugadocs.dev/brand-icon.png");
+    expect(mail.html).toContain("newsletter@ugadocs.dev");
+    expect(mail.html).toContain("unsubscribe?token=tok123");
+    expect(mail.html).not.toContain("\u2014");
+    expect(mail.text).not.toContain("\u2014");
   });
 });
