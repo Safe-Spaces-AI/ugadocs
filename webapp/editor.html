@@ -362,6 +362,7 @@
                     data-chrome-mode="ribbon" aria-checked="true" tabindex="0">Ribbon</button>
           </div>
           <span class="ug-hdr-sep" aria-hidden="true"></span>
+          <button id="ugCloudSaveBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Save to UgaDocs Cloud (auto-saves every 15s)" hidden><span class="ms" aria-hidden="true" style="font-size:15px;">cloud_done</span><span id="ugCloudSaveLabel">Saved</span></button>
           <button id="ugEditorShareBtn" class="ug-hdr-btn ug-hdr-btn-primary" type="button" title="Share this document by email or domain"><span class="ms" aria-hidden="true" style="font-size:15px;">share</span><span>Share</span></button>
           <input id="file" type="file" accept=".docx,.odt,.rtf,.pdf,.json,.txt,.md,.markdown,.html,.htm,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,text/rtf,application/pdf,application/json,text/plain,text/markdown,text/html" hidden />
           <select data-i18n-title="ui.saveFormat.title" data-i18n-label="ui.saveFormat.label" id="saveFormat" class="save-format" aria-label="Save format" title="Save format" disabled hidden></select>
@@ -5450,11 +5451,71 @@
             const data = res.ok ? await res.json() : null;
             if (!data?.principal || data.principal.kind === "anonymous") {
               banner.hidden = false;
+            } else {
+              initCloudAutoSave(headers, data);
             }
           } catch {
             banner.hidden = false;
           }
-        })();
+                })();
+
+        function initCloudAutoSave(authHeaders, meData) {
+          const saveBtn = document.getElementById("ugCloudSaveBtn");
+          const saveLbl = document.getElementById("ugCloudSaveLabel");
+          if (!saveBtn || !saveLbl) return;
+          saveBtn.hidden = false;
+          let lastSavedSnapshot = null;
+          let saving = false;
+
+          async function saveNow(force) {
+            const api = window.__ugadocsEditorApi;
+            if (saving || !api || !api.isLoaded()) return;
+            const titleEl = document.getElementById("docTitle");
+            const title = (titleEl && titleEl.value && titleEl.value.trim()) || "Untitled Document";
+            const content = api.getTextContent() || "";
+            const snapshot = title + "\n---\n" + content;
+            if (!force && snapshot === lastSavedSnapshot) return;
+            saving = true;
+            saveLbl.textContent = "Saving...";
+            try {
+              const headers = { "Content-Type": "application/json", ...authHeaders };
+              const params = new URLSearchParams(window.location.search);
+              let docId = params.get("document") || "";
+              if (docId && /^doc_[a-zA-Z0-9_-]+$/.test(docId)) {
+                const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId), {
+                  method: "PATCH", headers, credentials: "include",
+                  body: JSON.stringify({ title, content }),
+                });
+                if (!res.ok) throw new Error("Save failed");
+              } else {
+                const wsId = meData?.workspaces?.[0]?.id || "default";
+                const res = await fetch("/api/v1/documents?workspaceId=" + encodeURIComponent(wsId), {
+                  method: "POST", headers, credentials: "include",
+                  body: JSON.stringify({ title, content }),
+                });
+                const created = await res.json();
+                if (!res.ok || !created?.document?.id) throw new Error("Create failed");
+                docId = created.document.id;
+                const nextUrl = "/editor.html?room=" + encodeURIComponent(created.document.roomId || docId) + "&document=" + encodeURIComponent(docId);
+                window.history.replaceState({}, "", nextUrl);
+              }
+              lastSavedSnapshot = snapshot;
+              saveLbl.textContent = "Saved";
+            } catch {
+              saveLbl.textContent = "Retry Save";
+            } finally {
+              saving = false;
+            }
+          }
+
+          saveBtn.addEventListener("click", () => saveNow(true));
+          window.addEventListener("keydown", (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+              saveNow(true);
+            }
+          });
+          setInterval(() => { saveNow(false); }, 15000);
+        }
       })();
     </script>
   </body>

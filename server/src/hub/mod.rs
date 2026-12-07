@@ -4,6 +4,7 @@
 //! WebSocket relay multiplexing, and AI provider proxy.
 
 pub mod ai;
+pub mod auth_tokens;
 pub mod backup;
 pub mod crypto;
 pub mod email;

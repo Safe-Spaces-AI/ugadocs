@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { renderBlogIndexPage } from "../src/cms.ts";
 import { D1Store } from "../src/db/d1.ts";
 import { extractPlaceholders } from "../src/fields.ts";
+import { renderEmailVerificationEmail, renderPasswordResetEmail } from "../src/mail.ts";
 import { DOCUMENT_TEMPLATES } from "../src/templates.ts";
 import { SqliteD1 } from "./helpers/d1-sqlite.ts";
 
@@ -154,5 +155,54 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     const tampered = await store.verifyWorkspaceAuditChain("ws_1");
     expect(tampered.valid).toBe(false);
     expect(tampered.brokenAtId).toBe(a1);
+  });
+
+  it("enforces 10-minute single-use email verification and password reset tokens with branded UgaDocs logo emails", async () => {
+    const sqlite = new SqliteD1();
+    const store = new D1Store(sqlite as unknown as D1Database);
+    const now = new Date().toISOString();
+    await sqlite
+      .prepare(
+        `INSERT INTO users (id, email, name, initials, color, role, platform_role, status, password_hash, password_salt, password_scheme, created_at)
+         VALUES ('usr_v1', 'new@org.ug', 'Amanya', 'AM', '#176b45', 'owner', 'user', 'active', 'h1', 's1', 'pbkdf2', ?)`,
+      )
+      .bind(now)
+      .run();
+
+    // 1. Branded emails include UgaDocs logo, Ugandan flag ribbon, amanya@ugadocs.dev, and 10-minute notice
+    const verifyMail = renderEmailVerificationEmail({
+      recipientName: "Amanya",
+      recipientEmail: "new@org.ug",
+      activationUrl: "https://ugadocs.dev/verify-email?token=abc",
+    });
+    expect(verifyMail.html).toContain("https://ugadocs.dev/brand-icon.png");
+    expect(verifyMail.html).toContain("amanya@ugadocs.dev");
+    expect(verifyMail.html).toContain("10 minutes");
+    expect(verifyMail.html).toContain("#fcdc04");
+
+    const resetMail = renderPasswordResetEmail({
+      recipientName: "Amanya",
+      recipientEmail: "new@org.ug",
+      resetUrl: "https://ugadocs.dev/signin?reset=xyz",
+    });
+    expect(resetMail.html).toContain("https://ugadocs.dev/brand-icon.png");
+    expect(resetMail.html).toContain("amanya@ugadocs.dev");
+    expect(resetMail.html).toContain("10 minutes");
+
+    // 2. Email verification token: works once, second tap fails immediately ("used")
+    const { rawToken } = await store.createAuthActionToken({ userId: "usr_v1", purpose: "email_verify" });
+    const firstTap = await store.consumeAuthActionToken(rawToken, "email_verify");
+    expect(firstTap).toEqual({ ok: true, userId: "usr_v1" });
+    await store.markUserEmailVerified("usr_v1");
+    const verifiedUser = await store.getUserById("usr_v1");
+    expect(verifiedUser?.email_verified_at).toBeTruthy();
+
+    const secondTap = await store.consumeAuthActionToken(rawToken, "email_verify");
+    expect(secondTap).toEqual({ ok: false, reason: "used" });
+
+    // 3. Expired token (> 10 minutes) fails immediately ("expired")
+    const { rawToken: resetTok } = await store.createAuthActionToken({ userId: "usr_v1", purpose: "password_reset" });
+    const expiredTap = await store.consumeAuthActionToken(resetTok, "password_reset", Date.now() + 11 * 60 * 1000);
+    expect(expiredTap).toEqual({ ok: false, reason: "expired" });
   });
 });

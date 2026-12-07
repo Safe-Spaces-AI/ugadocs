@@ -28,6 +28,7 @@
     "run_worker_first": [
       "/",
       "/signin",
+      "/verify-email",
       "/features",
       "/solutions",
       "/mcp-docs",
@@ -111,8 +112,8 @@
     "AI_DEFAULT_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
     "ALLOWED_ORIGINS": "https://ugadocs.dev,https://www.ugadocs.dev",
     "REQUIRE_AUTH": "true",
-    "EMAIL_FROM": "invites@ugadocs.dev",
-    "EMAIL_FROM_NAME": "Ugadocs"
+    "EMAIL_FROM": "amanya@ugadocs.dev",
+    "EMAIL_FROM_NAME": "UgaDocs"
   },
   "previews": {}
 }

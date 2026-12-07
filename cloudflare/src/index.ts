@@ -46,6 +46,8 @@ import { DocumentsService, type LegacyDocumentStore } from "./documents/service.
 import { buildError, classifyAiError } from "./errors.ts";
 import {
   renderDocumentDeliveryEmail,
+  renderEmailVerificationEmail,
+  renderPasswordResetEmail,
   renderTeamInviteEmail,
   renderTeamJoinedEmail,
   renderTestMailEmail,
@@ -62,6 +64,7 @@ import {
   checkRateLimit,
   constantTimeEqual,
   extractBearerToken,
+  hashPassword,
   hasScope,
   randomId,
   resolveCorsOrigin,
@@ -816,13 +819,53 @@ app.post("/api/auth/register", async (c) => {
       inviteToken: body.inviteToken,
     });
     setSessionCookie(c, res.token);
+
+    // Send sign-up email verification ONLY on registration (10-min single-use link from amanya@ugadocs.dev)
+    let verificationSent = false;
+    try {
+      const origin = new URL(c.req.url).origin;
+      const { rawToken } = await store(c.env).createAuthActionToken({
+        userId: res.user.id,
+        purpose: "email_verify",
+        ttlMs: 10 * 60 * 1000,
+      });
+      const activationUrl = `${origin}/verify-email?token=${encodeURIComponent(rawToken)}`;
+      const emailPayload = renderEmailVerificationEmail({
+        recipientName: res.user.name,
+        recipientEmail: res.user.email,
+        activationUrl,
+        expiresMinutes: 10,
+      });
+      const mailRes = await sendMail(
+        {
+          provider: "cloudflare",
+          fromEmail: c.env.EMAIL_FROM || "amanya@ugadocs.dev",
+          fromName: c.env.EMAIL_FROM_NAME || "UgaDocs",
+        },
+        {
+          to: [res.user.email],
+          subject: emailPayload.subject,
+          text: emailPayload.text,
+          html: emailPayload.html,
+        },
+        fetch,
+        c.env.EMAIL,
+      );
+      verificationSent = mailRes.delivered;
+    } catch {}
+
     await store(c.env)
       .recordAudit({
         workspaceId: res.workspace.id,
         actorUserId: res.user.id,
         actorLabel: res.user.name,
         action: "auth.registered",
-        detail: { email: res.user.email, accountType: body.accountType || "individual", workspaceId: res.workspace.id },
+        detail: {
+          email: res.user.email,
+          accountType: body.accountType || "individual",
+          workspaceId: res.workspace.id,
+          verificationSent,
+        },
         ip: clientIp(c.req.raw),
       })
       .catch(() => undefined);
@@ -830,6 +873,8 @@ app.post("/api/auth/register", async (c) => {
       {
         user: res.user,
         token: res.token,
+        verificationSent,
+        verificationExpiresInMinutes: 10,
         workspace: serializeWorkspace(res.workspace),
         workspaces: res.workspaces.map(serializeWorkspace),
       },
@@ -838,6 +883,199 @@ app.post("/api/auth/register", async (c) => {
   } catch (err) {
     return c.json({ error: { code: "register_failed", message: err instanceof Error ? err.message : String(err) } }, 400);
   }
+});
+
+function renderAuthActionHtml(title: string, heading: string, message: string, ok: boolean): string {
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${esc(title)} | UgaDocs</title>
+  <link rel="icon" href="/opendoc-mark.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/site.css" />
+  <script src="/site.js"></script>
+</head>
+<body>
+  <div class="ug-ribbon" aria-hidden="true"></div>
+  <main style="min-height:92vh;display:grid;place-items:center;padding:24px;">
+    <section class="card" style="max-width:460px;width:100%;text-align:center;padding:36px 28px;">
+      <img src="/brand-icon.png" alt="UgaDocs" width="44" height="44" style="border-radius:10px;margin-bottom:14px;" />
+      <div class="eyebrow" style="${ok ? "" : "background:var(--danger-soft);color:var(--danger);"}">${ok ? "Email Verified" : "Activation Notice"}</div>
+      <h1 style="font-size:1.55rem;margin-bottom:10px;">${esc(heading)}</h1>
+      <p style="margin-bottom:24px;color:var(--muted);">${esc(message)}</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <a class="btn btn-primary" href="${ok ? "/workspace.html" : "/signin"}">${ok ? "Continue to UgaDocs" : "Go to Sign in"}</a>
+        <a class="btn btn-secondary" href="/">Back Home</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>`;
+}
+
+app.get("/verify-email", async (c) => {
+  const token = (c.req.query("token") || "").trim();
+  if (!token) {
+    return c.html(
+      renderAuthActionHtml(
+        "Missing Activation Link",
+        "Activation link is incomplete",
+        "Please open the full activation link from your UgaDocs sign-up email.",
+        false,
+      ),
+      400,
+    );
+  }
+  const db = store(c.env);
+  const result = await db.consumeAuthActionToken(token, "email_verify");
+  if (!result.ok) {
+    const msg =
+      result.reason === "used"
+        ? "This activation link has already been used. Sign in to continue."
+        : result.reason === "expired"
+          ? "This activation link expired after 10 minutes. Sign in to request a fresh link."
+          : "This activation link is invalid.";
+    return c.html(renderAuthActionHtml("Activation Link Unavailable", "Could not activate account", msg, false), 400);
+  }
+  await db.markUserEmailVerified(result.userId);
+  return c.html(
+    renderAuthActionHtml(
+      "Account Activated",
+      "Your email is verified",
+      "Your UgaDocs account is now active. This single-use activation link has been invalidated.",
+      true,
+    ),
+  );
+});
+
+app.post("/api/auth/verify-email", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { token?: string };
+  const token = (body.token || "").trim();
+  if (!token) return c.json({ error: { code: "bad_request", message: "Verification token is required." } }, 400);
+  const db = store(c.env);
+  const result = await db.consumeAuthActionToken(token, "email_verify");
+  if (!result.ok) {
+    const message =
+      result.reason === "used"
+        ? "Activation link has already been used."
+        : result.reason === "expired"
+          ? "Activation link expired (10-minute limit)."
+          : "Invalid activation token.";
+    return c.json({ error: { code: `token_${result.reason}`, message } }, 400);
+  }
+  await db.markUserEmailVerified(result.userId);
+  return c.json({ verified: true });
+});
+
+app.post("/api/auth/resend-verification", async (c) => {
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env).consumeDistributedRateLimit(`auth:resend:${ip}`, 5, 60_000).catch(() => checkRateLimit(ip, "auth"));
+  if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many verification requests. Please wait a minute." } }, 429);
+  const gate = await requireIdentity(c.req.raw, c.env, "auth");
+  if (!gate.ok) return gate.response;
+  const db = store(c.env);
+  const user = await db.getUserById(gate.principal.id);
+  if (!user) return c.json({ error: { code: "not_found", message: "Account not found." } }, 404);
+  if (user.email_verified_at) return c.json({ alreadyVerified: true, sent: false });
+  const origin = new URL(c.req.url).origin;
+  const { rawToken } = await db.createAuthActionToken({
+    userId: user.id,
+    purpose: "email_verify",
+    ttlMs: 10 * 60 * 1000,
+  });
+  const activationUrl = `${origin}/verify-email?token=${encodeURIComponent(rawToken)}`;
+  const emailPayload = renderEmailVerificationEmail({
+    recipientName: user.name,
+    recipientEmail: user.email,
+    activationUrl,
+    expiresMinutes: 10,
+  });
+  const mailRes = await sendMail(
+    {
+      provider: "cloudflare",
+      fromEmail: c.env.EMAIL_FROM || "amanya@ugadocs.dev",
+      fromName: c.env.EMAIL_FROM_NAME || "UgaDocs",
+    },
+    { to: [user.email], subject: emailPayload.subject, text: emailPayload.text, html: emailPayload.html },
+    fetch,
+    c.env.EMAIL,
+  );
+  return c.json({ sent: mailRes.delivered, expiresInMinutes: 10 });
+});
+
+app.post("/api/auth/forgot-password", async (c) => {
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env).consumeDistributedRateLimit(`auth:forgot:${ip}`, 6, 60_000).catch(() => checkRateLimit(ip, "auth"));
+  if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many reset requests. Please wait." } }, 429);
+  const body = (await c.req.json().catch(() => ({}))) as { email?: string };
+  const email = (body.email || "").trim().toLowerCase();
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return c.json({ error: { code: "bad_request", message: "Enter a valid email address." } }, 400);
+  }
+  const db = store(c.env);
+  const user = await authService(c.env).findUserByEmail(email);
+  if (user && user.status === "active") {
+    try {
+      const origin = new URL(c.req.url).origin;
+      const { rawToken } = await db.createAuthActionToken({
+        userId: user.id,
+        purpose: "password_reset",
+        ttlMs: 10 * 60 * 1000,
+      });
+      const resetUrl = `${origin}/signin?reset=${encodeURIComponent(rawToken)}`;
+      const emailPayload = renderPasswordResetEmail({
+        recipientName: user.name,
+        recipientEmail: user.email,
+        resetUrl,
+        expiresMinutes: 10,
+      });
+      await sendMail(
+        {
+          provider: "cloudflare",
+          fromEmail: c.env.EMAIL_FROM || "amanya@ugadocs.dev",
+          fromName: c.env.EMAIL_FROM_NAME || "UgaDocs",
+        },
+        { to: [user.email], subject: emailPayload.subject, text: emailPayload.text, html: emailPayload.html },
+        fetch,
+        c.env.EMAIL,
+      );
+    } catch {}
+  }
+  return c.json({
+    ok: true,
+    expiresInMinutes: 10,
+    message: "If an account exists for that email, a 10-minute single-use password reset link has been sent from amanya@ugadocs.dev.",
+  });
+});
+
+app.post("/api/auth/reset-password", async (c) => {
+  const ip = clientIp(c.req.raw);
+  const rl = await store(c.env).consumeDistributedRateLimit(`auth:reset:${ip}`, 10, 60_000).catch(() => checkRateLimit(ip, "auth"));
+  if (!rl.allowed) return c.json({ error: { code: "rate_limited", message: "Too many reset attempts. Please wait." } }, 429);
+  const body = (await c.req.json().catch(() => ({}))) as { token?: string; password?: string };
+  const token = (body.token || "").trim();
+  const password = body.password || "";
+  if (!token) return c.json({ error: { code: "bad_request", message: "Reset token is required." } }, 400);
+  if (password.length < 10) {
+    return c.json({ error: { code: "weak_password", message: "New password must be at least 10 characters long." } }, 400);
+  }
+  const db = store(c.env);
+  const consumed = await db.consumeAuthActionToken(token, "password_reset");
+  if (!consumed.ok) {
+    const message =
+      consumed.reason === "used"
+        ? "This password reset link has already been used."
+        : consumed.reason === "expired"
+          ? "This password reset link expired after 10 minutes. Request a new one."
+          : "Invalid password reset link.";
+    return c.json({ error: { code: `token_${consumed.reason}`, message } }, 400);
+  }
+  const hashed = await hashPassword(password);
+  await db.updateUserPasswordAndRevokeSessions(consumed.userId, hashed.hash, hashed.salt);
+  return c.json({ ok: true, message: "Password updated. You can now sign in with your new password." });
 });
 
 app.post("/api/auth/login", async (c) => {

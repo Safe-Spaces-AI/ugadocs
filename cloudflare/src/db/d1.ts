@@ -29,6 +29,17 @@ export interface UserRow {
   created_at: string;
   last_login_at: string | null;
   updated_at: string | null;
+  email_verified_at?: string | null;
+}
+
+export interface AuthActionTokenRow {
+  id: string;
+  user_id: string;
+  purpose: "email_verify" | "password_reset";
+  token_hash: string;
+  expires_at: string;
+  used_at: string | null;
+  created_at: string;
 }
 
 export interface SessionRow {
@@ -1892,6 +1903,101 @@ export class D1Store {
       resetAt,
       retryAfterSec: allowed ? 0 : Math.max(1, Math.ceil((resetAt - now) / 1000)),
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Sign-up Email Verification & Password Reset (10-minute single-use tokens)
+  // -------------------------------------------------------------------------
+
+  async createAuthActionToken(input: {
+    userId: string;
+    purpose: "email_verify" | "password_reset";
+    ttlMs?: number;
+  }): Promise<{ id: string; rawToken: string; expiresAt: string }> {
+    const ttlMs = input.ttlMs ?? 10 * 60 * 1000; // 10 minutes default
+    const id = randomId("atk", 10);
+    const rawToken = randomId(input.purpose === "email_verify" ? "ugv" : "ugr", 24);
+    const tokenHash = await sha256Hex(rawToken);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlMs).toISOString();
+    // Invalidate any prior unused tokens for the same user + purpose so only the latest link works
+    await this.db.batch([
+      this.stmt(
+        "UPDATE auth_action_tokens SET used_at = ? WHERE user_id = ? AND purpose = ? AND used_at IS NULL",
+        now.toISOString(),
+        input.userId,
+        input.purpose,
+      ),
+      this.stmt(
+        `INSERT INTO auth_action_tokens (id, user_id, purpose, token_hash, expires_at, used_at, created_at)
+         VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+        id,
+        input.userId,
+        input.purpose,
+        tokenHash,
+        expiresAt,
+        now.toISOString(),
+      ),
+    ]);
+    return { id, rawToken, expiresAt };
+  }
+
+  /**
+   * Atomically consumes a 10-minute single-use token. Once tapped, `used_at` is set
+   * so any second tap fails immediately.
+   */
+  async consumeAuthActionToken(
+    rawToken: string,
+    expectedPurpose: "email_verify" | "password_reset",
+    nowMs = Date.now(),
+  ): Promise<{ ok: true; userId: string } | { ok: false; reason: "invalid" | "used" | "expired" }> {
+    const tokenHash = await sha256Hex(rawToken.trim());
+    const row = await this.one<AuthActionTokenRow>(
+      "SELECT * FROM auth_action_tokens WHERE token_hash = ? AND purpose = ? LIMIT 1",
+      tokenHash,
+      expectedPurpose,
+    );
+    if (!row) return { ok: false, reason: "invalid" };
+    if (row.used_at) return { ok: false, reason: "used" };
+    if (Date.parse(row.expires_at) <= nowMs) return { ok: false, reason: "expired" };
+    const nowIso = new Date(nowMs).toISOString();
+    const res = await this.stmt(
+      "UPDATE auth_action_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL",
+      nowIso,
+      row.id,
+    ).run();
+    if ((res.meta?.changes ?? 0) === 0) return { ok: false, reason: "used" };
+    return { ok: true, userId: row.user_id };
+  }
+
+  async markUserEmailVerified(userId: string): Promise<void> {
+    const now = new Date().toISOString();
+    await this.stmt(
+      "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?",
+      now,
+      now,
+      userId,
+    ).run();
+  }
+
+  async updateUserPasswordAndRevokeSessions(
+    userId: string,
+    passwordHash: string,
+    passwordSalt: string,
+    passwordScheme = "pbkdf2-sha256-100k",
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db.batch([
+      this.stmt(
+        "UPDATE users SET password_hash = ?, password_salt = ?, password_scheme = ?, updated_at = ? WHERE id = ?",
+        passwordHash,
+        passwordSalt,
+        passwordScheme,
+        now,
+        userId,
+      ),
+      this.stmt("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", now, userId),
+    ]);
   }
 
   async importAudit(row: AuditRow): Promise<boolean> {

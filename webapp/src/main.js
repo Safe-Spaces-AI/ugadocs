@@ -2000,7 +2000,18 @@ function updatePageNumber() {
 }
 
 const { boot, newBlankDocument, openBytes } = createFileOpen(ed);
-window.__ugadocsEditorApi = { newBlankDocument, openBytes };
+window.__ugadocsEditorApi = {
+  newBlankDocument,
+  openBytes,
+  isLoaded: () => Boolean(ed.doc),
+  getTextContent: () => {
+    try {
+      if (ed.doc && typeof ed.doc.plainText === "function") return ed.doc.plainText();
+      if (ed.doc && typeof ed.doc.saveText === "function") return new TextDecoder().decode(ed.doc.saveText());
+    } catch {}
+    return document.getElementById("a11yDocument")?.innerText || "";
+  },
+};
 window.dispatchEvent(new CustomEvent("ugadocs:editor-ready"));
 
 // Provision the host-owned named families in one bounded batch/repagination,

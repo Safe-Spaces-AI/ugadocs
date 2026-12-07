@@ -221,11 +221,16 @@ function wrapEmailLayout(title: string, preheader: string, bodyHtml: string): st
             <td style="height:4px;background:linear-gradient(90deg,#111111 0 33.33%,#fcdc04 33.33% 66.66%,#d90000 66.66% 100%);font-size:0;line-height:0;">&nbsp;</td>
           </tr>
           <tr>
-            <td style="padding:24px 28px 14px;border-bottom:1px solid #eef2f0;">
+            <td style="padding:24px 28px 16px;border-bottom:1px solid #eef2f0;">
               <table role="presentation" cellpadding="0" cellspacing="0">
                 <tr>
-                  <td style="width:32px;height:32px;border-radius:8px;background-color:#176b45;color:#ffffff;font-weight:800;font-size:16px;text-align:center;vertical-align:middle;">U</td>
-                  <td style="padding-left:10px;font-weight:700;font-size:17px;color:#111915;letter-spacing:-0.02em;">Ugadocs</td>
+                  <td style="vertical-align:middle;">
+                    <img src="https://ugadocs.dev/brand-icon.png" alt="UgaDocs" width="34" height="34" style="display:block;border-radius:8px;border:0;" />
+                  </td>
+                  <td style="padding-left:12px;vertical-align:middle;">
+                    <span style="display:block;font-weight:800;font-size:18px;color:#111915;letter-spacing:-0.02em;line-height:1.1;">UgaDocs</span>
+                    <span style="display:block;font-size:11px;color:#5c6b63;margin-top:2px;">Sovereign Enterprise Docs</span>
+                  </td>
                 </tr>
               </table>
             </td>
@@ -237,8 +242,8 @@ function wrapEmailLayout(title: string, preheader: string, bodyHtml: string): st
           </tr>
           <tr>
             <td style="padding:18px 28px;background-color:#f8faf9;border-top:1px solid #eef2f0;font-size:12px;color:#5c6b63;line-height:1.5;">
-              Sent securely via Ugadocs &middot; <a href="https://ugadocs.dev" style="color:#176b45;text-decoration:none;">ugadocs.dev</a><br />
-              If you did not expect this message, you can safely ignore it.
+              Sent from <strong>amanya@ugadocs.dev</strong> via UgaDocs &middot; <a href="https://ugadocs.dev" style="color:#176b45;text-decoration:none;">ugadocs.dev</a><br />
+              If you did not request this message, you can safely ignore it.
             </td>
           </tr>
         </table>
@@ -371,5 +376,108 @@ export function renderTestMailEmail(workspaceName: string, provider: string): { 
     </p>
   `;
   const text = `Ugadocs Mail Verification\n\nThis test message confirms that "${workspaceName}" can deliver team invitations and document notifications using ${provider}.`;
+  return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
+}
+
+export function renderEmailVerificationEmail(params: {
+  recipientName: string;
+  recipientEmail: string;
+  activationUrl: string;
+  expiresMinutes?: number;
+}): { subject: string; html: string; text: string } {
+  const mins = params.expiresMinutes ?? 10;
+  const subject = "Activate your UgaDocs account";
+  const preheader = `Tap to verify ${params.recipientEmail}. This single-use link expires in ${mins} minutes.`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#176b45;">Account Activation</p>
+    <h1 style="margin:0 0 14px;font-size:22px;line-height:1.25;letter-spacing:-0.02em;color:#111915;">Verify your email, ${escapeHtml(params.recipientName)}</h1>
+    <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#2f3b35;">
+      Welcome to <strong>UgaDocs</strong>. Tap the button below to verify <strong>${escapeHtml(params.recipientEmail)}</strong> and activate your account.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
+      <tr>
+        <td style="border-radius:9px;background-color:#176b45;">
+          <a href="${escapeHtml(params.activationUrl)}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">Activate My Account</a>
+        </td>
+      </tr>
+    </table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#fffbeb;border:1px solid #f5d08a;border-radius:10px;margin:0 0 18px;">
+      <tr>
+        <td style="padding:12px 14px;font-size:13px;color:#78350f;line-height:1.5;">
+          <strong>Security notice:</strong> This activation link expires in <strong>${mins} minutes</strong> and becomes invalid immediately after you tap it.
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0 0 6px;font-size:12px;color:#5c6b63;">If the button does not work, copy and paste this link:</p>
+    <p style="margin:0;font-size:12px;word-break:break-all;font-family:monospace;background:#f4f6f5;padding:10px 12px;border-radius:8px;color:#2f3b35;">
+      ${escapeHtml(params.activationUrl)}
+    </p>
+  `;
+
+  const text = [
+    `Verify your UgaDocs account (${params.recipientEmail})`,
+    "",
+    `Hi ${params.recipientName},`,
+    "",
+    "Tap or open this link to activate your UgaDocs account:",
+    params.activationUrl,
+    "",
+    `This link is single-use and expires in ${mins} minutes.`,
+    "Sent from amanya@ugadocs.dev",
+  ].join("\n");
+
+  return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
+}
+
+export function renderPasswordResetEmail(params: {
+  recipientName: string;
+  recipientEmail: string;
+  resetUrl: string;
+  expiresMinutes?: number;
+}): { subject: string; html: string; text: string } {
+  const mins = params.expiresMinutes ?? 10;
+  const subject = "Reset your UgaDocs password";
+  const preheader = `Use this single-use link to reset your UgaDocs password. Expires in ${mins} minutes.`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#176b45;">Password Reset</p>
+    <h1 style="margin:0 0 14px;font-size:22px;line-height:1.25;letter-spacing:-0.02em;color:#111915;">Reset your password</h1>
+    <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#2f3b35;">
+      Hi <strong>${escapeHtml(params.recipientName)}</strong>, we received a request to reset the password for <strong>${escapeHtml(params.recipientEmail)}</strong>.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
+      <tr>
+        <td style="border-radius:9px;background-color:#176b45;">
+          <a href="${escapeHtml(params.resetUrl)}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">Reset Password</a>
+        </td>
+      </tr>
+    </table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#fffbeb;border:1px solid #f5d08a;border-radius:10px;margin:0 0 18px;">
+      <tr>
+        <td style="padding:12px 14px;font-size:13px;color:#78350f;line-height:1.5;">
+          <strong>Security notice:</strong> This reset link expires in <strong>${mins} minutes</strong>, works only once, and signs out all existing sessions once completed.
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0 0 6px;font-size:12px;color:#5c6b63;">If the button does not work, copy and paste this link:</p>
+    <p style="margin:0;font-size:12px;word-break:break-all;font-family:monospace;background:#f4f6f5;padding:10px 12px;border-radius:8px;color:#2f3b35;">
+      ${escapeHtml(params.resetUrl)}
+    </p>
+  `;
+
+  const text = [
+    `Reset your UgaDocs password (${params.recipientEmail})`,
+    "",
+    `Hi ${params.recipientName},`,
+    "",
+    "Open this link to choose a new password:",
+    params.resetUrl,
+    "",
+    `This link is single-use and expires in ${mins} minutes.`,
+    "If you did not request a password reset, you can safely ignore this email.",
+    "Sent from amanya@ugadocs.dev",
+  ].join("\n");
+
   return { subject, html: wrapEmailLayout(subject, preheader, bodyHtml), text };
 }
