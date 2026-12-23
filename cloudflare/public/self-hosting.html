@@ -165,6 +165,7 @@ npm run deploy</pre>
 
           <!-- 3. SELF-HOSTED RUST HUB -->
           <section id="docker" style="margin-bottom:44px;" data-tab-group>
+            <p>On a Linux VPS with Docker Compose, run the commands below on the server. Edit the credentials before starting the Hub. Keep port 8787 on loopback. Route your HTTPS domain through a reverse proxy to 127.0.0.1:8787 with WebSocket upgrades enabled for <code>/ws/rooms/</code>. Verify two signed-in browsers can edit a shared document and reopen it after a restart. Back up the persistent volume before upgrades.</p>
             <h2>3. Self-Hosted Rust Hub (Docker, Bare Metal, Kubernetes)</h2>
             <p>
               Run Ugadocs completely inside your own data centre, campus network, or air-gapped
@@ -186,10 +187,13 @@ npm run deploy</pre>
                 </div>
                 <pre id="cmd-docker">git clone https://github.com/Safe-Spaces-AI/ugadocs.git
 cd ugadocs
-cp deploy/.env.example .env
+umask 077
+cp -n deploy/.env.example .env
 # Edit UGADOCS_ADMIN_EMAIL and UGADOCS_ADMIN_PASSWORD (strong random secret)
 
 docker compose -f docker-compose.ugadocs.yml up --build -d
+docker compose -f docker-compose.ugadocs.yml ps
+curl -fsS http://127.0.0.1:8787/healthz
 # Hub: http://127.0.0.1:8787/hub | Editor: http://127.0.0.1:8787/editor.html</pre>
               </div>
             </div>
@@ -200,7 +204,8 @@ docker compose -f docker-compose.ugadocs.yml up --build -d
                   <span>Domestic S3 / MinIO Topology (Local Dev Simulation)</span>
                   <button class="copy-btn" type="button" data-copy-target="cmd-domestic">Copy</button>
                 </div>
-                <pre id="cmd-domestic">cp deploy/.env.example .env
+                <pre id="cmd-domestic">umask 077
+cp -n deploy/.env.example .env
 # Set unique credentials for UGADOCS_ADMIN_*, MINIO_KLA_*, and MINIO_JJA_*
 docker compose -f docker-compose.uganda-sovereign.yml up --build -d
 

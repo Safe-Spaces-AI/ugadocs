@@ -71,3 +71,18 @@ test("the engine is never reported ready while the failure card is waiting", asy
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(ready, false);
 });
+
+test("engine retries a temporary gateway failure once and respects Retry-After", async () => {
+  for (const [headers, expected] of [[{}, 2], [{ "Retry-After": "60" }, 1]]) {
+    let calls = 0;
+    const response = await fetchWithProgress("/engine.wasm", {
+      fetchImpl: async () => {
+        calls++;
+        return new Response("busy", { status: 503, headers });
+      },
+      onProgress: () => assert.fail("error bytes counted as engine data"),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(calls, expected);
+  }
+});

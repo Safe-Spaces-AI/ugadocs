@@ -70,7 +70,15 @@ export function progressFraction(loaded, total) {
  * @returns {Promise<Response>}
  */
 export async function fetchWithProgress(url, { onProgress, hint = null, fetchImpl = globalThis.fetch }) {
-  const response = await fetchImpl(url, { credentials: "same-origin" });
+  const request = () => fetchImpl(url, { credentials: "same-origin" });
+  let response = await request();
+  // Retry only a transient gateway failure before any engine bytes are consumed.
+  // A server-directed backoff stays under the existing manual retry UI.
+  if ([502, 503, 504].includes(response.status) && !response.headers.has("retry-after")) {
+    await response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    response = await request();
+  }
   if (!response.ok || !response.body || typeof TransformStream !== "function") return response;
   const total = progressTotal({
     hint,

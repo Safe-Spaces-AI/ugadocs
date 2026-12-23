@@ -267,6 +267,10 @@
         .about h1 { font-size: 1.25rem; }
         .topbar-links { gap: 12px; }
       }
+      @media (max-width: 900px) {
+        .topbar, .topbar-links, .card-head { flex-wrap: wrap; height: auto; }
+        .card, main { min-width: 0; overflow-wrap: anywhere; }
+      }
     </style>
   </head>
   <body>

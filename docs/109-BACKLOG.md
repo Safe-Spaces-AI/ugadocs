@@ -3,6 +3,10 @@
 **Status:** Living record — **the single working queue.** **Opened:** 2026-09-20.
 **Owner:** unassigned.
 
+| Web delivery | Scope |
+| --- | --- |
+| Mobile web | Responsive public navigation, workspace and Studio grids, slow connection checks and VPS setup verification. |
+
 ## What this is
 
 Every piece of open work in this repository, in the order it will be worked, in one
