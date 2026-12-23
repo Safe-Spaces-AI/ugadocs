@@ -7,7 +7,7 @@
 // tools and the document's row for document tools. A token scoped to one workspace
 // cannot address another, and a viewer cannot update.
 
-import { orgAiConfigFromEnv, runAiCompletion, type AiProviderId, type OrgAiConfig } from "./ai.ts";
+import { resolveWorkspaceAiAccess, runAiCompletion, type AiProviderId } from "./ai.ts";
 import { roleRank, type Principal } from "./auth/service.ts";
 import { effectiveDocumentRole, resolveWorkspaceByName } from "./authorization.ts";
 import { D1Store } from "./db/d1.ts";
@@ -323,19 +323,14 @@ export async function executeCodeModePlan(
           result = await r2ListFiles(env, principal.id);
           break;
         case "aiAssist": {
-          let orgAi: OrgAiConfig = orgAiConfigFromEnv(env);
-          const wsGate = await resolveWorkspaceByName(db, principal, requestedWs, "viewer");
-          if (wsGate.ok) {
-            const ws = await db.getWorkspaceById(wsGate.context.workspaceId);
-            if (ws?.org_ai_base_url) {
-              orgAi = {
-                baseUrl: ws.org_ai_base_url,
-                model: ws.org_ai_model || undefined,
-                apiKey: ws.org_ai_api_key || undefined,
-              };
-            }
+          const aiAccess = await resolveWorkspaceAiAccess(env, db, principal, {
+            workspaceIdOrSlug: requestedWs,
+            provider: args.provider as AiProviderId | undefined,
+          });
+          if (!aiAccess.ok) {
+            throw new Error(aiAccess.message);
           }
-          const completion = await runAiCompletion(orgAi, {
+          const completion = await runAiCompletion(aiAccess.orgAi, {
             purpose: String(args.purpose || "chat"),
             provider: args.provider as AiProviderId | undefined,
             model: typeof args.model === "string" ? args.model : undefined,

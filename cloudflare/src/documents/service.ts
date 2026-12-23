@@ -12,18 +12,47 @@
 // `room_id` across the import, so open editor links keep working.
 
 import { D1Store, type DocumentRow, type VersionRow } from "../db/d1.ts";
-import { randomId, sha256Hex } from "../security.ts";
+import { randomId, sha256Hex, sha256HexBytes } from "../security.ts";
 import { inferFieldDefinitions, renderWithFields, validateFieldValues } from "../fields.ts";
 import type { DocumentRecord, EmbedRole, FieldDefinition, JsonValue } from "../types.ts";
 
 export type DocumentFormat = DocumentRecord["format"];
 
-const FORMAT_META: Record<DocumentFormat, { ext: string; contentType: string }> = {
+const FORMAT_META: Record<DocumentFormat, { ext: string; contentType: string; binary?: boolean }> = {
   markdown: { ext: "md", contentType: "text/markdown; charset=utf-8" },
   text: { ext: "txt", contentType: "text/plain; charset=utf-8" },
   html: { ext: "html", contentType: "text/html; charset=utf-8" },
   "opendoc-json": { ext: "json", contentType: "application/json" },
+  docx: {
+    ext: "docx",
+    contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    binary: true,
+  },
 };
+
+export function isBinaryFormat(format: string): boolean {
+  return Boolean(FORMAT_META[format as DocumentFormat]?.binary);
+}
+
+/** Strips active markup before storing optional reader HTML previews. */
+export function sanitizePreviewHtml(raw: string): string {
+  return raw
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<(iframe|object|embed|form|input|button|meta|link|base)[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(iframe|object|embed|form|input|button|meta|link|base)[^>]*\/?>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\b(href|src)\s*=\s*(["'])\s*(javascript|vbscript|data:text\/html)[^"']*\2/gi, '$1="#"')
+    .slice(0, 96_000);
+}
+
+export function decodeBase64Bytes(base64: string): Uint8Array {
+  const clean = base64.replace(/\s+/g, "");
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 
 export const MAX_CONTENT_BYTES = 16 * 1024 * 1024;
 
@@ -74,6 +103,38 @@ export class DocumentsService {
     return this.importFromLegacy(documentId, workspaceId);
   }
 
+  /** Reads the exact stored bytes (binary `.docx` or UTF-8 text) without lossy UTF-8 re-encoding. */
+  async getRawDocument(
+    documentId: string,
+    workspaceId?: string | null,
+  ): Promise<{ bytes: Uint8Array; contentType: string; format: DocumentFormat; title: string; revision: number } | null> {
+    let row = await this.store.getDocumentById(documentId);
+    if (!row) {
+      await this.importFromLegacy(documentId, workspaceId);
+      row = await this.store.getDocumentById(documentId);
+    }
+    if (!row) return null;
+    const format = (row.format as DocumentFormat) || "markdown";
+    const meta = formatMeta(format);
+    let bytes: Uint8Array = new Uint8Array(0);
+    if (row.r2_key) {
+      const object = await this.bucket?.get(row.r2_key);
+      if (object) {
+        bytes = new Uint8Array(await object.arrayBuffer());
+      }
+    } else if (this.legacyAgent) {
+      const legacy = await this.legacyAgent(workspaceId || "default")?.getDocument(row.id);
+      bytes = new TextEncoder().encode(legacy?.content ?? "");
+    }
+    return {
+      bytes,
+      contentType: row.content_type || meta.contentType,
+      format,
+      title: row.title,
+      revision: Number(row.revision),
+    };
+  }
+
   async getDocumentRowByRoom(roomId: string): Promise<DocumentRow | null> {
     return this.store.getDocumentByRoom(roomId);
   }
@@ -89,9 +150,14 @@ export class DocumentsService {
   }
 
   private async rowToView(row: DocumentRow, includeContent = true): Promise<DocumentView> {
+    const metadata = parseJson<Record<string, JsonValue>>(row.metadata_json, {});
+    const format = (row.format as DocumentFormat) || "markdown";
     let content = "";
     if (includeContent) {
-      if (row.r2_key) {
+      if (isBinaryFormat(format)) {
+        // Never decode binary ZIP/DOCX bytes as UTF-8 text; expose clean preview text for API/list/search.
+        content = typeof metadata.previewText === "string" ? metadata.previewText : "";
+      } else if (row.r2_key) {
         const object = await this.bucket?.get(row.r2_key);
         if (object) content = await object.text();
       } else if (this.legacyAgent) {
@@ -105,12 +171,12 @@ export class DocumentsService {
       roomId: row.room_id,
       title: row.title,
       content,
-      format: (row.format as DocumentFormat) || "markdown",
+      format,
       revision: Number(row.revision),
       publicRole: (row.public_role as EmbedRole | null) ?? null,
       tags: parseJson<string[]>(row.tags_json, []),
       fields: parseJson<FieldDefinition[]>(row.fields_json, []),
-      metadata: parseJson<Record<string, JsonValue>>(row.metadata_json, {}),
+      metadata,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       sizeBytes: Number(row.size_bytes),
@@ -127,6 +193,9 @@ export class DocumentsService {
     workspaceId: string;
     title: string;
     content?: string;
+    contentBytes?: Uint8Array;
+    previewText?: string;
+    previewHtml?: string;
     format?: DocumentFormat;
     publicRole?: EmbedRole | null;
     tags?: string[];
@@ -136,9 +205,9 @@ export class DocumentsService {
     actor?: string;
   }): Promise<DocumentView> {
     const bucket = this.requireBucket();
-    const format = input.format ?? "markdown";
+    const format: DocumentFormat = input.format ?? (input.contentBytes ? "docx" : "markdown");
     const content = input.content ?? "";
-    const bytes = new TextEncoder().encode(content);
+    const bytes = input.contentBytes ?? new TextEncoder().encode(content);
     if (bytes.byteLength > MAX_CONTENT_BYTES) {
       throw new Error(`Document content exceeds ${MAX_CONTENT_BYTES} bytes.`);
     }
@@ -146,12 +215,20 @@ export class DocumentsService {
     const roomId = randomId("room");
     const revision = 1;
     const key = contentKeyFor(id, revision, format);
-    const checksum = await sha256Hex(content);
+    const checksum = input.contentBytes ? await sha256HexBytes(bytes) : await sha256Hex(content);
     await bucket.put(key, bytes, {
       httpMetadata: { contentType: formatMeta(format).contentType },
       customMetadata: { documentId: id, revision: String(revision), workspaceId: input.workspaceId },
     });
-    const fields = inferFieldDefinitions(content, input.fields ?? []);
+    const textForFields = input.contentBytes ? (input.previewText ?? content) : content;
+    const fields = inferFieldDefinitions(textForFields, input.fields ?? []);
+    const mergedMetadata: Record<string, JsonValue> = { ...(input.metadata ?? {}) };
+    if (typeof input.previewText === "string") {
+      mergedMetadata.previewText = input.previewText.slice(0, 32_000);
+    }
+    if (typeof input.previewHtml === "string" && input.previewHtml.trim()) {
+      mergedMetadata.previewHtml = sanitizePreviewHtml(input.previewHtml);
+    }
     let row: DocumentRow;
     try {
       row = await this.store.createDocument({
@@ -167,7 +244,7 @@ export class DocumentsService {
         publicRole: input.publicRole ?? null,
         tags: input.tags ?? [],
         fields,
-        metadata: input.metadata ?? {},
+        metadata: mergedMetadata,
         createdBy: input.createdBy ?? null,
         checksum,
       });
@@ -195,6 +272,10 @@ export class DocumentsService {
     patch: {
       title?: string;
       content?: string;
+      contentBytes?: Uint8Array;
+      previewText?: string;
+      previewHtml?: string;
+      format?: DocumentFormat;
       appendContent?: string;
       publicRole?: EmbedRole | null;
       tags?: string[];
@@ -218,22 +299,41 @@ export class DocumentsService {
     }
 
     const bucket = this.requireBucket();
-    const currentContent = existing.r2_key ? (await bucket.get(existing.r2_key))?.body ?? null : null;
-    const currentText = currentContent ? await new Response(currentContent).text() : "";
-    const nextContent =
-      patch.content !== undefined
-        ? patch.content
-        : patch.appendContent !== undefined
-          ? `${currentText}${currentText.endsWith("\n") || !currentText ? "" : "\n\n"}${patch.appendContent}`
-          : currentText;
-    const contentChanged = patch.content !== undefined || patch.appendContent !== undefined;
+    const isBinaryWrite = patch.contentBytes !== undefined;
+    const format: DocumentFormat =
+      patch.format ?? (isBinaryWrite ? "docx" : ((existing.format as DocumentFormat) || "markdown"));
+    const contentChanged = isBinaryWrite || patch.content !== undefined || patch.appendContent !== undefined;
     const nextRevision = existing.revision + (contentChanged ? 1 : 0);
-    const format = (existing.format as DocumentFormat) || "markdown";
 
     let nextKey = existing.r2_key;
     let sizeBytes = Number(existing.size_bytes);
     let checksum = existing.checksum_sha256;
-    if (contentChanged) {
+    let textForFields = "";
+
+    if (isBinaryWrite && patch.contentBytes) {
+      const bytes = patch.contentBytes;
+      if (bytes.byteLength > MAX_CONTENT_BYTES) {
+        throw new Error(`Document content exceeds ${MAX_CONTENT_BYTES} bytes.`);
+      }
+      nextKey = contentKeyFor(documentId, nextRevision, format);
+      checksum = await sha256HexBytes(bytes);
+      sizeBytes = bytes.byteLength;
+      await bucket.put(nextKey, bytes, {
+        httpMetadata: { contentType: formatMeta(format).contentType },
+        customMetadata: { documentId, revision: String(nextRevision), workspaceId: existing.workspace_id },
+      });
+      textForFields = patch.previewText ?? patch.content ?? "";
+    } else if (contentChanged) {
+      const currentContent = existing.r2_key && !isBinaryFormat(existing.format)
+        ? (await bucket.get(existing.r2_key))?.body ?? null
+        : null;
+      const currentText = currentContent ? await new Response(currentContent).text() : "";
+      const nextContent =
+        patch.content !== undefined
+          ? patch.content
+          : patch.appendContent !== undefined
+            ? `${currentText}${currentText.endsWith("\n") || !currentText ? "" : "\n\n"}${patch.appendContent}`
+            : currentText;
       const bytes = new TextEncoder().encode(nextContent);
       if (bytes.byteLength > MAX_CONTENT_BYTES) {
         throw new Error(`Document content exceeds ${MAX_CONTENT_BYTES} bytes.`);
@@ -245,14 +345,29 @@ export class DocumentsService {
         httpMetadata: { contentType: formatMeta(format).contentType },
         customMetadata: { documentId, revision: String(nextRevision), workspaceId: existing.workspace_id },
       });
+      textForFields = nextContent;
     }
 
     const nextFields = contentChanged
-      ? inferFieldDefinitions(nextContent, patch.fields ?? parseJson<FieldDefinition[]>(existing.fields_json, []))
+      ? inferFieldDefinitions(textForFields, patch.fields ?? parseJson<FieldDefinition[]>(existing.fields_json, []))
       : patch.fields ?? parseJson<FieldDefinition[]>(existing.fields_json, []);
+
+    const hasMetadataPatch =
+      Boolean(patch.metadata) || patch.previewText !== undefined || patch.previewHtml !== undefined;
+    const nextMetadata: Record<string, JsonValue> | undefined = hasMetadataPatch
+      ? {
+          ...parseJson<Record<string, JsonValue>>(existing.metadata_json, {}),
+          ...(patch.metadata ?? {}),
+          ...(typeof patch.previewText === "string" ? { previewText: patch.previewText.slice(0, 32_000) } : {}),
+          ...(typeof patch.previewHtml === "string" && patch.previewHtml.trim()
+            ? { previewHtml: sanitizePreviewHtml(patch.previewHtml) }
+            : {}),
+        }
+      : undefined;
 
     const updated = await this.store.updateDocument(documentId, {
       title: patch.title !== undefined ? patch.title.trim().slice(0, 300) || existing.title : existing.title,
+      format,
       revision: nextRevision,
       r2Key: nextKey,
       contentType: formatMeta(format).contentType,
@@ -260,7 +375,7 @@ export class DocumentsService {
       publicRole: patch.publicRole !== undefined ? patch.publicRole : undefined,
       tags: patch.tags,
       fields: nextFields,
-      metadata: patch.metadata ? { ...parseJson<Record<string, JsonValue>>(existing.metadata_json, {}), ...patch.metadata } : undefined,
+      metadata: nextMetadata,
       checksum,
       expectedRevision: existing.revision,
     });
@@ -383,12 +498,13 @@ export class DocumentsService {
         })
         .catch(() => undefined);
     }
+    const renderFormat = options.format && options.format !== "docx" ? options.format : "markdown";
     const { rendered, unresolvedFields } = renderWithFields(
       doc.title,
       doc.content,
       doc.fields,
       validation.resolved,
-      options.format ?? "markdown",
+      renderFormat,
     );
     return { ...validation, rendered, unresolvedFields, revision };
   }

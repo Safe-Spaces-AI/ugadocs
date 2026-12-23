@@ -12,9 +12,7 @@
 import { editRefusalMessage, mutationBlockedMessage, readRevision } from "./edit_errors.mjs";
 import { renderAccessibilityMirror } from "./a11y_mirror.mjs";
 import { createPagesPanel } from "./pages_panel.mjs";
-import {
-  reflectReviewSurface,
-} from "./ribbon_surface.mjs";
+import { reflectReviewSurface } from "./ribbon_surface.mjs";
 import { createStyleAdvanced } from "./style_advanced.mjs";
 import { createListAdvanced } from "./list_advanced.mjs";
 import { previewPx } from "./style_picker.mjs";
@@ -25,10 +23,8 @@ import { INSERT_REASON_KEYS, listNumberingStates, reflectEnablement } from "./co
 import { attachHostBridge } from "./host_bridge.mjs";
 import { createHostSession } from "./host_session.mjs";
 import { createAssistant } from "./ai_assistant.mjs";
-import {
-  buildPageBand,
-  pageBandPitch,
-} from "./page_scroll.mjs";
+import { buildPageBand, pageBandPitch } from "./page_scroll.mjs";
+import { installUgadocsBridge } from "./ugadocs_cloud.mjs";
 import { keyboardPlatform } from "./keyboard.mjs";
 import { chordTitle } from "./keymap.mjs";
 import { modalIsOpen, registerModal } from "./modal.mjs";
@@ -168,7 +164,7 @@ const ed = {
   get REVIEW_SURFACE() { return REVIEW_SURFACE; },
   get REVIEW_TEXTLESS_KINDS() { return REVIEW_TEXTLESS_KINDS; },
   get REVIEW_WINDOW_OVERSCAN() { return REVIEW_WINDOW_OVERSCAN; },
-  get SESSION() { return SESSION; },
+  get SESSION() { return SESSION; }, set SESSION(v) { SESSION = v; },
   get SETTINGS_SURFACE() { return SETTINGS_SURFACE; },
   get SHAPE_MENU_COLORS() { return SHAPE_MENU_COLORS; },
   get TWIPS_PER_POINT() { return TWIPS_PER_POINT; },
@@ -1311,7 +1307,7 @@ const HOST_CAPS = hostCapabilities();
 const containerCanEdit = HOST_CAPS.has("edit") || HOST_CAPS.has("comment");
 const HOST_MODE = editingModeFor(HOST_CAPS);
 /** The ROOM's grant — what THIS PARTICIPANT may do, as against what this container may. `session_access.mjs`. */
-const SESSION = sessionAccess(hostConfig(), (key) => t(key));
+let SESSION = sessionAccess(hostConfig(), (key) => t(key));
 /** Which chrome this container paints (`docs/126` phase 3), in both of its shapes:
  *  the container's own, and the same container with its editing chrome composed
  *  away. Resolved from the same URL the capability set came from, applied BEFORE
@@ -2000,19 +1996,7 @@ function updatePageNumber() {
 }
 
 const { boot, newBlankDocument, openBytes } = createFileOpen(ed);
-window.__ugadocsEditorApi = {
-  newBlankDocument,
-  openBytes,
-  isLoaded: () => Boolean(ed.doc),
-  getTextContent: () => {
-    try {
-      if (ed.doc && typeof ed.doc.plainText === "function") return ed.doc.plainText();
-      if (ed.doc && typeof ed.doc.saveText === "function") return new TextDecoder().decode(ed.doc.saveText());
-    } catch {}
-    return document.getElementById("a11yDocument")?.innerText || "";
-  },
-};
-window.dispatchEvent(new CustomEvent("ugadocs:editor-ready"));
+installUgadocsBridge(ed, { newBlankDocument, openBytes });
 
 // Provision the host-owned named families in one bounded batch/repagination,
 // then fetch only the script fallbacks this document's uncovered code points

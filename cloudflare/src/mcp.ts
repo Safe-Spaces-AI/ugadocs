@@ -8,7 +8,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createMcpHandler } from "agents/mcp";
 import { z } from "zod";
-import { hasOrgAiConfig, orgAiConfigFromEnv, runAiCompletion, type AiProviderId } from "./ai.ts";
+import { isSafeHttpsEndpoint, resolveWorkspaceAiAccess, runAiCompletion, type AiProviderId } from "./ai.ts";
 import { roleRank, type Principal } from "./auth/service.ts";
 import { delegableRole, effectiveDocumentRole, resolveWorkspaceByName } from "./authorization.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
@@ -486,22 +486,28 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
       if (!opened.ok) return denied(opened.message);
       const result = await documents(env).extractFields(documentId);
       let aiSuggestions: string | undefined;
-      if (sourceText && sourceText.trim() && hasScope(principal.scopes, "ai:invoke") && hasOrgAiConfig(env)) {
-        const completion = await runAiCompletion(orgAiConfigFromEnv(env), {
-          purpose: "extract_fields",
-          messages: [
-            {
-              role: "system",
-              content:
-                "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
-            },
-            {
-              role: "user",
-              content: `Field keys: ${result.fields.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${sourceText.slice(0, 20000)}`,
-            },
-          ],
+      if (sourceText && sourceText.trim() && hasScope(principal.scopes, "ai:invoke")) {
+        const aiAccess = await resolveWorkspaceAiAccess(env, db(env), principal, {
+          workspaceIdOrSlug: opened.doc.workspaceId,
+          provider: "org",
         });
-        aiSuggestions = completion.choices[0]?.message.content;
+        if (aiAccess.ok && aiAccess.orgAi.baseUrl && isSafeHttpsEndpoint(aiAccess.orgAi.baseUrl)) {
+          const completion = await runAiCompletion(aiAccess.orgAi, {
+            purpose: "extract_fields",
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
+              },
+              {
+                role: "user",
+                content: `Field keys: ${result.fields.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${sourceText.slice(0, 20000)}`,
+              },
+            ],
+          });
+          aiSuggestions = completion.choices[0]?.message.content;
+        }
       }
       return jsonText({ ...result, aiSuggestions });
     },
@@ -556,11 +562,17 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
       model: z.string().optional(),
       apiKey: z.string().optional(),
       baseUrl: z.string().optional(),
+      workspaceId: z.string().optional(),
     },
-    async ({ purpose, instruction, documentText, provider, model, apiKey, baseUrl }) => {
+    async ({ purpose, instruction, documentText, provider, model, apiKey, baseUrl, workspaceId }) => {
       if (!hasScope(principal.scopes, "ai:invoke")) return denied('RBAC denied: requires "ai:invoke".');
       try {
-        const completion = await runAiCompletion(orgAiConfigFromEnv(env), {
+        const aiAccess = await resolveWorkspaceAiAccess(env, db(env), principal, {
+          workspaceIdOrSlug: workspaceId,
+          provider: provider as AiProviderId | undefined,
+        });
+        if (!aiAccess.ok) return denied(aiAccess.message);
+        const completion = await runAiCompletion(aiAccess.orgAi, {
           purpose,
           provider: provider as AiProviderId | undefined,
           model,

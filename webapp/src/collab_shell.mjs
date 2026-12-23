@@ -1,6 +1,6 @@
 import { newRoster } from "../pkg/casual_doc_wasm.js";
 import { hostParams } from "./capabilities.mjs";
-import { openRoom, resumeKey } from "./collab_transport.mjs";
+import { openRoom, resumeKey, roomUrl } from "./collab_transport.mjs";
 import { createRecovery } from "./collab_recovery.mjs";
 import { createSyncIndicator } from "./collab_sync.mjs";
 import { createShare, shareLink, sharedDocument } from "./share_flow.mjs";
@@ -51,10 +51,22 @@ export function createCollaborationShell({ root, getDocument, getTransport, setT
   }
   function startCollaboration() {
     getTransport()?.stop();
-    const room = hostConfig().room;
+    const provider = globalThis.OPENDOC_COLLABORATION;
+    const rawRoom = hostConfig().room;
+    const room =
+      roomUrl(rawRoom) ??
+      (typeof provider?.roomUrl === "function" ? roomUrl(provider.roomUrl(rawRoom)) : null);
     remotePresence.open(Boolean(room));
-    if (room && !JSON.parse(getDocument().collabState).joined) {
-      const revision = Number(hostParams(window.location.search).get("revision") || 0);
+    const collabState = JSON.parse(getDocument().collabState);
+    if (room && !collabState.joined) {
+      const headerRev = globalThis.__ugadocsRoomRevision;
+      const paramRev = Number(hostParams(window.location.search).get("revision") || 0);
+      const revision =
+        Number.isSafeInteger(headerRev) && headerRev >= 0
+          ? headerRev
+          : Number.isSafeInteger(paramRev) && paramRev >= 0
+            ? paramRev
+            : 0;
       getDocument().collabPrepare(revision);
     }
     // Who joins (`docs/175` §3, §4.2): the host identity's `id` and profile when
@@ -63,16 +75,20 @@ export function createCollaborationShell({ root, getDocument, getTransport, setT
     // somebody else, so a later `identify` is refused.
     if (room) hostIdentity.markJoined();
     const who = joinIdentity(getSettings());
-    const provider = globalThis.OPENDOC_COLLABORATION;
+    // A brand-new WASM document (`!collabState.joined`, e.g. after a tab reload) has
+    // no in-memory ClientSession and cannot accept `ServerMessage::Resumed` (`ODC-7007`),
+    // so it must mint a fresh key. Within a live session, `collabTransport` retains and
+    // reuses that key across every reconnect.
+    const tabResumeKey = collabState.joined
+      ? resumeKey(globalThis.sessionStorage, () => randomUuid())
+      : randomUuid();
     setTransport(withSync(openRoom(getDocument(), room, globalThis.WebSocket, {
       identity: who.identity,
       profile: who.profile,
       // Asked per join, reconnects included, and only when the host has a
       // provider that can answer; the grant is never kept here (§3.3).
       credentials: typeof provider?.credentialsFor === "function" ? () => provider.credentialsFor({ room }) : undefined,
-      // `randomUuid`, not `crypto.randomUUID`: the latter is undefined on a
-      // plain-HTTP page and threw on every open there (HF-414).
-      resumeKey: resumeKey(globalThis.sessionStorage, () => randomUuid()),
+      resumeKey: tabResumeKey,
       onFrame: (bytes) => remotePresence.frame(bytes),
       onOutcome: (o) => {
         recovery.receive(o);
@@ -225,6 +241,7 @@ export function createCollaborationShell({ root, getDocument, getTransport, setT
     const url = new URL(window.location.href);
     for (const key of ["room", "document", "revision"]) url.searchParams.delete(key);
     window.history.replaceState(null, "", url);
+    delete globalThis.__ugadocsRoomRevision;
   }
   function engineUnacknowledged() {
     try { return Boolean(JSON.parse(getDocument().collabState).unacknowledged); } catch { return true; }

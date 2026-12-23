@@ -12,8 +12,10 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{TcpStream, ToSocketAddrs as _};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
+
+const MAX_AI_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 
 use serde::{Deserialize, Serialize};
 
@@ -387,13 +389,33 @@ fn draft_text(topic: &str) -> String {
     )
 }
 
+fn resolve_openai_endpoint(base_url: &str) -> String {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if trimmed.ends_with("/chat/completions") {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}/chat/completions")
+    }
+}
+
+fn resolve_anthropic_endpoint(base_url: &str) -> String {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if trimmed.ends_with("/v1/messages") {
+        trimmed.to_owned()
+    } else if trimmed.ends_with("/v1") {
+        format!("{trimmed}/messages")
+    } else {
+        format!("{trimmed}/v1/messages")
+    }
+}
+
 fn call_openai_compatible(
     base_url: &str,
     api_key: &str,
     model: &str,
     req: &AiCompletionRequest,
 ) -> Result<String, (&'static str, String)> {
-    let endpoint = format!("{}/chat/completions", base_url.trim_end_matches('/'));
+    let endpoint = resolve_openai_endpoint(base_url);
     let mut body = serde_json::json!({
         "model": model,
         "messages": req.messages,
@@ -441,7 +463,7 @@ fn call_anthropic(
     model: &str,
     req: &AiCompletionRequest,
 ) -> Result<String, (&'static str, String)> {
-    let endpoint = format!("{}/messages", base_url.trim_end_matches('/'));
+    let endpoint = resolve_anthropic_endpoint(base_url);
     let system_text: String = req
         .messages
         .iter()
@@ -512,11 +534,77 @@ fn http_post_json(
     ))
 }
 
+fn contains_crlf_or_nul(s: &str) -> bool {
+    s.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'\0'))
+}
+
+fn escape_curl_config_value(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            '\n' => out.push_str("\\n"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn build_curl_stdin_config(
+    url: &str,
+    headers: &[(String, String)],
+    body: &str,
+) -> Result<String, (&'static str, String)> {
+    if contains_crlf_or_nul(url) {
+        return Err((
+            "invalid_request",
+            "upstream URL contains illegal control characters".to_owned(),
+        ));
+    }
+    let mut cfg = String::new();
+    cfg.push_str(&format!("url = \"{}\"\n", escape_curl_config_value(url)));
+    for (k, v) in headers {
+        if contains_crlf_or_nul(k) || contains_crlf_or_nul(v) {
+            return Err((
+                "invalid_request",
+                "upstream header contains illegal CR/LF characters".to_owned(),
+            ));
+        }
+        cfg.push_str(&format!(
+            "header = \"{}: {}\"\n",
+            escape_curl_config_value(k),
+            escape_curl_config_value(v)
+        ));
+    }
+    cfg.push_str(&format!(
+        "data-raw = \"{}\"\n",
+        escape_curl_config_value(body)
+    ));
+    Ok(cfg)
+}
+
 fn http_plain_post(
     rest: &str,
     headers: &[(String, String)],
     body: &str,
 ) -> Result<String, (&'static str, String)> {
+    if contains_crlf_or_nul(rest) {
+        return Err((
+            "invalid_request",
+            "upstream URL contains illegal CR/LF characters".to_owned(),
+        ));
+    }
+    for (k, v) in headers {
+        if contains_crlf_or_nul(k) || contains_crlf_or_nul(v) {
+            return Err((
+                "invalid_request",
+                "upstream header contains illegal CR/LF characters".to_owned(),
+            ));
+        }
+    }
     let (host_port, path) = match rest.find('/') {
         Some(idx) => (&rest[..idx], &rest[idx..]),
         None => (rest, "/"),
@@ -556,8 +644,15 @@ fn http_plain_post(
         .map_err(|e| ("network_error", format!("write failed: {e}")))?;
     let mut resp_bytes = Vec::new();
     stream
+        .take(MAX_AI_RESPONSE_BYTES + 1)
         .read_to_end(&mut resp_bytes)
         .map_err(|e| ("network_error", format!("read failed: {e}")))?;
+    if (resp_bytes.len() as u64) > MAX_AI_RESPONSE_BYTES {
+        return Err((
+            "bad_response",
+            "upstream response exceeded 4 MiB safety limit".to_owned(),
+        ));
+    }
     let resp_text = String::from_utf8_lossy(&resp_bytes);
     let Some((head, resp_body)) = resp_text.split_once("\r\n\r\n") else {
         return Err(("bad_response", "malformed HTTP response".to_owned()));
@@ -584,23 +679,39 @@ fn https_curl_post(
     headers: &[(String, String)],
     body: &str,
 ) -> Result<String, (&'static str, String)> {
-    let mut cmd = Command::new("curl");
-    cmd.arg("-sS")
+    // Pass URL, Authorization / API-key headers, and JSON body via `-K -` stdin so no secret
+    // ever appears in OS process arguments (`ps` / `/proc/<pid>/cmdline`).
+    let stdin_cfg = build_curl_stdin_config(url, headers, body)?;
+    let mut child = Command::new("curl")
+        .arg("-sS")
         .arg("--max-time")
         .arg("30")
+        .arg("--max-filesize")
+        .arg(MAX_AI_RESPONSE_BYTES.to_string())
         .arg("-X")
         .arg("POST")
-        .arg(url);
-    for (k, v) in headers {
-        cmd.arg("-H").arg(format!("{k}: {v}"));
+        .arg("-w")
+        .arg("\n%{http_code}")
+        .arg("-K")
+        .arg("-")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            (
+                "network_error",
+                format!("failed to invoke curl for https upstream: {e}"),
+            )
+        })?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(stdin_cfg.as_bytes())
+            .map_err(|e| ("network_error", format!("failed to write curl config: {e}")))?;
     }
-    cmd.arg("--data-raw").arg(body);
-    let output = cmd.output().map_err(|e| {
-        (
-            "network_error",
-            format!("failed to invoke curl for https upstream: {e}"),
-        )
-    })?;
+    let output = child
+        .wait_with_output()
+        .map_err(|e| ("network_error", format!("failed waiting for curl: {e}")))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err((
@@ -608,5 +719,69 @@ fn https_curl_post(
             format!("upstream request failed: {stderr}"),
         ));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let (resp_body, status_str) = stdout.rsplit_once('\n').unwrap_or((stdout.as_ref(), "200"));
+    let status_code: u16 = status_str.trim().parse().unwrap_or(502);
+    if !(200..300).contains(&status_code) {
+        let code = match status_code {
+            401 | 403 => "auth_error",
+            429 => "rate_limited",
+            _ => "server_error",
+        };
+        return Err((code, format!("upstream HTTP {status_code}: {resp_body}")));
+    }
+    Ok(resp_body.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_anthropic_and_openai_endpoints_without_missing_v1() {
+        assert_eq!(
+            resolve_anthropic_endpoint("https://api.anthropic.com"),
+            "https://api.anthropic.com/v1/messages"
+        );
+        assert_eq!(
+            resolve_anthropic_endpoint("https://api.anthropic.com/v1/"),
+            "https://api.anthropic.com/v1/messages"
+        );
+        assert_eq!(
+            resolve_anthropic_endpoint("https://api.anthropic.com/v1/messages"),
+            "https://api.anthropic.com/v1/messages"
+        );
+        assert_eq!(
+            resolve_openai_endpoint("https://api.openai.com/v1"),
+            "https://api.openai.com/v1/chat/completions"
+        );
+        assert_eq!(
+            resolve_openai_endpoint("https://api.openai.com/v1/chat/completions"),
+            "https://api.openai.com/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn rejects_crlf_injection_in_plain_post_and_curl_config() {
+        let err = http_plain_post("127.0.0.1:80/v1\r\nX-Injected: 1", &[], "{}")
+            .expect_err("CRLF in path must be rejected");
+        assert_eq!(err.0, "invalid_request");
+
+        let hdr_err = build_curl_stdin_config(
+            "https://api.openai.com/v1/chat/completions",
+            &[("Authorization".to_owned(), "Bearer tok\r\nEvil: 1".to_owned())],
+            "{}",
+        )
+        .expect_err("CRLF in header must be rejected");
+        assert_eq!(hdr_err.0, "invalid_request");
+
+        let cfg = build_curl_stdin_config(
+            "https://api.openai.com/v1/chat/completions",
+            &[("Authorization".to_owned(), "Bearer sk-secret".to_owned())],
+            r#"{"model":"gpt-4o"}"#,
+        )
+        .expect("valid curl stdin config");
+        assert!(cfg.contains("header = \"Authorization: Bearer sk-secret\""));
+        assert!(cfg.contains("data-raw = \"{\\\"model\\\":\\\"gpt-4o\\\"}\""));
+    }
 }

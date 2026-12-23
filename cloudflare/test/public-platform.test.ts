@@ -85,8 +85,16 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
 
     const collabShell = fs.readFileSync(path.join(repoRoot, "webapp", "src", "collab_shell.mjs"), "utf8");
     const shareChrome = fs.readFileSync(path.join(repoRoot, "webapp", "src", "share_chrome.mjs"), "utf8");
+    const fileOpen = fs.readFileSync(path.join(repoRoot, "webapp", "src", "editor_file_open.mjs"), "utf8");
     expect(collabShell).toContain("/api/v1/documents/");
+    expect(collabShell).toContain("roomUrl(rawRoom)");
+    expect(collabShell).toContain("provider.roomUrl(rawRoom)");
     expect(shareChrome).toContain("ugEditorShareBtn");
+    expect(editorHtml).toContain("if (!isSharedDocView) banner.hidden = false;");
+    expect(editorHtml).toContain('if (!force && isExistingCloudDoc && docState !== "edited") return;');
+    expect(editorHtml).toContain("if (res.status === 403)");
+    expect(fileOpen).toContain("const isCloudDocument =");
+    expect(fileOpen).toContain('t("collab.notAuthorised")');
 
     const siteCss = fs.readFileSync(path.join(publicDir, "site.css"), "utf8");
     expect(siteCss).toContain("prefers-reduced-motion: reduce");

@@ -59,6 +59,13 @@ export async function sha256Hex(input: string): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 
+export async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const digest = await crypto.subtle.digest("SHA-256", copy.buffer);
+  return bytesToHex(new Uint8Array(digest));
+}
+
 export function randomId(prefix: string, byteLen = 12): string {
   const bytes = new Uint8Array(byteLen);
   crypto.getRandomValues(bytes);

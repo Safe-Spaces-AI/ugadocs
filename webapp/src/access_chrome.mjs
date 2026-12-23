@@ -30,6 +30,7 @@
 // was away.
 
 import { createAccessBadge } from "./access_badge.mjs";
+import { narrowedToWire } from "./session_access.mjs";
 import { createSessionRights, rightsSurface, roleKey } from "./session_rights.mjs";
 
 /**
@@ -57,6 +58,14 @@ export function createAccessChrome(io) {
    *  them apart from the GRANT rather than from this: a room of one, a
    *  participant the relay judged unable to act on the list, and no room at all. */
   let members = [];
+  /** The host's initial grant ceiling before live room narrowing, mirroring
+   *  `WasmDocument::host_ceiling` so `accessChanged` may move either way inside
+   *  the host ceiling without ever widening past it. */
+  let hostCeiling = null;
+  const captureCeiling = () => {
+    if (hostCeiling === null) hostCeiling = io.getGrant?.() ?? null;
+    return hostCeiling;
+  };
 
   const rights = createSessionRights({
     getDoc: io.getDoc,
@@ -140,6 +149,11 @@ export function createAccessChrome(io) {
       if (kind === "welcome" || kind === "resumed") {
         // Replaced wholesale, never merged — see the header.
         members = Array.isArray(outcome.members) ? outcome.members : [];
+        if (Array.isArray(outcome.capabilities) && typeof io.applySessionGrant === "function") {
+          captureCeiling();
+          const next = narrowedToWire(io.getGrant?.() ?? null, outcome.capabilities, outcome.participant ?? null);
+          io.applySessionGrant(next);
+        }
         return "";
       }
       if (kind !== "accessChanged") return "";
@@ -148,6 +162,13 @@ export function createAccessChrome(io) {
       members = members.map((member) =>
         Number(member?.participant) === who ? { ...member, capabilities: names } : member,
       );
+      if (
+        Number.isSafeInteger(who) &&
+        who === io.getGrant?.()?.participant &&
+        typeof io.applySessionGrant === "function"
+      ) {
+        io.applySessionGrant(narrowedToWire(captureCeiling(), names, who));
+      }
       return io.t("rights.applied", {
         who: io.t("rights.participant", { number: who }),
         role: io.t(roleKey(names)),
