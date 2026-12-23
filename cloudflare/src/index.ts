@@ -996,7 +996,8 @@ const BOT_UA_RE = /bot|crawler|spider|slurp|facebookexternalhit|twitterbot|whats
 
 app.get("/blog", async (c) => {
   const url = new URL(c.req.url);
-  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/`, 301);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/`, 301);
+  if (isBlogHost(url)) return c.redirect("/", 301);
   const db = store(c.env);
   const [posts, commentCounts] = await Promise.all([
     db.listCmsPosts({ kind: "blog", status: "published", limit: 50 }),
@@ -1004,19 +1005,31 @@ app.get("/blog", async (c) => {
   ]);
   return c.html(renderBlogIndexPage(posts, commentCounts));
 });
+app.get("/blog/", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/`, 301);
+  if (isBlogHost(url)) return c.redirect("/", 301);
+  return c.redirect("/blog", 301);
+});
 
 app.get("/blog/:slug", async (c) => {
   const url = new URL(c.req.url);
   const slug = c.req.param("slug");
-  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/${encodeURIComponent(slug)}`, 301);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/${encodeURIComponent(slug)}`, 301);
+  if (isBlogHost(url)) return c.redirect(`/${encodeURIComponent(slug)}`, 301);
   return renderBlogPostResponse(c, slug);
 });
 
 app.get("/changelog", async (c) => {
   const url = new URL(c.req.url);
-  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/changelog`, 301);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/changelog`, 301);
   const entries = await store(c.env).listCmsPosts({ kind: "changelog", status: "published", limit: 100 });
   return c.html(renderChangelogPage(entries));
+});
+app.get("/changelog/", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/changelog`, 301);
+  return c.redirect("/changelog", 301);
 });
 
 app.get("/api/v1/cms/posts", async (c) => {
