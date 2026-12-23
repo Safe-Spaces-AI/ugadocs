@@ -4529,8 +4529,12 @@ app.get("/pkg-pdf/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env
 app.all("*", async (c) => {
   const resp = await c.env.ASSETS.fetch(c.req.raw);
   if (resp.status === 404 && c.req.method === "GET") {
+    const url = new URL(c.req.url);
+    const pathname = url.pathname;
+    if (isBlogHost(url) && /^\/[a-z0-9][a-z0-9-]*\/?$/i.test(pathname)) {
+      return renderBlogPostResponse(c, pathname.replace(/^\/|\/$/g, ""));
+    }
     const accept = c.req.header("Accept") || "";
-    const pathname = new URL(c.req.url).pathname;
     const isAssetFile = /\.(js|mjs|css|wasm|json|png|jpg|jpeg|webp|svg|ico|woff2|ttf|otf|map|xml|txt)$/i.test(pathname);
     if (!isAssetFile && !pathname.startsWith("/api/") && (accept.includes("text/html") || accept === "*/*" || !accept)) {
       const notFound = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));
