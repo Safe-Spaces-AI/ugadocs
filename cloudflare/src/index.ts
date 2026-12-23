@@ -1032,6 +1032,23 @@ app.get("/changelog/", (c) => {
   return c.redirect("/changelog", 301);
 });
 
+app.get("/media/:file", async (c) => {
+  const file = c.req.param("file");
+  if (!/^[a-z0-9_-]+\.(png|jpg|jpeg|webp|gif|avif)$/i.test(file)) {
+    return c.json(buildError("media_not_found", "document", "Media asset not found."), 404);
+  }
+  const obj = await c.env.UGADOCS_R2.get(`cms/media/${file}`);
+  if (!obj) {
+    return c.json(buildError("media_not_found", "document", "Media asset not found."), 404);
+  }
+  const headers = new Headers();
+  headers.set("Content-Type", obj.httpMetadata?.contentType || "application/octet-stream");
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  headers.set("X-Content-Type-Options", "nosniff");
+  if (obj.httpEtag) headers.set("ETag", obj.httpEtag);
+  return new Response(obj.body, { status: 200, headers });
+});
+
 app.get("/api/v1/cms/posts", async (c) => {
   const db = store(c.env);
   const kindParam = c.req.query("kind");
@@ -3957,6 +3974,87 @@ app.post("/api/v1/admin/workspaces/:id/sync", async (c) => {
 // ---------------------------------------------------------------------------
 // Superadmin CMS Management APIs (`/api/v1/admin/cms/posts`)
 // ---------------------------------------------------------------------------
+
+app.post("/api/v1/admin/cms/media", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+  const ctHeader = (c.req.header("Content-Type") || "").toLowerCase();
+  let bytes: Uint8Array;
+  let declaredType = ctHeader.split(";")[0].trim();
+
+  if (ctHeader.startsWith("multipart/form-data")) {
+    const form = await c.req.formData().catch(() => null);
+    const file = form?.get("file");
+    if (!file || typeof file === "string") {
+      return c.json(buildError("media_invalid", "validation", "Expected a `file` field with image bytes."), 400);
+    }
+    declaredType = (file.type || "").toLowerCase();
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } else {
+    bytes = new Uint8Array(await c.req.arrayBuffer());
+  }
+
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_MEDIA_BYTES) {
+    return c.json(
+      buildError("media_size_invalid", "validation", `Image must be between 1 byte and ${MAX_MEDIA_BYTES / (1024 * 1024)} MiB.`),
+      400,
+    );
+  }
+
+  // Sniff magic bytes so only safe raster images can be stored in public R2 media.
+  let ext = "";
+  let contentType = "";
+  if (bytes.byteLength >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    ext = "png";
+    contentType = "image/png";
+  } else if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    ext = "jpg";
+    contentType = "image/jpeg";
+  } else if (bytes.byteLength >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    ext = "gif";
+    contentType = "image/gif";
+  } else if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    ext = "webp";
+    contentType = "image/webp";
+  } else if (
+    bytes.byteLength >= 12 &&
+    bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70 &&
+    (declaredType === "image/avif" || new TextDecoder().decode(bytes.subarray(8, 12)).includes("avif"))
+  ) {
+    ext = "avif";
+    contentType = "image/avif";
+  } else {
+    return c.json(
+      buildError("media_type_unsupported", "validation", "Only PNG, JPEG, GIF, WebP, and AVIF images are supported."),
+      415,
+    );
+  }
+
+  const id = `img_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  const filename = `${id}.${ext}`;
+  const key = `cms/media/${filename}`;
+  await c.env.UGADOCS_R2.put(key, bytes, {
+    httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" },
+  });
+
+  return c.json(
+    {
+      ok: true,
+      key,
+      filename,
+      url: `${BLOG_ORIGIN}/media/${filename}`,
+      path: `/media/${filename}`,
+      contentType,
+      size: bytes.byteLength,
+    },
+    201,
+  );
+});
 
 app.get("/api/v1/admin/cms/posts", async (c) => {
   const gate = await requireAdmin(c.req.raw, c.env);

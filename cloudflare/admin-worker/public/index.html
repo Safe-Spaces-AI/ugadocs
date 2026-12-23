@@ -855,7 +855,8 @@
                       <button type="button" class="tb-btn" data-fmt="codeblock" title="Code Block">{ }</button>
                       <span class="tb-sep"></span>
                       <button type="button" class="tb-btn" data-fmt="link" title="Insert Link (Ctrl+K)"><svg class="icon icon-sm"><use href="#i-link"/></svg></button>
-                      <button type="button" class="tb-btn" data-fmt="image" title="Insert Image"><svg class="icon icon-sm"><use href="#i-image"/></svg></button>
+                      <button type="button" class="tb-btn" data-fmt="image" title="Upload / Insert Image (or Ctrl+V paste)"><svg class="icon icon-sm"><use href="#i-image"/></svg></button>
+                      <input type="file" id="cms-image-input" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden />
                       <button type="button" class="tb-btn" data-fmt="hr" title="Horizontal Divider">&mdash;</button>
                     </div>
                     <div class="editor-split" id="cms-editor-split">
@@ -864,7 +865,7 @@
                     </div>
                     <div class="editor-statusbar">
                       <span id="cms-word-stats">0 words · 1 min read</span>
-                      <span>Shortcuts: Ctrl+B Bold · Ctrl+I Italic · Ctrl+K Link</span>
+                      <span>Shortcuts: Ctrl+B Bold · Ctrl+I Italic · Ctrl+K Link · Ctrl+V Paste Image</span>
                     </div>
                   </div>
                   <div class="row-inline" style="margin-top:14px;justify-content:space-between;">
@@ -1239,11 +1240,8 @@
           insert = `[${sel || "link text"}](${url.trim()})`;
           cursorOffset = insert.length;
         } else if (fmt === "image") {
-          const url = prompt("Enter image URL (https://...):", "https://ugadocs.dev/social/opendoc.png");
-          if (!url) return;
-          const alt = prompt("Enter image description (alt text):", sel || "Screenshot") || "Image";
-          insert = `\n![${alt}](${url.trim()})\n`;
-          cursorOffset = insert.length;
+          document.getElementById("cms-image-input").click();
+          return;
         }
 
         ta.value = before + insert + after;
@@ -1254,6 +1252,67 @@
 
       document.querySelectorAll("[data-fmt]").forEach((btn) => {
         btn.addEventListener("click", () => applyFormat(btn.dataset.fmt));
+      });
+
+      async function uploadCmsImage(file) {
+        if (!file || !file.type.startsWith("image/")) {
+          toast("Please choose or paste a PNG, JPEG, GIF, WebP, or AVIF image.", "error");
+          return;
+        }
+        const ta = document.getElementById("cms-body");
+        if (editorViewMode === "preview") setEditorViewMode("split");
+        const start = ta.selectionStart ?? ta.value.length;
+        const end = ta.selectionEnd ?? start;
+        const altBase = (file.name || "image").replace(/\.[^.]+$/, "").replace(/[\[\]]/g, "") || "Image";
+        const placeholder = `\n![Uploading ${altBase}...]()\n`;
+        ta.value = ta.value.slice(0, start) + placeholder + ta.value.slice(end);
+        updateWordStatsAndPreview();
+        try {
+          const res = await fetch("/api/v1/admin/cms/media", {
+            method: "POST",
+            headers: { "Content-Type": file.type || "application/octet-stream", ...authHeaders() },
+            body: file,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data?.url) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+          ta.value = ta.value.replace(placeholder, `\n![${altBase}](${data.url})\n`);
+          updateWordStatsAndPreview();
+          toast("Image uploaded to Cloudflare R2.", "ok");
+        } catch (err) {
+          ta.value = ta.value.replace(placeholder, "");
+          updateWordStatsAndPreview();
+          toast(`Image upload failed: ${err.message}`, "error");
+        }
+      }
+
+      document.getElementById("cms-image-input").addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) void uploadCmsImage(file);
+        e.target.value = "";
+      });
+
+      document.getElementById("cms-body").addEventListener("paste", (e) => {
+        const items = e.clipboardData?.items ? Array.from(e.clipboardData.items) : [];
+        const imgItem = items.find((item) => item.kind === "file" && item.type.startsWith("image/"));
+        if (!imgItem) return;
+        const file = imgItem.getAsFile();
+        if (!file) return;
+        e.preventDefault();
+        void uploadCmsImage(file);
+      });
+
+      document.getElementById("cms-body").addEventListener("dragover", (e) => {
+        if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes("Files")) {
+          e.preventDefault();
+        }
+      });
+
+      document.getElementById("cms-body").addEventListener("drop", (e) => {
+        const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+        const imgFile = files.find((f) => f.type.startsWith("image/"));
+        if (!imgFile) return;
+        e.preventDefault();
+        void uploadCmsImage(imgFile);
       });
 
       document.getElementById("cms-body").addEventListener("keydown", (e) => {

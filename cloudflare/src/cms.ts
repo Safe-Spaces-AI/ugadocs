@@ -23,6 +23,12 @@ function renderInline(line: string): string {
   let out = esc(line);
   // Inline code
   out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+  // Images ![alt](url) before links so [alt](url) is not matched as a link
+  out = out.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt: string, url: string) => {
+    const src = safeUrl(url);
+    if (src === "#") return "";
+    return `<img src="${src}" alt="${alt}" loading="lazy" />`;
+  });
   // Links [label](url)
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
     return `<a href="${safeUrl(url)}" rel="noopener noreferrer">${label}</a>`;
@@ -125,6 +131,7 @@ function pageShell(title: string, description: string, activeNav: "blog" | "chan
       .prose code { font-family: var(--mono); font-size: 0.88em; background: var(--surface-2); padding: 2px 5px; border-radius: 4px; }
       .prose pre code { background: transparent; padding: 0; }
       .prose a { color: var(--accent); font-weight: 600; }
+      .prose img { display: block; max-width: 100%; height: auto; border-radius: 10px; margin: 18px 0; border: 1px solid var(--line); }
       .back { display: inline-block; margin-bottom: 18px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
       .series-box { border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 12px 12px 0; padding: 16px 20px; margin-bottom: 24px; }
       .series-box h3 { margin: 0 0 6px; font-size: 1rem; }
