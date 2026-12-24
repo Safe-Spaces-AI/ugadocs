@@ -29,6 +29,7 @@
         --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
 
+      html, body { max-width: 100%; overflow-x: clip; }
       body {
         margin: 0;
         font-family: var(--sans);
@@ -109,6 +110,13 @@
         width: 100%;
         max-width: 400px;
         box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
+      }
+
+      @media (max-width: 560px) {
+        .topbar { padding: 12px 14px; flex-wrap: wrap; }
+        .topbar-links { gap: 12px; font-size: 0.82rem; flex-wrap: wrap; }
+        .page { padding: 24px 14px 48px; gap: 28px; }
+        .auth-card { padding: 24px 18px; }
       }
 
       .auth-logo {
@@ -443,10 +451,14 @@
           .catch(() => {});
       }
 
-      function redirect(name) {
+      function safeNextPath() {
         const sp = new URLSearchParams(location.search);
-        const next = sp.get("next") || "/workspace.html";
-        location.href = next;
+        const raw = (sp.get("next") || "").trim();
+        return raw.startsWith("/") && !raw.startsWith("//") ? raw : "";
+      }
+
+      function redirect(name) {
+        location.href = safeNextPath() || "/workspace.html";
       }
 
       // Health badge
@@ -523,7 +535,10 @@
           }
           setStatus("Signed in. Redirecting…", "ok");
           setTimeout(() => {
-            if (joinedWorkspaceId) {
+            const nextTarget = safeNextPath();
+            if (nextTarget) {
+              location.href = nextTarget;
+            } else if (joinedWorkspaceId) {
               location.href = `/workspace.html?joined=${encodeURIComponent(joinedWorkspaceId)}`;
             } else {
               redirect(data.user?.name);

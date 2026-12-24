@@ -5269,6 +5269,93 @@
       </div>
     </dialog>
     <script type="module">
+      async function persistUgadocsDocument({ authHeaders, meData, force = false } = {}) {
+        const api = window.__ugadocsEditorApi;
+        if (!api || !api.isLoaded()) throw new Error("Document is still loading.");
+        const titleEl = document.getElementById("docTitle");
+        const title = (titleEl && titleEl.value && titleEl.value.trim()) || "Untitled Document";
+        const exported = typeof api.exportCloudPayload === "function" ? api.exportCloudPayload() : null;
+        const bodyPayload = exported
+          ? {
+              title,
+              format: exported.format,
+              contentBase64: exported.contentBase64,
+              previewText: exported.previewText,
+              previewHtml: exported.previewHtml,
+            }
+          : { title, content: api.getTextContent() || "" };
+        const headers = { "Content-Type": "application/json", ...authHeaders };
+        const params = new URLSearchParams(window.location.search);
+        let docId = params.get("document") || "";
+        const isExistingCloudDoc = Boolean(docId && /^doc_[a-zA-Z0-9_-]+$/.test(docId));
+        if (isExistingCloudDoc) {
+          const baseRev = Number(window.__ugadocsCloudRevision);
+          const patchPayload =
+            Number.isFinite(baseRev) && baseRev > 0
+              ? { ...bodyPayload, baseRevision: baseRev, preserveRoomSnapshot: true }
+              : { ...bodyPayload, preserveRoomSnapshot: true };
+          const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId), {
+            method: "PATCH",
+            headers,
+            credentials: "include",
+            body: JSON.stringify(patchPayload),
+          });
+          if (res.status === 403) return { ok: false, readOnly: true, docId };
+          const data = await res.json().catch(() => null);
+          if (!res.ok) throw new Error(data?.error?.message || "Save failed");
+          if (data?.document?.revision) window.__ugadocsCloudRevision = Number(data.document.revision);
+          const existingRoomId = data?.document?.roomId || params.get("room") || docId;
+          if (force && existingRoomId && !api.isCollabActive?.()) {
+            api.connectCloudRoom?.({
+              origin: window.location.origin,
+              authHeaders,
+              user: meData?.user || meData?.principal,
+              roomId: existingRoomId,
+            });
+          }
+          api.markSaved?.();
+          return { ok: true, docId, roomId: existingRoomId, document: data?.document };
+        }
+        const wsId = meData?.workspaces?.[0]?.id || "default";
+        const res = await fetch("/api/v1/documents?workspaceId=" + encodeURIComponent(wsId), {
+          method: "POST",
+          headers,
+          credentials: "include",
+          body: JSON.stringify(bodyPayload),
+        });
+        const created = await res.json().catch(() => null);
+        if (!res.ok || !created?.document?.id) {
+          throw new Error(created?.error?.message || "Could not save document before sharing.");
+        }
+        docId = created.document.id;
+        const roomId = created.document.roomId || docId;
+        if (created.document.revision) window.__ugadocsCloudRevision = Number(created.document.revision);
+        // Seed the live collaboration room with the exact OpenDoc snapshot so
+        // collaborators start from the same Document.id and NodeIds at revision 0.
+        try {
+          const seedBytes = api.exportCollabSnapshot?.();
+          if (seedBytes && seedBytes.byteLength > 0) {
+            await fetch("/api/rooms/" + encodeURIComponent(roomId) + "/snapshot?revision=0", {
+              method: "PUT",
+              headers: { "Content-Type": "application/octet-stream", ...authHeaders },
+              credentials: "include",
+              body: seedBytes,
+            });
+          }
+        } catch {}
+        const nextUrl = "/editor.html?room=" + encodeURIComponent(roomId) + "&document=" + encodeURIComponent(docId);
+        window.history.replaceState({}, "", nextUrl);
+        api.connectCloudRoom?.({
+          origin: window.location.origin,
+          authHeaders,
+          user: meData?.user || meData?.principal,
+          roomId,
+          revision: 0,
+        });
+        api.markSaved?.();
+        return { ok: true, docId, roomId, document: created.document };
+      }
+
       (function wireUgadocsShare() {
         const shareBtn = document.getElementById("ugEditorShareBtn");
         const dlg = document.getElementById("ugShareDialog");
@@ -5277,48 +5364,67 @@
         const copyBtn = document.getElementById("ugShareCopyBtn");
         const statusEl = document.getElementById("ugShareStatus");
         if (!shareBtn || !dlg) return;
-        let lastShareUrl = window.location.href;
+        let lastShareUrl = "";
         const getToken = () => { try { return localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || ""; } catch { return ""; } };
-        shareBtn.addEventListener("click", () => { statusEl.textContent = ""; statusEl.style.color = "#176b45"; dlg.showModal(); });
-        closeBtn.addEventListener("click", () => dlg.close());
-        copyBtn.addEventListener("click", async () => {
-          try { await navigator.clipboard.writeText(lastShareUrl); statusEl.style.color = "#176b45"; statusEl.textContent = "Share link copied to clipboard."; }
-          catch { statusEl.textContent = lastShareUrl; }
-        });
-        submitBtn.addEventListener("click", async () => {
+        const requireSignedIn = async () => {
           const token = getToken();
           const authHeaders = token ? { Authorization: "Bearer " + token } : {};
           const meCheck = await fetch("/api/auth/me", { headers: authHeaders, credentials: "include" }).then((r) => r.json()).catch(() => null);
           if (!meCheck?.principal || meCheck.principal.kind === "anonymous") {
             statusEl.style.color = "#c73532";
             statusEl.innerHTML = 'Please <a href="/signin?next=' + encodeURIComponent(window.location.pathname + window.location.search) + '" style="color:#176b45;font-weight:600;">sign in</a> to share documents by email or domain.';
-            return;
+            return null;
           }
+          return { authHeaders, meCheck };
+        };
+        shareBtn.addEventListener("click", () => { statusEl.textContent = ""; statusEl.style.color = "#176b45"; dlg.showModal(); });
+        closeBtn.addEventListener("click", () => dlg.close());
+        copyBtn.addEventListener("click", async () => {
+          copyBtn.disabled = true;
+          try {
+            if (!lastShareUrl) {
+              const auth = await requireSignedIn();
+              if (!auth) return;
+              statusEl.style.color = "#5c6b63";
+              statusEl.textContent = "Preparing share link...";
+              const saved = await persistUgadocsDocument({ authHeaders: auth.authHeaders, meData: auth.meCheck, force: true });
+              if (!saved.ok) throw new Error("You do not have permission to save changes before sharing.");
+              const role = document.getElementById("ugShareRole").value;
+              const res = await fetch("/api/v1/documents/" + encodeURIComponent(saved.docId) + "/share", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...auth.authHeaders },
+                credentials: "include",
+                body: JSON.stringify({ role, enableLink: true }),
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data?.error?.message || "Could not create share link.");
+              lastShareUrl = data.documentUrl || window.location.href;
+            }
+            try { await navigator.clipboard.writeText(lastShareUrl); statusEl.style.color = "#176b45"; statusEl.textContent = "Share link copied to clipboard."; }
+            catch { statusEl.style.color = "#176b45"; statusEl.textContent = lastShareUrl; }
+          } catch (err) {
+            statusEl.style.color = "#c73532";
+            statusEl.textContent = err.message;
+          } finally {
+            copyBtn.disabled = false;
+          }
+        });
+        submitBtn.addEventListener("click", async () => {
+          const auth = await requireSignedIn();
+          if (!auth) return;
+          const { authHeaders, meCheck } = auth;
           const emails = document.getElementById("ugShareEmails").value.split(/[,\s]+/).map((e) => e.trim()).filter(Boolean);
           const domain = document.getElementById("ugShareDomain").value.trim();
           const role = document.getElementById("ugShareRole").value;
           const message = document.getElementById("ugShareNote").value.trim();
           submitBtn.disabled = true;
           statusEl.style.color = "#5c6b63";
-          statusEl.textContent = "Sharing document...";
+          statusEl.textContent = "Saving & sharing document...";
           try {
             const headers = { "Content-Type": "application/json", ...authHeaders };
-            let docId = new URLSearchParams(window.location.search).get("document") || "";
-            if (!docId) {
-              const titleInput = document.getElementById("docTitle");
-              const title = (titleInput && titleInput.value.trim()) || "Shared Document";
-              const wsId = meCheck?.workspaces?.[0]?.id || "default";
-              const createRes = await fetch("/api/v1/documents?workspaceId=" + encodeURIComponent(wsId), {
-                method: "POST",
-                headers,
-                credentials: "include",
-                body: JSON.stringify({ title, content: "# " + title }),
-              }).then((r) => r.json());
-              if (!createRes?.document?.id) throw new Error(createRes?.error?.message || "Could not save document before sharing.");
-              docId = createRes.document.id;
-              const nextUrl = "/editor.html?room=" + encodeURIComponent(createRes.document.roomId || docId) + "&document=" + encodeURIComponent(docId);
-              window.history.replaceState({}, "", nextUrl);
-            }
+            const saved = await persistUgadocsDocument({ authHeaders, meData: meCheck, force: true });
+            const docId = saved.docId;
+            if (!docId) throw new Error("Could not save document before sharing.");
             const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId) + "/share", {
               method: "POST",
               headers,
@@ -5441,6 +5547,8 @@
 
         (async () => {
           if (!banner) return;
+          const urlParams = new URLSearchParams(window.location.search);
+          const isSharedDocView = urlParams.has("document") || urlParams.has("room");
           const headers = {};
           try {
             const tok = localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || "";
@@ -5450,14 +5558,27 @@
             const res = await fetch("/api/auth/me", { headers, credentials: "include" });
             const data = res.ok ? await res.json() : null;
             if (!data?.principal || data.principal.kind === "anonymous") {
-              banner.hidden = false;
+              if (!isSharedDocView) banner.hidden = false;
             } else {
               initCloudAutoSave(headers, data);
+              const orgWs = Array.isArray(data.workspaces) ? data.workspaces.find((w) => w && w.orgAiConfigured) : null;
+              void runWhenReady((api) => {
+                if (orgWs || data.deploymentOrgAiConfigured) {
+                  api.connectOrgAi?.({ workspaceId: orgWs?.id || "", authHeaders: headers });
+                }
+                api.connectCloudRoom?.({
+                  origin: window.location.origin,
+                  authHeaders: headers,
+                  roleHint: urlParams.get("role") || "",
+                  user: data.user || data.principal,
+                  roomId: urlParams.get("room") || "",
+                });
+              });
             }
           } catch {
-            banner.hidden = false;
+            if (!isSharedDocView) banner.hidden = false;
           }
-                })();
+        })();
 
         function initCloudAutoSave(authHeaders, meData) {
           const saveBtn = document.getElementById("ugCloudSaveBtn");
@@ -5466,38 +5587,29 @@
           saveBtn.hidden = false;
           let lastSavedSnapshot = null;
           let saving = false;
+          let readOnly = false;
 
           async function saveNow(force) {
             const api = window.__ugadocsEditorApi;
-            if (saving || !api || !api.isLoaded()) return;
+            if (saving || readOnly || !api || !api.isLoaded()) return;
+            const params = new URLSearchParams(window.location.search);
+            const docId = params.get("document") || "";
+            const isExistingCloudDoc = Boolean(docId && /^doc_[a-zA-Z0-9_-]+$/.test(docId));
+            const docState = document.getElementById("documentState")?.dataset?.state || "";
+            if (!force && isExistingCloudDoc && docState !== "edited") return;
             const titleEl = document.getElementById("docTitle");
             const title = (titleEl && titleEl.value && titleEl.value.trim()) || "Untitled Document";
             const content = api.getTextContent() || "";
             const snapshot = title + "\n---\n" + content;
-            if (!force && snapshot === lastSavedSnapshot) return;
+            if (!force && snapshot === lastSavedSnapshot && !api.isDirty?.()) return;
             saving = true;
             saveLbl.textContent = "Saving...";
             try {
-              const headers = { "Content-Type": "application/json", ...authHeaders };
-              const params = new URLSearchParams(window.location.search);
-              let docId = params.get("document") || "";
-              if (docId && /^doc_[a-zA-Z0-9_-]+$/.test(docId)) {
-                const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId), {
-                  method: "PATCH", headers, credentials: "include",
-                  body: JSON.stringify({ title, content }),
-                });
-                if (!res.ok) throw new Error("Save failed");
-              } else {
-                const wsId = meData?.workspaces?.[0]?.id || "default";
-                const res = await fetch("/api/v1/documents?workspaceId=" + encodeURIComponent(wsId), {
-                  method: "POST", headers, credentials: "include",
-                  body: JSON.stringify({ title, content }),
-                });
-                const created = await res.json();
-                if (!res.ok || !created?.document?.id) throw new Error("Create failed");
-                docId = created.document.id;
-                const nextUrl = "/editor.html?room=" + encodeURIComponent(created.document.roomId || docId) + "&document=" + encodeURIComponent(docId);
-                window.history.replaceState({}, "", nextUrl);
+              const saved = await persistUgadocsDocument({ authHeaders, meData, force });
+              if (saved.readOnly) {
+                readOnly = true;
+                saveBtn.hidden = true;
+                return;
               }
               lastSavedSnapshot = snapshot;
               saveLbl.textContent = "Saved";

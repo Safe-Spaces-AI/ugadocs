@@ -21,10 +21,10 @@ import {
   AI_PROVIDER_CATALOG,
   hasOrgAiConfig,
   isSafeHttpsEndpoint,
-  orgAiConfigFromEnv,
+  resolveWorkspaceAiAccess,
   runAiCompletion,
+  runAiCompletionStream,
   type AiProviderId,
-  type OrgAiConfig,
 } from "./ai.ts";
 import { AuthService, SESSION_TTL_MS, isAdministrator, type LegacyAuthStore, type PlatformRole, type Principal } from "./auth/service.ts";
 import {
@@ -42,7 +42,7 @@ import { D1Store, type DocumentRow } from "./db/d1.ts";
 import { CollaborationRoom } from "./durable-objects/collab-room.ts";
 import { OpenDocAgent } from "./durable-objects/opendoc-agent.ts";
 import { UgadocsAuth } from "./durable-objects/ugadocs-auth.ts";
-import { DocumentsService, type LegacyDocumentStore } from "./documents/service.ts";
+import { decodeBase64Bytes, DocumentsService, type DocumentFormat, type LegacyDocumentStore } from "./documents/service.ts";
 import { buildError, classifyAiError } from "./errors.ts";
 import {
   renderContactFormEmail,
@@ -996,7 +996,8 @@ const BOT_UA_RE = /bot|crawler|spider|slurp|facebookexternalhit|twitterbot|whats
 
 app.get("/blog", async (c) => {
   const url = new URL(c.req.url);
-  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/`, 301);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/`, 301);
+  if (isBlogHost(url)) return c.redirect("/", 301);
   const db = store(c.env);
   const [posts, commentCounts] = await Promise.all([
     db.listCmsPosts({ kind: "blog", status: "published", limit: 50 }),
@@ -1004,19 +1005,48 @@ app.get("/blog", async (c) => {
   ]);
   return c.html(renderBlogIndexPage(posts, commentCounts));
 });
+app.get("/blog/", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/`, 301);
+  if (isBlogHost(url)) return c.redirect("/", 301);
+  return c.redirect("/blog", 301);
+});
 
 app.get("/blog/:slug", async (c) => {
   const url = new URL(c.req.url);
   const slug = c.req.param("slug");
-  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/${encodeURIComponent(slug)}`, 301);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/${encodeURIComponent(slug)}`, 301);
+  if (isBlogHost(url)) return c.redirect(`/${encodeURIComponent(slug)}`, 301);
   return renderBlogPostResponse(c, slug);
 });
 
 app.get("/changelog", async (c) => {
   const url = new URL(c.req.url);
-  if (isMainProdHost(url)) return c.redirect(`${BLOG_ORIGIN}/changelog`, 301);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/changelog`, 301);
   const entries = await store(c.env).listCmsPosts({ kind: "changelog", status: "published", limit: 100 });
   return c.html(renderChangelogPage(entries));
+});
+app.get("/changelog/", (c) => {
+  const url = new URL(c.req.url);
+  if (isMainProdHost(url) || isDocsHost(url)) return c.redirect(`${BLOG_ORIGIN}/changelog`, 301);
+  return c.redirect("/changelog", 301);
+});
+
+app.get("/media/:file", async (c) => {
+  const file = c.req.param("file");
+  if (!/^[a-z0-9_-]+\.(png|jpg|jpeg|webp|gif|avif)$/i.test(file)) {
+    return c.json(buildError("media_not_found", "document", "Media asset not found."), 404);
+  }
+  const obj = await c.env.UGADOCS_R2.get(`cms/media/${file}`);
+  if (!obj) {
+    return c.json(buildError("media_not_found", "document", "Media asset not found."), 404);
+  }
+  const headers = new Headers();
+  headers.set("Content-Type", obj.httpMetadata?.contentType || "application/octet-stream");
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  headers.set("X-Content-Type-Options", "nosniff");
+  if (obj.httpEtag) headers.set("ETag", obj.httpEtag);
+  return new Response(obj.body, { status: 200, headers });
 });
 
 app.get("/api/v1/cms/posts", async (c) => {
@@ -1630,6 +1660,7 @@ app.get("/api/auth/me", async (c) => {
         }
       : null,
     workspaces,
+    deploymentOrgAiConfigured: hasOrgAiConfig(c.env),
   });
 });
 
@@ -2651,8 +2682,14 @@ app.post("/api/v1/documents/:id/share", async (c) => {
   const db = store(c.env);
   const ws = await db.getWorkspaceById(docGate.document.workspace_id);
   const shareRole = delegableRole(body.role || "viewer", docGate.role);
+  const editorModeParam =
+    shareRole === "viewer"
+      ? "&mode=readonly"
+      : shareRole === "commenter" || shareRole === "suggester"
+        ? "&mode=commentor"
+        : "";
   const origin = new URL(c.req.url).origin;
-  const docUrl = `${origin}/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}`;
+  const docUrl = `${origin}/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}&role=${encodeURIComponent(shareRole)}${editorModeParam}`;
 
   const emails = Array.isArray(body.emails)
     ? body.emails.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))
@@ -2701,7 +2738,7 @@ app.post("/api/v1/documents/:id/share", async (c) => {
   // Send individual invitation emails via Cloudflare Email Service (or workspace mail)
   const senderUser = gate.principal.kind === "user" ? await db.getUserById(gate.principal.id) : null;
   const senderEmail = senderUser?.email?.trim().toLowerCase() || "";
-  const editorPath = `/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}&name=${encodeURIComponent(docGate.document.title || "Untitled")}`;
+  const editorPath = `/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}&name=${encodeURIComponent(docGate.document.title || "Untitled")}&role=${encodeURIComponent(shareRole)}${editorModeParam}`;
   const emailed: Array<{ email: string; delivered: boolean; inviteUrl: string; error?: string }> = [];
   for (const email of emails.slice(0, 20)) {
     let targetUrl = `${origin}/signin?next=${encodeURIComponent(editorPath)}`;
@@ -2962,6 +2999,13 @@ app.delete("/api/v1/files/:id", async (c) => {
 // ---------------------------------------------------------------------------
 
 app.all("/agents/*", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const parts = new URL(c.req.url).pathname.split("/").filter(Boolean);
+  // `/agents/:agent/:instanceName/...` — verify workspace membership on the target instance.
+  const instanceName = parts[2] ? decodeURIComponent(parts[2]) : "default";
+  const wsGate = await resolveWorkspaceGate(c.env, gate.principal, instanceName, "editor");
+  if (!wsGate.ok) return wsGate.response;
   const routed = await routeAgentRequest(c.req.raw, c.env);
   if (routed) return routed;
   return c.json({ error: { code: "agent_not_found", message: "No matching Agent route." } }, 404);
@@ -2993,17 +3037,31 @@ app.post("/api/v1/documents", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as {
     title?: string;
     content?: string;
-    format?: "markdown" | "text" | "html" | "opendoc-json";
+    contentBase64?: string;
+    previewText?: string;
+    previewHtml?: string;
+    format?: DocumentFormat;
     publicRole?: EmbedRole | null;
     tags?: string[];
     fields?: FieldDefinition[];
     metadata?: Record<string, JsonValue>;
   };
+  let contentBytes: Uint8Array | undefined;
+  if (typeof body.contentBase64 === "string" && body.contentBase64.trim()) {
+    try {
+      contentBytes = decodeBase64Bytes(body.contentBase64);
+    } catch {
+      return c.json({ error: { code: "invalid_payload", message: "Invalid base64 document payload." } }, 400);
+    }
+  }
   const doc = await documentsService(c.env).createDocument({
     workspaceId: wsGate.gate.workspace.id,
     title: body.title || "Untitled Document",
     content: body.content ?? "",
-    format: body.format ?? "markdown",
+    contentBytes,
+    previewText: typeof body.previewText === "string" ? body.previewText : undefined,
+    previewHtml: typeof body.previewHtml === "string" ? body.previewHtml : undefined,
+    format: body.format ?? (contentBytes ? "docx" : "markdown"),
     // Restricted by default: link sharing is an explicit act, never a side effect.
     publicRole: body.publicRole ?? null,
     tags: body.tags ?? [],
@@ -3065,14 +3123,18 @@ app.get("/api/v1/documents/:id/raw", async (c) => {
   if (!gate.ok) return gate.response;
   const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "viewer");
   if (!docGate.ok) return docGate.response;
-  const doc = await documentsService(c.env).getDocument(c.req.param("id"), docGate.document.workspace_id);
-  if (!doc) return c.json({ error: { code: "not_found", message: "Document not found." } }, 404);
-  return new Response(doc.content ?? "", {
+  const raw = await documentsService(c.env).getRawDocument(c.req.param("id"), docGate.document.workspace_id);
+  if (!raw) return c.json({ error: { code: "not_found", message: "Document not found." } }, 404);
+  const bodyBytes = new Uint8Array(raw.bytes.byteLength);
+  bodyBytes.set(raw.bytes);
+  return new Response(bodyBytes, {
     status: 200,
     headers: {
-      "Content-Type": "text/markdown; charset=utf-8",
-      "X-Ugadocs-Title": encodeURIComponent(doc.title || "Untitled"),
-      "X-Ugadocs-Revision": String(doc.revision ?? 1),
+      "Content-Type": raw.contentType,
+      "X-Ugadocs-Title": encodeURIComponent(raw.title || "Untitled"),
+      "X-Ugadocs-Format": raw.format,
+      "X-Ugadocs-Revision": String(raw.revision ?? 1),
+      "X-Ugadocs-Role": docGate.role,
       "Cache-Control": "no-store",
     },
   });
@@ -3084,12 +3146,24 @@ app.patch("/api/v1/documents/:id", async (c) => {
   const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
   if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  let contentBytes: Uint8Array | undefined;
+  if (typeof body.contentBase64 === "string" && body.contentBase64.trim()) {
+    try {
+      contentBytes = decodeBase64Bytes(body.contentBase64);
+    } catch {
+      return c.json({ error: { code: "invalid_payload", message: "Invalid base64 document payload." } }, 400);
+    }
+  }
   try {
     const doc = await documentsService(c.env).updateDocument(
       c.req.param("id"),
       {
         title: typeof body.title === "string" ? body.title : undefined,
         content: typeof body.content === "string" ? body.content : undefined,
+        contentBytes,
+        previewText: typeof body.previewText === "string" ? body.previewText : undefined,
+        previewHtml: typeof body.previewHtml === "string" ? body.previewHtml : undefined,
+        format: typeof body.format === "string" ? (body.format as DocumentFormat) : undefined,
         appendContent: typeof body.appendContent === "string" ? body.appendContent : undefined,
         publicRole: body.publicRole === undefined ? undefined : (body.publicRole as EmbedRole | null),
         tags: Array.isArray(body.tags) ? (body.tags as string[]) : undefined,
@@ -3099,6 +3173,15 @@ app.patch("/api/v1/documents/:id", async (c) => {
       },
       { workspaceId: docGate.document.workspace_id, actorUserId: gate.principal.id },
     );
+    const hasContentChange =
+      typeof body.content === "string" ||
+      contentBytes !== undefined ||
+      typeof body.appendContent === "string";
+    if (hasContentChange && body.preserveRoomSnapshot !== true && doc.roomId) {
+      await getRoomStub(c.env, doc.roomId)
+        .resetForExternalWrite()
+        .catch(() => undefined);
+    }
     await broadcastBestEffort(c.env, docGate.document.workspace_id, { type: "document.updated", document: doc });
     await dispatchDocumentSync(
       c.env,
@@ -3203,22 +3286,28 @@ app.post("/api/v1/documents/:id/fields/extract", async (c) => {
   try {
     const result = await documentsService(c.env).extractFields(c.req.param("id"), docGate.document.workspace_id);
     let aiSuggestions: string | undefined;
-    if (body.sourceText && body.sourceText.trim() && hasScope(gate.principal.scopes, "ai:invoke") && hasOrgAiConfig(c.env)) {
-      const completion = await runAiCompletion(orgAiConfigFromEnv(c.env), {
-        purpose: "extract_fields",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
-          },
-          {
-            role: "user",
-            content: `Field keys: ${result.fields.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${body.sourceText.slice(0, 20000)}`,
-          },
-        ],
+    if (body.sourceText && body.sourceText.trim() && hasScope(gate.principal.scopes, "ai:invoke")) {
+      const aiAccess = await resolveWorkspaceAiAccess(c.env, store(c.env), gate.principal, {
+        workspaceIdOrSlug: docGate.document.workspace_id,
+        provider: "org",
       });
-      aiSuggestions = completion.choices[0]?.message.content;
+      if (aiAccess.ok && aiAccess.orgAi.baseUrl && isSafeHttpsEndpoint(aiAccess.orgAi.baseUrl)) {
+        const completion = await runAiCompletion(aiAccess.orgAi, {
+          purpose: "extract_fields",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
+            },
+            {
+              role: "user",
+              content: `Field keys: ${result.fields.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${body.sourceText.slice(0, 20000)}`,
+            },
+          ],
+        });
+        aiSuggestions = completion.choices[0]?.message.content;
+      }
     }
     return c.json({ ...result, aiSuggestions });
   } catch (err) {
@@ -3388,24 +3477,36 @@ app.post("/api/rooms/:roomId/grant", async (c) => {
   const roomId = c.req.param("roomId");
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
-  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
+  const db = store(c.env);
+  const access = await resolveRoomAccess(db, gate.principal, roomId, "viewer");
   if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
   const requested = (await c.req.json().catch(() => ({}))) as { role?: EmbedRole };
   const role = clampRole(requested.role, access.role);
-  const initials = gate.principal.name.slice(0, 2).toUpperCase();
+  const userRow = gate.principal.kind === "user" ? await db.getUserById(gate.principal.id) : null;
+  const displayName = (userRow?.name || gate.principal.name || "Collaborator").trim().slice(0, 128);
+  const initials = (userRow?.initials || displayName.slice(0, 2).toUpperCase()).trim().slice(0, 4);
+  const palette = ["#1a73e8", "#188038", "#9334e6", "#d93025", "#e37400", "#007b83"];
+  let hash = 0;
+  for (let i = 0; i < gate.principal.id.length; i++) hash = (hash * 31 + gate.principal.id.charCodeAt(i)) >>> 0;
+  const color =
+    userRow?.color && /^#[0-9a-fA-F]{6}$/.test(userRow.color) ? userRow.color : palette[hash % palette.length];
   const token = await signJwtGrant(
     {
       sub: gate.principal.id,
       aud: roomId,
       role,
-      name: gate.principal.name,
+      name: displayName,
       initials,
-      color: "#1a73e8",
+      color,
       exp: Math.floor(Date.now() / 1000) + 3600,
     },
     grantSecret(c.env),
   );
-  return c.json({ token, user: { id: gate.principal.id, name: gate.principal.name, initials, color: "#1a73e8" } });
+  return c.json({
+    token,
+    role,
+    user: { id: gate.principal.id, name: displayName, initials, color },
+  });
 });
 
 app.get("/api/rooms/:roomId/snapshot", async (c) => {
@@ -3423,6 +3524,9 @@ app.get("/api/rooms/:roomId/snapshot", async (c) => {
       "Content-Type": "application/octet-stream",
       "X-OpenDoc-Revision": String(snap.revision),
       "X-Ugadocs-Revision": String(snap.revision),
+      "X-Ugadocs-Title": encodeURIComponent(access.document.title || "Untitled"),
+      "X-Ugadocs-Role": access.role,
+      "Cache-Control": "no-store",
     },
   });
 });
@@ -3446,18 +3550,49 @@ app.get("/api/rooms/:roomId/versions", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
   const roomId = c.req.param("roomId");
-  const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
+  const db = store(c.env);
+  const access = await resolveRoomAccess(db, gate.principal, roomId, "viewer");
   if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
-  const versions = await store(c.env).listVersions(access.document.id, Number(c.req.query("limit") || 25));
+  const versions = await db.listVersions(access.document.id, Number(c.req.query("limit") || 25));
   if (versions.length > 0) {
+    const uniqueAuthors = [...new Set(versions.map((v) => v.author_user_id).filter((id): id is string => Boolean(id)))];
+    const authorNames = new Map<string, string>();
+    for (const uid of uniqueAuthors) {
+      const u = await db.getUserById(uid).catch(() => null);
+      if (u?.name) authorNames.set(uid, u.name);
+    }
     return c.json({
-      versions: versions.map((v) => ({ id: v.id, revision: Number(v.revision), name: v.name, author: v.author_user_id ?? "Collaborator", created_at: v.created_at })),
+      versions: versions.map((v) => {
+        const authorId = v.author_user_id || "collaborator";
+        const authorName = (v.author_user_id ? authorNames.get(v.author_user_id) : null) || "Collaborator";
+        return {
+          id: v.id,
+          revision: Number(v.revision),
+          name: v.name,
+          kind: v.name ? "named" : "manual",
+          author: { id: authorId, name: authorName },
+          createdAt: v.created_at,
+          created_at: v.created_at,
+        };
+      }),
       more: false,
       source: "d1",
     });
   }
   const legacy = await getRoomStub(c.env, roomId).listVersions(Number(c.req.query("limit") || 25));
-  return c.json({ versions: legacy, more: false, source: "room" });
+  return c.json({
+    versions: legacy.map((v) => ({
+      id: v.id,
+      revision: Number(v.revision),
+      name: v.name,
+      kind: v.name ? "named" : "manual",
+      author: { id: v.author || "collaborator", name: v.author || "Collaborator" },
+      createdAt: v.created_at,
+      created_at: v.created_at,
+    })),
+    more: false,
+    source: "room",
+  });
 });
 
 app.post("/api/rooms/:roomId/versions", async (c) => {
@@ -3535,18 +3670,24 @@ app.post("/api/rooms/:roomId/chat", async (c) => {
   const stub = getRoomStub(c.env, roomId);
   const userMsg = await stub.postChat(gate.principal.name, text, "user");
   let aiMsg = null;
-  if ((body.invoke_ai || text.toLowerCase().includes("@ai")) && hasScope(gate.principal.scopes, "ai:invoke") && hasOrgAiConfig(c.env)) {
-    const completion = await runAiCompletion(orgAiConfigFromEnv(c.env), {
-      purpose: "chat",
-      messages: [
-        { role: "system", content: "You are Ugadocs AI Co-Editor inside a collaborative room." },
-        {
-          role: "user",
-          content: body.document_excerpt ? `${text}\n\nDocument excerpt:\n${body.document_excerpt.slice(0, 20000)}` : text,
-        },
-      ],
+  if ((body.invoke_ai || text.toLowerCase().includes("@ai")) && hasScope(gate.principal.scopes, "ai:invoke")) {
+    const aiAccess = await resolveWorkspaceAiAccess(c.env, store(c.env), gate.principal, {
+      workspaceIdOrSlug: access.document.workspace_id,
+      provider: "org",
     });
-    aiMsg = await stub.postChat("Ugadocs AI", completion.choices[0]?.message.content ?? "", "assistant");
+    if (aiAccess.ok && aiAccess.orgAi.baseUrl && isSafeHttpsEndpoint(aiAccess.orgAi.baseUrl)) {
+      const completion = await runAiCompletion(aiAccess.orgAi, {
+        purpose: "chat",
+        messages: [
+          { role: "system", content: "You are Ugadocs AI Co-Editor inside a collaborative room." },
+          {
+            role: "user",
+            content: body.document_excerpt ? `${text}\n\nDocument excerpt:\n${body.document_excerpt.slice(0, 20000)}` : text,
+          },
+        ],
+      });
+      aiMsg = await stub.postChat("Ugadocs AI", completion.choices[0]?.message.content ?? "", "assistant");
+    }
   }
   return c.json({ message: userMsg, ai_message: aiMsg }, 201);
 });
@@ -3554,34 +3695,103 @@ app.post("/api/rooms/:roomId/chat", async (c) => {
 app.get("/ws/rooms/:roomId", async (c) => {
   const roomId = c.req.param("roomId");
   const grant = c.req.query("grant");
-  if (!grant) return c.json({ error: { code: "unauthorized", message: "Room WebSocket requires `?grant=<jwt>`." } }, 401);
-  let verified: Awaited<ReturnType<typeof verifyJwtGrant>>;
-  try {
-    verified = await verifyJwtGrant(grant, grantSecret(c.env), roomId);
-  } catch {
-    return c.json({ error: { code: "service_misconfigured", message: "Room grant signing is not configured." } }, 503);
-  }
-  if (!verified.valid) {
-    return c.json({ error: { code: "forbidden", message: `Invalid room grant: ${verified.reason}` } }, 403);
-  }
   const db = store(c.env);
-  const document = await db.getDocumentByRoom(roomId);
-  if (!document) return c.json({ error: { code: "not_found", message: "Room not found." } }, 404);
 
-  // A grant is a capability with an expiry, but it must not outlive the
-  // principal's actual access: re-check the subject's current role.
-  const sub = String(verified.claims.sub || "");
-  const grantRole = String(verified.claims.role || "viewer") as EmbedRole;
-  if (!sub.startsWith("anon:")) {
-    const subject = sub === "master-api-key" ? null : await db.getUserById(sub);
-    if (subject) {
-      const current = await effectiveDocumentRole(db, { kind: "user", id: subject.id, name: subject.name, role: "viewer", scopes: [], workspaceId: null, platformRole: subject.platform_role as PlatformRole }, document);
+  let authMode: "query-grant" | "join-grant";
+  let verifiedSub = "";
+  let effectiveRole: EmbedRole = "viewer";
+  let verifiedProfile: { id: string; name: string; initials?: string; color?: string } | null = null;
+
+  if (grant) {
+    let verified: Awaited<ReturnType<typeof verifyJwtGrant>>;
+    try {
+      verified = await verifyJwtGrant(grant, grantSecret(c.env), roomId);
+    } catch {
+      return c.json({ error: { code: "service_misconfigured", message: "Room grant signing is not configured." } }, 503);
+    }
+    if (!verified.valid) {
+      return c.json({ error: { code: "forbidden", message: `Invalid room grant: ${verified.reason}` } }, 403);
+    }
+    const document = await db.getDocumentByRoom(roomId);
+    if (!document) return c.json({ error: { code: "not_found", message: "Room not found." } }, 404);
+
+    // A grant is a capability with an expiry, but it must not outlive the
+    // principal's actual access: re-check the subject's current role and active status.
+    const sub = String(verified.claims.sub || "");
+    const grantRole = String(verified.claims.role || "viewer") as EmbedRole;
+    if (!sub || sub.startsWith("anon:")) {
+      return c.json({ error: { code: "forbidden", message: "Anonymous room grants are not permitted." } }, 403);
+    }
+    let userName = typeof verified.claims.name === "string" ? verified.claims.name : sub;
+    let userInitials = typeof verified.claims.initials === "string" ? verified.claims.initials : undefined;
+    let userColor = typeof verified.claims.color === "string" ? verified.claims.color : undefined;
+    if (sub !== "master-api-key" && !sub.startsWith("agt_")) {
+      const subject = await db.getUserById(sub);
+      if (!subject || subject.status !== "active") {
+        return c.json({ error: { code: "forbidden", message: "Grant subject is no longer active." } }, 403);
+      }
+      const current = await effectiveDocumentRole(
+        db,
+        {
+          kind: "user",
+          id: subject.id,
+          name: subject.name,
+          role: "viewer",
+          scopes: [],
+          workspaceId: null,
+          platformRole: subject.platform_role as PlatformRole,
+        },
+        document,
+      );
       if (!current || roleRank(current) < roleRank(grantRole)) {
         return c.json({ error: { code: "forbidden", message: "Grant no longer matches your access." } }, 403);
       }
+      userName = subject.name;
+      userInitials = subject.initials || userInitials;
+      userColor = subject.color || userColor;
     }
+    authMode = "query-grant";
+    verifiedSub = sub;
+    effectiveRole = grantRole;
+    verifiedProfile = { id: sub, name: userName, initials: userInitials, color: userColor };
+  } else {
+    // ODC1 v7 browser clients connect with session cookie / bearer auth and present the
+    // signed JWT grant inside the first `ClientMessage::Join` binary frame.
+    const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+    if (!gate.ok) return gate.response;
+    const access = await resolveRoomAccess(db, gate.principal, roomId, "viewer");
+    if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
+    const userRow = gate.principal.kind === "user" ? await db.getUserById(gate.principal.id) : null;
+    authMode = "join-grant";
+    verifiedSub = gate.principal.id;
+    effectiveRole = access.role;
+    verifiedProfile = {
+      id: gate.principal.id,
+      name: userRow?.name || gate.principal.name,
+      initials: userRow?.initials || undefined,
+      color: userRow?.color || undefined,
+    };
   }
-  return getRoomStub(c.env, roomId).fetch(c.req.raw);
+
+  // Clone headers, stripping any client-supplied internal headers before injecting verified identity.
+  const forwardedHeaders = new Headers();
+  c.req.raw.headers.forEach((value, key) => {
+    if (!key.toLowerCase().startsWith("x-ugadocs-internal-")) {
+      forwardedHeaders.set(key, value);
+    }
+  });
+  forwardedHeaders.set("X-Ugadocs-Internal-Room-Id", roomId);
+  forwardedHeaders.set("X-Ugadocs-Internal-Auth-Mode", authMode);
+  forwardedHeaders.set("X-Ugadocs-Internal-Sub", verifiedSub);
+  forwardedHeaders.set("X-Ugadocs-Internal-Role", effectiveRole);
+  if (verifiedProfile) {
+    forwardedHeaders.set("X-Ugadocs-Internal-Profile", JSON.stringify(verifiedProfile));
+  }
+  const forwarded = new Request(c.req.raw.url, {
+    method: c.req.raw.method,
+    headers: forwardedHeaders,
+  });
+  return getRoomStub(c.env, roomId).fetch(forwarded);
 });
 
 // ---------------------------------------------------------------------------
@@ -3764,6 +3974,87 @@ app.post("/api/v1/admin/workspaces/:id/sync", async (c) => {
 // ---------------------------------------------------------------------------
 // Superadmin CMS Management APIs (`/api/v1/admin/cms/posts`)
 // ---------------------------------------------------------------------------
+
+app.post("/api/v1/admin/cms/media", async (c) => {
+  const gate = await requireAdmin(c.req.raw, c.env);
+  if (!gate.ok) return gate.response;
+  const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+  const ctHeader = (c.req.header("Content-Type") || "").toLowerCase();
+  let bytes: Uint8Array;
+  let declaredType = ctHeader.split(";")[0].trim();
+
+  if (ctHeader.startsWith("multipart/form-data")) {
+    const form = await c.req.formData().catch(() => null);
+    const file = form?.get("file");
+    if (!file || typeof file === "string") {
+      return c.json(buildError("media_invalid", "validation", "Expected a `file` field with image bytes."), 400);
+    }
+    declaredType = (file.type || "").toLowerCase();
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } else {
+    bytes = new Uint8Array(await c.req.arrayBuffer());
+  }
+
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_MEDIA_BYTES) {
+    return c.json(
+      buildError("media_size_invalid", "validation", `Image must be between 1 byte and ${MAX_MEDIA_BYTES / (1024 * 1024)} MiB.`),
+      400,
+    );
+  }
+
+  // Sniff magic bytes so only safe raster images can be stored in public R2 media.
+  let ext = "";
+  let contentType = "";
+  if (bytes.byteLength >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    ext = "png";
+    contentType = "image/png";
+  } else if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    ext = "jpg";
+    contentType = "image/jpeg";
+  } else if (bytes.byteLength >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    ext = "gif";
+    contentType = "image/gif";
+  } else if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    ext = "webp";
+    contentType = "image/webp";
+  } else if (
+    bytes.byteLength >= 12 &&
+    bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70 &&
+    (declaredType === "image/avif" || new TextDecoder().decode(bytes.subarray(8, 12)).includes("avif"))
+  ) {
+    ext = "avif";
+    contentType = "image/avif";
+  } else {
+    return c.json(
+      buildError("media_type_unsupported", "validation", "Only PNG, JPEG, GIF, WebP, and AVIF images are supported."),
+      415,
+    );
+  }
+
+  const id = `img_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  const filename = `${id}.${ext}`;
+  const key = `cms/media/${filename}`;
+  await c.env.UGADOCS_R2.put(key, bytes, {
+    httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" },
+  });
+
+  return c.json(
+    {
+      ok: true,
+      key,
+      filename,
+      url: `${BLOG_ORIGIN}/media/${filename}`,
+      path: `/media/${filename}`,
+      contentType,
+      size: bytes.byteLength,
+    },
+    201,
+  );
+});
 
 app.get("/api/v1/admin/cms/posts", async (c) => {
   const gate = await requireAdmin(c.req.raw, c.env);
@@ -4259,51 +4550,57 @@ async function handleAiCompletion(c: {
     return c.json({ error: { code: "invalid_request", message: "`messages` array is required." } }, 400);
   }
   const providerApiKey = c.req.header("X-Provider-Api-Key") || body.apiKey;
-
-  // Resolve Organisational AI: check caller's workspace org-AI config first, then deployment env.
-  let orgAi: OrgAiConfig = orgAiConfigFromEnv(c.env);
   const requestedWs = body.workspaceId || c.req.header("X-Workspace-Id");
-  if (requestedWs) {
-    const db = store(c.env);
-    const ws = (await db.getWorkspaceById(requestedWs)) ?? (await db.getWorkspaceBySlug(requestedWs));
-    if (ws && (await effectiveWorkspaceRole(db, gate.principal, ws.id))) {
-      // Enforce workspace policy if personal BYOK is disabled by the organisation.
-      const policy = await db.getWorkspacePolicy(ws.id);
-      if (policy && !policy.allow_personal_byok && body.provider && body.provider !== "org") {
-        return c.json(
-          buildError(
-            "policy_personal_byok_disabled",
-            "policy",
-            `Workspace "${ws.name}" restricts AI usage to Organisational AI only.`,
-            { field: "provider", action: "Use provider 'org' or contact your workspace administrator." },
-          ),
-          403,
-        );
-      }
-      if (ws.org_ai_base_url) {
-        const decryptedOrgKey = await decryptSecret(ws.org_ai_api_key, c.env.GRANT_SIGNING_SECRET, "org-ai").catch(
-          () => ws.org_ai_api_key,
-        );
-        orgAi = {
-          baseUrl: ws.org_ai_base_url,
-          model: ws.org_ai_model || undefined,
-          apiKey: decryptedOrgKey || undefined,
-        };
-      }
-    }
+
+  let aiAccess: Awaited<ReturnType<typeof resolveWorkspaceAiAccess>>;
+  try {
+    aiAccess = await resolveWorkspaceAiAccess(c.env, store(c.env), gate.principal, {
+      workspaceIdOrSlug: requestedWs,
+      provider: body.provider,
+    });
+  } catch (err) {
+    const classified = classifyAiError(err);
+    return c.json(
+      buildError(classified.code, classified.category, classified.message, {
+        action: classified.action,
+        retryable: classified.retryable,
+      }),
+      classified.status,
+    );
+  }
+  if (!aiAccess.ok) {
+    return c.json(
+      buildError(aiAccess.code, "policy", aiAccess.message, {
+        field: "provider",
+        action: aiAccess.action,
+      }),
+      aiAccess.status,
+    );
   }
 
+  const aiReq = {
+    provider: body.provider,
+    apiKey: providerApiKey,
+    baseUrl: body.baseUrl,
+    model: body.model,
+    messages: body.messages,
+    temperature: body.temperature,
+    max_tokens: body.max_tokens,
+    max_completion_tokens: body.max_completion_tokens,
+    stop: body.stop,
+    stream: body.stream,
+    stream_options: body.stream_options,
+    tools: body.tools,
+    tool_choice: body.tool_choice,
+    response_format: body.response_format,
+    purpose: body.purpose,
+  };
+
   try {
-    const completion = await runAiCompletion(orgAi, {
-      provider: body.provider,
-      apiKey: providerApiKey,
-      baseUrl: body.baseUrl,
-      model: body.model,
-      messages: body.messages,
-      temperature: body.temperature,
-      max_tokens: body.max_tokens,
-      purpose: body.purpose,
-    });
+    if (body.stream) {
+      return await runAiCompletionStream(aiAccess.orgAi, aiReq);
+    }
+    const completion = await runAiCompletion(aiAccess.orgAi, aiReq);
     return c.json(completion);
   } catch (err) {
     const classified = classifyAiError(err);
@@ -4330,8 +4627,12 @@ app.get("/pkg-pdf/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env
 app.all("*", async (c) => {
   const resp = await c.env.ASSETS.fetch(c.req.raw);
   if (resp.status === 404 && c.req.method === "GET") {
+    const url = new URL(c.req.url);
+    const pathname = url.pathname;
+    if (isBlogHost(url) && /^\/[a-z0-9][a-z0-9-]*\/?$/i.test(pathname)) {
+      return renderBlogPostResponse(c, pathname.replace(/^\/|\/$/g, ""));
+    }
     const accept = c.req.header("Accept") || "";
-    const pathname = new URL(c.req.url).pathname;
     const isAssetFile = /\.(js|mjs|css|wasm|json|png|jpg|jpeg|webp|svg|ico|woff2|ttf|otf|map|xml|txt)$/i.test(pathname);
     if (!isAssetFile && !pathname.startsWith("/api/") && (accept.includes("text/html") || accept === "*/*" || !accept)) {
       const notFound = await c.env.ASSETS.fetch(new Request(new URL("/404.html", c.req.url)));

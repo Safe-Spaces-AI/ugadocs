@@ -31,7 +31,11 @@
       .reader-body { font-size: 1.02rem; line-height: 1.72; color: var(--ink-2); }
       .reader-body h2, .reader-body h3 { color: var(--ink); margin: 24px 0 8px; }
       .reader-body p { margin: 0 0 14px; }
-      .reader-body ul { padding-left: 20px; margin: 0 0 14px; }
+      .reader-body ul, .reader-body ol { padding-left: 22px; margin: 0 0 14px; }
+      .reader-body table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.94rem; }
+      .reader-body th, .reader-body td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+      .reader-body th { background: var(--surface-2); font-weight: 600; color: var(--ink); }
+      .reader-body blockquote { margin: 12px 0; padding: 8px 14px; border-left: 3px solid var(--line); color: var(--muted); }
       .fields-card {
         background: var(--surface-2);
         border: 1px solid var(--line);
@@ -49,6 +53,11 @@
         border-top: 1px solid var(--line);
         padding: 12px 0;
         font-size: 0.9rem;
+      }
+      @media (max-width: 600px) {
+        .reader-wrap { padding: 16px 12px 48px; }
+        .reader-paper { padding: 18px 14px; }
+        .reader-body table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
       }
       @media print {
         .ug-ribbon, .site-header, .reader-bar, .no-print { display: none !important; }
@@ -110,6 +119,66 @@
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;");
+        }
+
+        function sanitizeHtmlSafe(rawHtml) {
+          const allowedTags = new Set([
+            "P", "BR", "H1", "H2", "H3", "H4", "H5", "H6",
+            "STRONG", "B", "EM", "I", "U", "S", "SUB", "SUP", "SPAN", "DIV",
+            "UL", "OL", "LI", "TABLE", "THEAD", "TBODY", "TFOOT", "TR", "TH", "TD",
+            "BLOCKQUOTE", "PRE", "CODE", "HR", "A",
+          ]);
+          const parsed = new DOMParser().parseFromString(String(rawHtml || ""), "text/html");
+          const walk = (node) => {
+            if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent || "");
+            if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
+            const tag = node.tagName.toUpperCase();
+            const frag = document.createDocumentFragment();
+            if (!allowedTags.has(tag)) {
+              if (tag === "SCRIPT" || tag === "STYLE" || tag === "IFRAME" || tag === "OBJECT" || tag === "EMBED") {
+                return frag;
+              }
+              for (const child of Array.from(node.childNodes)) frag.appendChild(walk(child));
+              return frag;
+            }
+            const el = document.createElement(tag.toLowerCase());
+            if (tag === "A") {
+              const href = (node.getAttribute("href") || "").trim();
+              if (/^(https?:|mailto:|#)/i.test(href)) {
+                el.setAttribute("href", href);
+                el.setAttribute("rel", "noopener noreferrer");
+                el.setAttribute("target", "_blank");
+              }
+            }
+            if (tag === "TD" || tag === "TH") {
+              const cs = Number(node.getAttribute("colspan"));
+              const rs = Number(node.getAttribute("rowspan"));
+              if (Number.isInteger(cs) && cs > 1 && cs <= 50) el.setAttribute("colspan", String(cs));
+              if (Number.isInteger(rs) && rs > 1 && rs <= 50) el.setAttribute("rowspan", String(rs));
+            }
+            const rawStyle = node.getAttribute("style") || "";
+            if (rawStyle) {
+              const safeDecls = [];
+              for (const part of rawStyle.split(";")) {
+                const idx = part.indexOf(":");
+                if (idx <= 0) continue;
+                const prop = part.slice(0, idx).trim().toLowerCase();
+                const val = part.slice(idx + 1).trim();
+                if (
+                  ["text-align", "font-weight", "font-style", "text-decoration", "color", "background-color", "margin-left", "padding-left"].includes(prop) &&
+                  !/url\s*\(|expression\s*\(|javascript:/i.test(val)
+                ) {
+                  safeDecls.push(`${prop}:${val}`);
+                }
+              }
+              if (safeDecls.length) el.setAttribute("style", safeDecls.join(";"));
+            }
+            for (const child of Array.from(node.childNodes)) el.appendChild(walk(child));
+            return el;
+          };
+          const out = document.createElement("div");
+          for (const child of Array.from(parsed.body.childNodes)) out.appendChild(walk(child));
+          return out.innerHTML;
         }
 
         function renderMarkdownSafe(md) {
@@ -198,7 +267,13 @@
               .join("");
           }
 
-          bodyEl.innerHTML = renderMarkdownSafe(doc.content || "");
+          const previewHtml = doc.metadata && typeof doc.metadata.previewHtml === "string" ? doc.metadata.previewHtml.trim() : "";
+          if (previewHtml) {
+            const safe = sanitizeHtmlSafe(previewHtml);
+            bodyEl.innerHTML = safe || renderMarkdownSafe(doc.content || "");
+          } else {
+            bodyEl.innerHTML = renderMarkdownSafe(doc.content || "");
+          }
 
           if (Array.isArray(doc.comments) && doc.comments.length > 0) {
             const cs = document.getElementById("comments-section");

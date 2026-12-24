@@ -109,12 +109,17 @@ impl Findings {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Format {
     pub bold: bool,
+    pub normal_weight: bool,
     pub italic: bool,
     pub strike: bool,
     pub underline: bool,
     pub code: bool,
     pub superscript: bool,
     pub subscript: bool,
+    pub color: Option<RgbColor>,
+    pub size_half_points: Option<u32>,
+    pub all_caps: bool,
+    pub character_spacing_twips: Option<i32>,
 }
 
 /// Where a link goes, already checked against the safe-scheme list.
@@ -601,10 +606,20 @@ impl FlowBuilder {
     fn run_properties(&mut self) -> Result<RunProperties, AdapterError> {
         let format = self.format();
         let mut properties = RunProperties {
-            bold: format.bold.then_some(true),
+            bold: if format.bold {
+                Some(true)
+            } else if format.normal_weight {
+                Some(false)
+            } else {
+                None
+            },
             italic: format.italic.then_some(true),
             strike: format.strike.then_some(true),
             underline: format.underline.then_some(true),
+            color: format.color.map(Color::Rgb),
+            size_half_points: format.size_half_points,
+            all_caps: format.all_caps.then_some(true),
+            character_spacing_twips: format.character_spacing_twips,
             vertical_alignment: if format.superscript {
                 Some(VerticalAlignment::Superscript)
             } else if format.subscript {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Agent, callable } from "agents";
-import { hasOrgAiConfig, orgAiConfigFromEnv, runAiCompletion } from "../ai.ts";
+import { hasOrgAiConfig, isSafeHttpsEndpoint, orgAiConfigFromEnv, runAiCompletion } from "../ai.ts";
 import { inferFieldDefinitions, renderWithFields, validateFieldValues } from "../fields.ts";
 import { randomId } from "../security.ts";
 import type {
@@ -534,10 +534,10 @@ export class OpenDocAgent extends Agent<Env, DocAgentState> {
 
   @callable()
   async registerWebhook(input: { url: string; events?: string[]; secret?: string }): Promise<WebhookRecord> {
-    const parsed = new URL(input.url);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error("Webhook URL must use http or https.");
+    if (!isSafeHttpsEndpoint(input.url)) {
+      throw new Error("Webhook URL must be a public HTTPS URL (SSRF private/loopback addresses are blocked).");
     }
+    const parsed = new URL(input.url);
     const record: WebhookRecord = {
       id: randomId("whk"),
       url: parsed.toString(),

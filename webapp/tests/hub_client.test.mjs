@@ -406,4 +406,29 @@ describe("hub_client session transport", () => {
       "Bearer explicit-bearer-token",
     );
   });
+
+  it("identifies guest grant subjects so Join.identity matches JWT sub without ODC-7003", async () => {
+    let identified = null;
+    const client = createHubClient({
+      origin: "https://hub.example.org",
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          token: "guest-jwt",
+          user: { id: "guest", name: "Guest Reviewer", initials: "GR", color: "#188038" },
+        }),
+      }),
+      identityTarget: {
+        identify(who) {
+          identified = who;
+          return { ok: true };
+        },
+      },
+    });
+    const creds = await client.collaborationProvider.credentialsFor({ room: "room_pub" });
+    assert.equal(creds.grant, "guest-jwt");
+    assert.equal(identified?.id, "guest");
+    assert.equal(identified?.name, "Guest Reviewer");
+  });
 });

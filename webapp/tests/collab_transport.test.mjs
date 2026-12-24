@@ -714,9 +714,23 @@ test("a room is a ws or wss URL, and its absence is the standalone mode", () => 
     "javascript:alert(1)",
     "data:text/plain,hello",
     "relay.example/doc/1",
+    "room_abc123",
     "file:///etc/passwd",
   ]) {
     assert.equal(roomUrl(refused), null, `${refused} must not reach a socket constructor`);
+  }
+  const prevLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    value: { protocol: "https:", host: "ugadocs.dev" },
+    configurable: true,
+    writable: true,
+  });
+  try {
+    assert.equal(roomUrl("room_abc123"), null, "bare room IDs must not be rewritten into unauthenticated sockets");
+    assert.equal(roomUrl("javascript:alert(1)"), null, "unsafe schemes stay refused when location is defined");
+  } finally {
+    if (prevLocation) Object.defineProperty(globalThis, "location", prevLocation);
+    else delete globalThis.location;
   }
   assert.equal(roomUrl("wss://relay.example/doc/1"), "wss://relay.example/doc/1");
   assert.equal(roomUrl("  ws://localhost:8090/doc/1  "), "ws://localhost:8090/doc/1");

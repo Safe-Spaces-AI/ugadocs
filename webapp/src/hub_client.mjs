@@ -137,10 +137,10 @@ export function createHubClient({
   }
 
   function applyIdentity(user) {
-    if (!user || !user.id || user.id === "guest") return;
+    if (!user || typeof user.id !== "string" || !user.id.trim()) return;
     try {
       identityTarget?.identify?.({
-        id: user.id,
+        id: user.id.trim(),
         name: user.name || user.display_name || "Collaborator",
         initials: user.initials || "U",
         color: user.color || "#2563eb",
@@ -550,12 +550,23 @@ function mountHubBar(client, user) {
     }
     try {
       const msgs = await client.chat.list(r);
-      list.innerHTML = msgs
-        .map(
-          (m) =>
-            `<div style="background:#0f172a;padding:6px 8px;border-radius:6px;"><strong style="color:${m.color || "#38bdf8"}">${m.author?.name || "Peer"}:</strong> ${m.text}</div>`,
-        )
-        .join("");
+      list.textContent = "";
+      for (const m of msgs) {
+        const row = document.createElement("div");
+        row.style.cssText = "background:#0f172a;padding:6px 8px;border-radius:6px;";
+        const author = document.createElement("strong");
+        const safeColor =
+          typeof m?.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(m.color)
+            ? m.color
+            : "#38bdf8";
+        author.style.color = safeColor;
+        const authorName =
+          typeof m?.author === "string" ? m.author : m?.author?.name || "Peer";
+        author.textContent = `${authorName}: `;
+        const bodyText = document.createTextNode(String(m?.text ?? m?.body ?? ""));
+        row.append(author, bodyText);
+        list.append(row);
+      }
       list.scrollTop = list.scrollHeight;
     } catch (e) {
       list.textContent = String(e.message || e);

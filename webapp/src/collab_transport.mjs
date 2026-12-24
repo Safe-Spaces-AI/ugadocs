@@ -154,15 +154,9 @@ export function backoffDelay(attempt, options = {}) {
  */
 export function roomUrl(raw) {
   if (typeof raw !== "string" || raw.trim() === "") return null;
-  let text = raw.trim();
-  if (!text.startsWith("ws:") && !text.startsWith("wss:") && typeof globalThis.location?.host === "string") {
-    const proto = globalThis.location.protocol === "https:" ? "wss:" : "ws:";
-    const clean = text.replace(/^\/+/, "").replace(/^ws\/rooms\//, "");
-    text = `${proto}//${globalThis.location.host}/ws/rooms/${clean}`;
-  }
   let parsed;
   try {
-    parsed = new URL(text);
+    parsed = new URL(raw.trim());
   } catch {
     return null;
   }

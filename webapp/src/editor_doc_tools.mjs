@@ -11,6 +11,7 @@ import { createMeasurementUnits } from "./measurement_units.mjs";
 import { createDocumentProtection } from "./document_protection.mjs";
 import { bindRadioGroup } from "./radio_group.mjs";
 import { createAccessChrome } from "./access_chrome.mjs";
+import { participantModeCeiling, sessionAccess } from "./session_access.mjs";
 import { revealOnSettings } from "./surface_reveal.mjs";
 import { createWordCount } from "./word_count.mjs";
 
@@ -65,6 +66,18 @@ export function createDocTools(ed) {
     getDoc: () => ed.doc,
     getTransport: () => ed.collab,
     getGrant: () => ed.SESSION.grant,
+    applySessionGrant: (nextInputs) => {
+      const next = sessionAccess(nextInputs, (key) => t(key));
+      ed.SESSION = next;
+      const ceiling = participantModeCeiling(next.grant);
+      if (
+        (ceiling === "viewing" && ed.reviewMode !== "viewing") ||
+        (ceiling === "suggesting" && ed.reviewMode === "editing")
+      ) {
+        ed.setReviewMode?.(ceiling, { restoreFocus: false });
+      }
+      ed.updateToolbar?.();
+    },
     getProtection: () => documentProtection.state(),
     getCapabilities: () => ed.HOST_CAPS,
     getReadOnlyReason: () => ed.readOnlyReason,
