@@ -5,6 +5,7 @@
 
 | Web delivery | Scope |
 | --- | --- |
+| Offline editing | Shared draft consent and manual recovery, reconnect and save safeguards, mobile keyboard visibility and Compose bootstrap. |
 | Mobile web | Responsive public navigation, workspace and Studio grids, slow connection checks and VPS setup verification. |
 
 ## What this is

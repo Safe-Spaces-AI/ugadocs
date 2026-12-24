@@ -30,7 +30,6 @@ services:
       UGADOCS_AI_API_KEY: "${UGADOCS_AI_API_KEY:-}"
     volumes:
       - ugadocs-data:/var/lib/opendoc-hub
-      - ./webapp:/opt/opendoc/webapp:ro
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/healthz"]

@@ -1,0 +1,29 @@
+name: Hub installation
+on:
+  push:
+    paths:
+      - "deploy/setup_hub.py"
+      - "deploy/test_setup_hub.py"
+      - "docker-compose.ugadocs.yml"
+      - "Dockerfile.hub"
+      - ".github/workflows/hub-install.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: python3 deploy/test_setup_hub.py
+      - name: Build and verify the Hub with its bundled editor
+        run: |
+          python3 deploy/setup_hub.py --admin-email ci@example.org
+          curl -fsS http://127.0.0.1:8787/healthz
+          curl -fsS http://127.0.0.1:8787/editor.html -o /tmp/editor.html
+          grep -q 'editorTextInput' /tmp/editor.html
+          curl -fsS http://127.0.0.1:8787/pkg/casual_doc_wasm_bg.wasm -o /tmp/editor.wasm
+          python3 -c 'assert open("/tmp/editor.wasm","rb").read(4) == b"\x00asm"'
+          docker compose --env-file .env.ugadocs -f docker-compose.ugadocs.yml restart
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8787/healthz
