@@ -346,3 +346,9 @@ The name comes first because that is what a tab strip truncates *to*. The `•` 
 disagree. It is refreshed from the same places that already own document identity and dirty state:
 open, New blank, rename, save, and a draft restore. This belongs in this document because the
 dirty signal it renders is the one autosave also reads.
+
+## Shared editing and recovery
+
+For a shared room or cloud document, enable local drafts and then select **Keep shared drafts on this device for this session** in editor settings. This second choice resets on reload. Existing drafts remain available to anyone using that browser profile during the recovery window. Use **Delete saved drafts** on a shared device. Host storage restrictions still apply.
+
+Keep the tab open during an outage. The collaboration engine retains the submission queue and rejoins when connectivity returns. A browser restart loses that in-memory queue. Once the editor loads again, choose **Review copy** to download a recovered document, compare it against the latest cloud version and merge selected changes manually. A recovered shared snapshot never replaces the live room automatically. Recovery depends on a completed local snapshot and available browser storage. Loading the application from a cold offline browser still requires connectivity.

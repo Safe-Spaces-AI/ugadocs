@@ -944,3 +944,35 @@ test('recovery pauses local chunks until checked resync, and presence never queu
   assert.equal(pipe.state().queued,0);
   assert.ok(before > 0);
 });
+
+test("network restoration preempts backoff once and never revives a deliberate stop", () => {
+  const { pipe, wire, time } = transport();
+  pipe.start();
+  wire.last().accept();
+  wire.last().drop();
+  assert.equal(time.pending(), 1);
+  pipe.networkRestored();
+  pipe.networkRestored();
+  time.tick();
+  assert.equal(wire.sockets.length, 2);
+  assert.equal(time.pending(), 0);
+  pipe.stop();
+  pipe.networkRestored();
+  assert.equal(wire.sockets.length, 2);
+});
+
+test("returning online revives an exhausted connection without losing queued frames", () => {
+  const { pipe, wire, time } = transport({ attemptCeiling: 1 });
+  pipe.start();
+  wire.last().accept();
+  wire.last().drop();
+  const retained = new Uint8Array([19, 2]);
+  assert.equal(pipe.request(retained), true);
+  time.tick();
+  wire.last().drop();
+  assert.equal(pipe.state().name, "stopped");
+  pipe.networkRestored();
+  wire.last().accept();
+  assert.deepEqual(wire.last().sent.at(-1), retained);
+  assert.equal(pipe.state().name, "connected");
+});

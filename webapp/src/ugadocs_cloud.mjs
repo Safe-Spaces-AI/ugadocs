@@ -394,6 +394,16 @@ export function installUgadocsBridge(ed, { newBlankDocument, openBytes }) {
         return false;
       }
     },
+    // A save can finish after the next keystroke or after opening another file.
+    captureSave: () => {
+      const doc = ed.doc;
+      const revision = ed.currentRevision;
+      return () => {
+        if (!doc || ed.doc !== doc || ed.currentRevision !== revision) return false;
+        ed.markDocumentSaved();
+        return true;
+      };
+    },
     markSaved: () => {
       try {
         ed.markDocumentSaved?.();

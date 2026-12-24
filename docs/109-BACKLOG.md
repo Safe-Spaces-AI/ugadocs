@@ -5,6 +5,7 @@
 
 | Web delivery | Scope |
 | --- | --- |
+| Mobile recovery test | Exercise touch creation, offline typing, browser storage, renewed consent and separate DOCX download with cloudflare/scripts/mobile_edit.py. |
 | Offline editing | Shared draft consent and manual recovery, reconnect and save safeguards, mobile keyboard visibility and Compose bootstrap. |
 | Mobile web | Responsive public navigation, workspace and Studio grids, slow connection checks and VPS setup verification. |
 

@@ -373,6 +373,7 @@ export function collabTransport(options) {
    *  leaves on its own. `joining` reads as `reconnecting`: the socket is open but
    *  nothing is shared until the `Join` is written. */
   let phase = "idle";
+  let exhausted = false;
   let socket = null;
   let recoveryPaused = false;
   let timer = null;
@@ -549,6 +550,7 @@ export function collabTransport(options) {
     attempt += 1;
     code = CONNECTION_LOST;
     if (attempt > attemptCeiling) {
+      exhausted = true;
       // Not a dead end: `reconnect()` resets the count, and the chrome offers it
       // beside the sentence. A transport that stops forever with no way back is
       // the dead control `SKILL` §10 forbids, one layer down.
@@ -680,6 +682,7 @@ export function collabTransport(options) {
    *  a deliberate departure and pointless after a terminal refusal — the relay
    *  has already stopped this client. */
   function halt(reason, leave) {
+    exhausted = false;
     if (timer !== null) {
       clearTimer(timer);
       timer = null;
@@ -713,6 +716,18 @@ export function collabTransport(options) {
     start() {
       connect();
     },
+    /** The network returned. Never revive a refused or deliberately closed session. */
+    networkRestored() {
+      if (recoveryPaused || !(phase === "waiting" || (phase === "stopped" && exhausted))) return;
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+      exhausted = false;
+      attempt = 0;
+      phase = "idle";
+      code = null;
+      problem = "";
+      connect();
+    },
     /** Leaves deliberately. Terminal — `reconnect()` is how a reader comes back,
      *  and it is a gesture rather than a timer. */
     stop() {
@@ -724,6 +739,7 @@ export function collabTransport(options) {
      *  not asking for the ninth attempt's backoff. The custody queue is kept —
      *  those frames are still the only copy. */
     reconnect() {
+      exhausted = false;
       if (phase !== "stopped") return;
       phase = "idle";
       attempt = 0;

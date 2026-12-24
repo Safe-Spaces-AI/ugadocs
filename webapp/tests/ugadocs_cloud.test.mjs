@@ -191,3 +191,18 @@ test("createUgadocsCollaborationProvider resolves room URLs, mints grants with i
   assert.equal(list.versions.length, 1);
   assert.equal(list.versions[0].author.name, "Ada Lovelace");
 });
+
+test("late saves cannot mark a different revision or document clean", async () => {
+  const { installUgadocsBridge } = await import("../src/ugadocs_cloud.mjs");
+  let saved = 0;
+  const ed = { doc: {}, currentRevision: 7, markDocumentSaved: () => saved++ };
+  const api = installUgadocsBridge(ed, {});
+  const acknowledge = api.captureSave();
+  ed.currentRevision++;
+  assert.equal(acknowledge(), false);
+  const next = api.captureSave();
+  ed.doc = {};
+  assert.equal(next(), false);
+  assert.equal(api.captureSave()(), true);
+  assert.equal(saved, 1);
+});

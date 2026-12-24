@@ -22,6 +22,8 @@ export function createCollaborationShell({ root, getDocument, getTransport, setT
   // room, then Share (`docs/109` HF-330) — the order Google Docs, Word on the web and
   // ONLYOFFICE share. Built hidden; it names nothing until a room opens, so no label
   // is read before the catalogue has landed (SKILL §11).
+  // Resolve the current room at event time so a switch cannot revive an old socket.
+  root.defaultView?.addEventListener("online", () => getTransport()?.networkRestored?.());
   const headerEnd = root.getElementById("documentState").parentElement;
   // One avatar policy for the mount, read once and handed to BOTH painters, so a
   // chip and a caret label cannot disagree about whether a picture may be fetched

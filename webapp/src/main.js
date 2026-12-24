@@ -1734,6 +1734,22 @@ const EDITOR_KEYBOARD_PLATFORM = keyboardPlatform(navigator);
 // or a paragraph is the user's text, not our label.
 localizeShortcutGlyphs(document.body, EDITOR_KEYBOARD_PLATFORM);
 
+// Mobile keyboards may resize only the visual viewport. Keep the insertion
+// point visible without scrolling a reader who is browsing or using a dialog.
+let keyboardFrame = 0;
+window.visualViewport?.addEventListener("resize", () => {
+  if (keyboardFrame || document.activeElement !== editorTextInputEl) return;
+  keyboardFrame = requestAnimationFrame(() => {
+    keyboardFrame = 0;
+    if (!doc || document.activeElement !== editorTextInputEl || modalIsOpen()) return;
+    scrollCaretIntoView();
+    positionEditorTextInput();
+    const keyboardTop = window.visualViewport.offsetTop + window.visualViewport.height;
+    const overlap = editorTextInputEl.getBoundingClientRect().bottom + 16 - keyboardTop;
+    if (overlap > 0) document.getElementById("viewport").scrollTop += Math.ceil(overlap);
+  });
+});
+
 function focusEditorSurface() {
   // Never steal the keyboard from a modal. Repaints and deferred edit results
   // both call this, and either can land while a dialog is open; the dialog's

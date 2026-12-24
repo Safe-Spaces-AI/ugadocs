@@ -6962,6 +6962,18 @@ body.is-format-painting .page-wrap * {
   z-index: 1000;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
+@media (pointer: coarse), (max-width: 40rem) {
+  .tap-to-edit-pill {
+    min-height: 44px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    max-width: calc(100vw - 24px);
+  }
+  #draftRecoveryBar { max-height: 35dvh; overflow-y: auto; }
+  #draftRecoveryBar button { min-height: 44px; min-width: 44px; }
+  #draftRecoveryBar .draft-recovery-name { max-width: 100%; }
+}
+
 .tap-to-edit-pill:hover {
   transform: translateY(-2px);
   box-shadow: 0 6px 20px rgba(26, 115, 232, 0.45);
