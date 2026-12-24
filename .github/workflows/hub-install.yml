@@ -6,6 +6,7 @@ on:
       - "deploy/test_setup_hub.py"
       - "docker-compose.ugadocs.yml"
       - "Dockerfile.hub"
+      - "crates/casual-doc-pdf-read/Cargo.toml"
       - ".github/workflows/hub-install.yml"
   workflow_dispatch:
 permissions:
