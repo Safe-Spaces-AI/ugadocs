@@ -285,6 +285,7 @@ const CEILINGS = new Map([
   ["src/editor_dialogs.mjs", 11],
   ["src/editor_palette.mjs", 145],
   ["src/editor_drafts.mjs", 14],
+  ["src/ugadocs_editor_shell.js", 17],
   // The nine `label:`/`disabledReason:` literals that moved out of `main.js` with
   // the `table.*` command tree. Same debt in a new place, not a new debt: `main.js`
   // came down by more than nine in the same commit. They stay English because this

@@ -40,7 +40,7 @@ import { rovingIndex, tabStopIndex } from "./ribbon_nav.mjs";
 import { onButton } from "./popover_manager.mjs";
 import { reflectOpenPopovers } from "./popover_manager.mjs";
 import { createViewZoom, nextZoomStep } from "./view_zoom.mjs";
-import { createPhoneChrome } from "./phone_chrome.mjs";
+import { createPhoneChrome, followVisualViewportKeyboard } from "./phone_chrome.mjs";
 import { DEFAULT_SETTINGS } from "./settings_defaults.mjs";
 import { editingModeFor, hostCapabilities, hostChrome, hostConfig } from "./capabilities.mjs";
 // Own line (anti-conflict): the chart's tab, panel, data dialog and commands.
@@ -1734,21 +1734,7 @@ const EDITOR_KEYBOARD_PLATFORM = keyboardPlatform(navigator);
 // or a paragraph is the user's text, not our label.
 localizeShortcutGlyphs(document.body, EDITOR_KEYBOARD_PLATFORM);
 
-// Mobile keyboards may resize only the visual viewport. Keep the insertion
-// point visible without scrolling a reader who is browsing or using a dialog.
-let keyboardFrame = 0;
-window.visualViewport?.addEventListener("resize", () => {
-  if (keyboardFrame || document.activeElement !== editorTextInputEl) return;
-  keyboardFrame = requestAnimationFrame(() => {
-    keyboardFrame = 0;
-    if (!doc || document.activeElement !== editorTextInputEl || modalIsOpen()) return;
-    scrollCaretIntoView();
-    positionEditorTextInput();
-    const keyboardTop = window.visualViewport.offsetTop + window.visualViewport.height;
-    const overlap = editorTextInputEl.getBoundingClientRect().bottom + 16 - keyboardTop;
-    if (overlap > 0) document.getElementById("viewport").scrollTop += Math.ceil(overlap);
-  });
-});
+followVisualViewportKeyboard({ view: window, docEl: document, input: editorTextInputEl, viewport: document.getElementById("viewport"), hasDoc: () => !!doc, modalIsOpen, scrollCaretIntoView, positionEditorTextInput });
 
 function focusEditorSurface() {
   // Never steal the keyboard from a modal. Repaints and deferred edit results

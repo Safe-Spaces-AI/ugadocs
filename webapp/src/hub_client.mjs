@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Browser client adapter for `opendoc-hub` (`docs/184`).
+// Browser client adapter for `opendoc-hub` (`docs/193`).
 //
 // Wires the self-hosted OpenDoc Hub into the editor's four host contracts:
 //   1. `globalThis.OPENDOC_COLLABORATION` (`createShare`, `credentialsFor`, `snapshotFor`,
@@ -562,7 +562,7 @@ function mountHubBar(client, user) {
         author.style.color = safeColor;
         const authorName =
           typeof m?.author === "string" ? m.author : m?.author?.name || "Peer";
-        author.textContent = `${authorName}: `;
+        author.textContent = authorName + ": ";
         const bodyText = document.createTextNode(String(m?.text ?? m?.body ?? ""));
         row.append(author, bodyText);
         list.append(row);

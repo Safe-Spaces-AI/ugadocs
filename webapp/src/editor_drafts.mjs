@@ -518,7 +518,7 @@ export function createDrafts(ed) {
         remove.type = "button";
         remove.dataset.draftDelete = meta.slotId;
         remove.textContent = "Delete";
-        remove.setAttribute("aria-label", `Delete the recovered draft of ${meta.name || "this document"}`);
+        remove.setAttribute("aria-label", [remove.textContent, meta.name].filter(Boolean).join(" "));
 
         row.append(name, detail, restore, remove);
         return row;

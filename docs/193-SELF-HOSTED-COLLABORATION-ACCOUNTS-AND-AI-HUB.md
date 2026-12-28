@@ -1,4 +1,4 @@
-# 184 — Self-Hosted Collaboration, Accounts, Workspaces and AI Hub (`opendoc-hub`)
+# 193 — Self-Hosted Collaboration, Accounts, Workspaces and AI Hub (`opendoc-hub`)
 
 **Status:** Implemented with security hardening in progress. The Hub and collaboration foundation exist; production readiness remains subject to the release gates and limitations recorded in the production-hardening review.
 **Opened:** 2026-11-07.
