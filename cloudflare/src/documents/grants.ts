@@ -36,6 +36,54 @@ export async function issueGrant(store: D1Store, doc: DocumentRow, email: string
   return insert.meta.changes === 1 ? { id, token } : null;
 }
 
+export async function upsertGrant(
+  store: D1Store,
+  doc: DocumentRow,
+  email: string,
+  role: GrantRole,
+  creator: string,
+  days: number,
+): Promise<{ id: string; token: string | null; alreadyAccepted: boolean }> {
+  const now = new Date().toISOString();
+  const expires = new Date(Date.now() + days * 86400000).toISOString();
+  const existing = await store.db
+    .prepare(
+      `SELECT id, accepted_at FROM document_access_grants
+       WHERE document_id=? AND workspace_id=? AND invited_email=? AND revoked_at IS NULL AND expires_at>?
+       LIMIT 1`,
+    )
+    .bind(doc.id, doc.workspace_id, email, now)
+    .first<{ id: string; accepted_at: string | null }>();
+
+  if (existing && existing.accepted_at) {
+    await store.db
+      .prepare(`UPDATE document_access_grants SET role=?, expires_at=?, updated_at=? WHERE id=?`)
+      .bind(role, expires, now, existing.id)
+      .run();
+    return { id: existing.id, token: null, alreadyAccepted: true };
+  }
+
+  const id = randomId("grant", 16);
+  const token = randomId("doc", 32);
+  const hash = await sha256Hex(token);
+  await store.db.batch([
+    store.db
+      .prepare(
+        `UPDATE document_access_grants SET revoked_at=?, updated_at=?
+         WHERE document_id=? AND workspace_id=? AND invited_email=? AND revoked_at IS NULL`,
+      )
+      .bind(now, now, doc.id, doc.workspace_id, email),
+    store.db
+      .prepare(
+        `INSERT INTO document_access_grants
+         (id,document_id,workspace_id,invited_email,role,token_hash,expires_at,created_by,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(id, doc.id, doc.workspace_id, email, role, hash, expires, creator, now, now),
+  ]);
+  return { id, token, alreadyAccepted: false };
+}
+
 export async function acceptGrant(store: D1Store, token: string, userId: string) {
   const now = new Date().toISOString();
   return store.db.prepare(`UPDATE document_access_grants SET user_id=?,accepted_at=?,updated_at=?

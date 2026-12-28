@@ -638,13 +638,38 @@
           const data = await res.json();
           if (!res.ok) throw new Error(data?.error?.message || "Registration failed.");
           localStorage.setItem(TOKEN_KEY, data.token);
-          setStatus(
-            data.verificationSent
-              ? "Account created! Check your inbox for an activation email from amanya@ugadocs.dev (valid for 10 minutes). Redirecting…"
-              : "Account created. Redirecting…",
-            "ok",
-          );
-          setTimeout(() => redirect(data.user?.name), 1200);
+          const verifyHtml =
+            `<div style="line-height:1.5;">` +
+            `<strong>Account created! Confirm your email</strong><br>` +
+            `We sent a 10-minute verification link to <strong>${email.replace(/[<>&"]/g, "")}</strong> from <code>amanya@ugadocs.dev</code>.<br>` +
+            `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">` +
+            `<button id="btn-resend-verify" type="button" style="padding:7px 12px;border-radius:8px;border:1px solid #dfe6e2;background:#fff;color:#111915;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;">Resend verification email</button>` +
+            `<button id="btn-continue-after-signup" type="button" style="padding:7px 12px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;">Continue to UgaDocs</button>` +
+            `</div></div>`;
+          statusEl.className = "status ok";
+          statusEl.innerHTML = verifyHtml;
+          btn.disabled = false;
+          document.getElementById("btn-resend-verify")?.addEventListener("click", async (ev) => {
+            const resendBtn = ev.currentTarget;
+            resendBtn.disabled = true;
+            resendBtn.textContent = "Sending…";
+            try {
+              const r = await fetch(`${BASE}/api/auth/resend-verification`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${data.token}` },
+                credentials: "include",
+              });
+              const j = await r.json().catch(() => ({}));
+              resendBtn.textContent = r.ok && j.delivered !== false ? "Verification email resent" : (j?.error?.message || "Could not resend");
+            } catch {
+              resendBtn.textContent = "Network error - try again";
+            } finally {
+              setTimeout(() => { resendBtn.disabled = false; }, 3000);
+            }
+          });
+          document.getElementById("btn-continue-after-signup")?.addEventListener("click", () => {
+            redirect(data.user?.name);
+          });
         } catch (err) {
           setStatus(err.message, "error");
           btn.disabled = false;

@@ -5379,17 +5379,45 @@
         const statusEl = document.getElementById("ugShareStatus");
         if (!shareBtn || !dlg) return;
         let lastShareUrl = "";
+        let cachedAuth = null;
+        let cachedAuthAt = 0;
+        const fetchWithTimeout = async (url, options = {}, timeoutMs = 20000) => {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+          try {
+            return await fetch(url, { ...options, signal: ctrl.signal });
+          } catch (err) {
+            if (err && err.name === "AbortError") throw new Error("Server took too long to respond. Please try again.");
+            throw err;
+          } finally {
+            clearTimeout(timer);
+          }
+        };
         const getToken = () => { try { return localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || ""; } catch { return ""; } };
         const requireSignedIn = async () => {
           const token = getToken();
+          if (cachedAuth && Date.now() - cachedAuthAt < 30000 && cachedAuth.token === token) {
+            return cachedAuth;
+          }
           const authHeaders = token ? { Authorization: "Bearer " + token } : {};
-          const meCheck = await fetch("/api/auth/me", { headers: authHeaders, credentials: "include" }).then((r) => r.json()).catch(() => null);
+          const meCheck = await fetchWithTimeout("/api/auth/me", { headers: authHeaders, credentials: "include" }, 12000)
+            .then((r) => r.json()).catch(() => null);
           if (!meCheck?.principal || meCheck.principal.kind === "anonymous") {
             statusEl.style.color = "#c73532";
             statusEl.innerHTML = 'Please <a href="/signin?next=' + encodeURIComponent(window.location.pathname + window.location.search) + '" style="color:#176b45;font-weight:600;">sign in</a> to share documents.';
             return null;
           }
-          return { authHeaders, meCheck };
+          cachedAuth = { token, authHeaders, meCheck };
+          cachedAuthAt = Date.now();
+          return cachedAuth;
+        };
+        const resolveShareDocId = async (auth) => {
+          const existingDocId = new URLSearchParams(window.location.search).get("document") || "";
+          const api = window.__ugadocsEditorApi;
+          if (/^doc_[a-zA-Z0-9_-]+$/.test(existingDocId) && typeof api?.isDirty === "function" && !api.isDirty()) {
+            return { ok: true, docId: existingDocId };
+          }
+          return persistUgadocsDocument({ authHeaders: auth.authHeaders, meData: auth.meCheck, force: true });
         };
         shareBtn.addEventListener("click", () => { statusEl.textContent = ""; statusEl.style.color = "#176b45"; dlg.showModal(); });
         closeBtn.addEventListener("click", () => dlg.close());
@@ -5412,7 +5440,11 @@
             const auth = await requireSignedIn();
             if (!auth) return;
             const headers = auth.authHeaders;
-            const response = await fetch(endpoint, { headers, cache: "no-store" });
+            const response = await fetchWithTimeout(endpoint, { headers, credentials: "include", cache: "no-store" }, 12000);
+            if (response.status === 403) {
+              grantList.textContent = "Only the document owner can view or manage invitations.";
+              return;
+            }
             if (!response.ok) throw new Error();
             const data = await response.json();
             if (!historyPanel.open || new URLSearchParams(location.search).get("document") !== doc) return;
@@ -5428,7 +5460,7 @@
                 revoke.onclick = async () => {
                   revoke.disabled = true;
                   try {
-                    const result = await fetch(endpoint + "/" + encodeURIComponent(grant.id), {method:"DELETE", headers});
+                    const result = await fetchWithTimeout(endpoint + "/" + encodeURIComponent(grant.id), { method: "DELETE", headers, credentials: "include" }, 12000);
                     if (!result.ok) throw new Error();
                     row.textContent = grant.invited_email + " · revoked";
                   } catch {
@@ -5440,8 +5472,8 @@
               }
               grantList.append(row);
             }
-          } catch {
-            grantList.textContent = "Could not load invitations. Owner access is required.";
+          } catch (err) {
+            grantList.textContent = err?.message || "Could not load invitations. Owner access is required.";
           }
         });
         copyBtn.addEventListener("click", async () => {
@@ -5454,15 +5486,15 @@
               if (!auth) return;
               statusEl.style.color = "#5c6b63";
               statusEl.textContent = "Preparing share link...";
-              const saved = await persistUgadocsDocument({ authHeaders: auth.authHeaders, meData: auth.meCheck, force: true });
+              const saved = await resolveShareDocId(auth);
               if (!saved.ok) throw new Error("You do not have permission to save changes before sharing.");
               const role = document.getElementById("ugShareRole").value;
-              const res = await fetch("/api/v1/documents/" + encodeURIComponent(saved.docId) + "/share", {
+              const res = await fetchWithTimeout("/api/v1/documents/" + encodeURIComponent(saved.docId) + "/share", {
                 method: "POST",
                 headers: { "Content-Type": "application/json", ...auth.authHeaders },
                 credentials: "include",
                 body: JSON.stringify({ role, enableLink: true }),
-              });
+              }, 20000);
               const data = await res.json();
               if (!res.ok) throw new Error(data?.error?.message || "Could not create share link.");
               lastShareUrl = data.documentUrl || window.location.href;
@@ -5479,7 +5511,7 @@
         submitBtn.addEventListener("click", async () => {
           const auth = await requireSignedIn();
           if (!auth) return;
-          const { authHeaders, meCheck } = auth;
+          const { authHeaders } = auth;
           const emails = document.getElementById("ugShareEmails").value.split(/[,\s]+/).map((e) => e.trim()).filter(Boolean);
           const days = Number(document.getElementById("ugShareDays").value);
           if (!emails.length || emails.length > 20 || !Number.isInteger(days) || days < 1 || days > 90) {
@@ -5490,18 +5522,18 @@
           const message = document.getElementById("ugShareNote").value.trim();
           submitBtn.disabled = true;
           statusEl.style.color = "#5c6b63";
-          statusEl.textContent = "Saving & sharing document...";
+          statusEl.textContent = "Sharing document...";
           try {
             const headers = { "Content-Type": "application/json", ...authHeaders };
-            const saved = await persistUgadocsDocument({ authHeaders, meData: meCheck, force: true });
+            const saved = await resolveShareDocId(auth);
             const docId = saved.docId;
             if (!saved.ok || !docId) throw new Error("Could not save document before sharing. Check your access and the latest version.");
-            const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId) + "/share", {
+            const res = await fetchWithTimeout("/api/v1/documents/" + encodeURIComponent(docId) + "/share", {
               method: "POST",
               headers,
               credentials: "include",
               body: JSON.stringify({ emails, days, role, message: message || undefined }),
-            });
+            }, 20000);
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error?.message || "Could not share document.");
             const failed = data.emailed.filter((item) => !item.delivered);

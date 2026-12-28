@@ -15,7 +15,7 @@
 // Authorization is resolved per document (see `authorization.ts`), never from a
 // client-supplied workspace id alone.
 
-import { acceptGrant, issueGrant, recipients } from "./documents/grants.ts";
+import { acceptGrant, issueGrant, recipients, upsertGrant } from "./documents/grants.ts";
 import { getAgentByName, routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import {
@@ -2791,28 +2791,34 @@ app.post("/api/v1/documents/:id/share", async (c) => {
     await documentsService(c.env).updateDocument(docGate.document.id,
       { publicRole: shareRole, actor: gate.principal.name }, { workspaceId: docGate.document.workspace_id });
   }
-  const emailed: Array<{email: string; delivered: boolean; grantId?: string; error?: string}> = [];
+  const emailed: Array<{email: string; delivered: boolean; grantId?: string; alreadyAccepted?: boolean; error?: string}> = [];
   for (const email of emails) {
-    const grant = await issueGrant(db, docGate.document, email, shareRole, gate.principal.id, days);
-    if (!grant) {
-      emailed.push({email, delivered: false, error: "Existing invitation"});
-      continue;
-    }
-    const targetUrl = origin + "/document-invite.html#" + grant.token;
+    const grant = await upsertGrant(db, docGate.document, email, shareRole, gate.principal.id, days);
+    const targetUrl = grant.token ? origin + "/document-invite.html#" + grant.token : docUrl;
     const tpl = renderDocumentDeliveryEmail({
       workspaceName: ws?.name || "UgaDocs",
       senderName: gate.principal.name,
       documentTitle: docGate.document.title,
       documentUrl: targetUrl,
-      message: body.message?.trim() || `You have been invited (${shareRole}) to open "${docGate.document.title}".`,
+      message: body.message?.trim() || (grant.alreadyAccepted
+        ? `Your access (${shareRole}) to "${docGate.document.title}" has been updated.`
+        : `You have been invited (${shareRole}) to open "${docGate.document.title}".`),
     });
     const sent = await dispatchWorkspaceEmail(c.env, db, docGate.document.workspace_id, {
       to: [email], subject: tpl.subject, html: tpl.html, text: tpl.text,
     }).catch(() => ({ delivered: false }));
     const delivered = sent?.delivered === true;
-    await db.db.prepare("UPDATE document_access_grants SET delivery=?,updated_at=? WHERE id=?")
-      .bind(delivered ? "submitted" : "failed", new Date().toISOString(), grant.id).run();
-    emailed.push({email, delivered, grantId: grant.id, ...(!delivered ? {error: "Mail submission failed"} : {})});
+    if (!grant.alreadyAccepted) {
+      await db.db.prepare("UPDATE document_access_grants SET delivery=?,updated_at=? WHERE id=?")
+        .bind(delivered ? "submitted" : "failed", new Date().toISOString(), grant.id).run();
+    }
+    emailed.push({
+      email,
+      delivered,
+      grantId: grant.id,
+      ...(grant.alreadyAccepted ? { alreadyAccepted: true } : {}),
+      ...(!delivered ? { error: "Mail submission failed" } : {}),
+    });
   }
   await db.recordSiteMetric("doc_shared", "/editor.html").catch(() => undefined);
 
