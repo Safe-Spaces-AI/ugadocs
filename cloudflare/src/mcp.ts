@@ -74,9 +74,6 @@ async function openDocument(
   requiredRole: EmbedRole,
 ): Promise<{ ok: true; doc: NonNullable<Awaited<ReturnType<DocumentsService["getDocument"]>>>; role: EmbedRole } | { ok: false; message: string }> {
   const store = db(env);
-  const service = documents(env);
-  const doc = await service.getDocument(documentId);
-  if (!doc) return { ok: false, message: `Document "${documentId}" not found.` };
   const row = await store.getDocumentById(documentId);
   if (!row) return { ok: false, message: `Document "${documentId}" not found.` };
   const role = await effectiveDocumentRole(store, principal, row);
@@ -84,6 +81,8 @@ async function openDocument(
   if (roleRank(role) < roleRank(requiredRole)) {
     return { ok: false, message: `Requires "${requiredRole}" on this document; the caller holds "${role}".` };
   }
+  const doc = await documents(env).getDocument(documentId);
+  if (!doc) return { ok: false, message: `Document "${documentId}" not found.` };
   return { ok: true, doc, role };
 }
 
@@ -352,8 +351,15 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
     },
     async ({ workspaceId, title, content, publicRole, tags }) => {
       if (!hasScope(principal.scopes, "documents:write")) return denied('RBAC denied: requires "documents:write".');
-      const gate = await resolveWorkspaceByName(db(env), principal, workspaceId || "default", "editor");
+      const store = db(env);
+      const gate = await resolveWorkspaceByName(store, principal, workspaceId || "default", "editor");
       if (!gate.ok) return denied(gate.message);
+      if (publicRole) {
+        const policy = await store.getWorkspacePolicy(gate.context.workspaceId);
+        if (policy && !policy.allow_public_links) {
+          return denied("Public links are disabled by workspace policy.");
+        }
+      }
       const doc = await documents(env).createDocument({
         workspaceId: gate.context.workspaceId,
         title,
@@ -565,12 +571,20 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
       apiKey: z.string().optional(),
       baseUrl: z.string().optional(),
       workspaceId: z.string().optional(),
+      documentId: z.string().optional(),
     },
-    async ({ purpose, instruction, documentText, provider, model, apiKey, baseUrl, workspaceId }) => {
+    async ({ purpose, instruction, documentText, provider, model, apiKey, baseUrl, workspaceId, documentId }) => {
       if (!hasScope(principal.scopes, "ai:invoke")) return denied('RBAC denied: requires "ai:invoke".');
       try {
+        let resolvedWorkspace = workspaceId;
+        if (documentId) {
+          const opened = await openDocument(env, principal, documentId, "viewer");
+          if (!opened.ok) return denied(opened.message);
+          resolvedWorkspace = opened.doc.workspaceId;
+        }
         const aiAccess = await resolveWorkspaceAiAccess(env, db(env), principal, {
-          workspaceIdOrSlug: workspaceId,
+          workspaceIdOrSlug: resolvedWorkspace,
+          documentId,
           provider: provider as AiProviderId | undefined,
         });
         if (!aiAccess.ok) return denied(aiAccess.message);

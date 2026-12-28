@@ -2741,10 +2741,16 @@ app.delete("/api/v1/documents/:id/grants/:grant", async (c) => {
     .bind(now, now, c.req.param("grant"), access.document.id, access.document.workspace_id)
     .first<{user_id:string|null}>();
   if (!grant) return c.json({error:"Invitation unavailable"}, 404);
+  let roomDisconnected = false;
   if (grant.user_id) {
-    await getRoomStub(c.env, access.document.room_id).disconnectSubject(grant.user_id);
+    try {
+      await getRoomStub(c.env, access.document.room_id).disconnectSubject(grant.user_id);
+      roomDisconnected = true;
+    } catch {
+      roomDisconnected = false;
+    }
   }
-  return c.json({ revoked: true });
+  return c.json({ revoked: true, roomDisconnected });
 });
 
 app.post("/api/v1/documents/:id/share", async (c) => {
@@ -2794,6 +2800,9 @@ app.post("/api/v1/documents/:id/share", async (c) => {
   const emailed: Array<{email: string; delivered: boolean; grantId?: string; alreadyAccepted?: boolean; error?: string}> = [];
   for (const email of emails) {
     const grant = await upsertGrant(db, docGate.document, email, shareRole, gate.principal.id, days);
+    if (grant.alreadyAccepted && grant.userId) {
+      await getRoomStub(c.env, docGate.document.room_id).disconnectSubject(grant.userId).catch(() => undefined);
+    }
     const targetUrl = grant.token ? origin + "/document-invite.html#" + grant.token : docUrl;
     const tpl = renderDocumentDeliveryEmail({
       workspaceName: ws?.name || "UgaDocs",

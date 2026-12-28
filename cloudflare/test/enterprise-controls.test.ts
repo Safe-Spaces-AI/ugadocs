@@ -69,7 +69,7 @@ describe("Transactional mail settings & D1 enterprise controls", () => {
       { to: ["alice@acme.ug"], subject: "Hello", text: "Delivered" },
       async () => new Response(JSON.stringify({ id: "msg_1" }), { status: 200 }),
     );
-    expect(result).toEqual({ delivered: true, provider: "resend", status: 200, messageId: "msg_1" });
+    expect(result).toEqual({ delivered: true, provider: "resend", status: 200, messageId: "msg_1", attempts: 1 });
   });
 
   it("persists workspace mail, domain policies, external storage target, and document deliveries in D1", async () => {

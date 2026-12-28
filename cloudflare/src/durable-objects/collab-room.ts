@@ -387,21 +387,35 @@ export class CollaborationRoom extends DurableObject<Env> {
 
   private permissionEpoch = 0;
 
-  async disconnectSubject(subject: string): Promise<void> {
+  async disconnectSubject(subject: string): Promise<{ disconnected: number }> {
     if (!subject) throw new Error("Missing room subject");
     this.permissionEpoch++;
+    let disconnected = 0;
     for (const peer of this.ctx.getWebSockets()) {
       const att = this.readAttachment(peer);
       if (att.verifiedSub !== subject) continue;
-      peer.serializeAttachment({ ...att, deadline: 0 });
-      this.isLive(peer);
+      try {
+        peer.serializeAttachment({ ...att, deadline: 0 });
+        this.disconnectOdcPeer(peer);
+        this.isLive(peer);
+        disconnected++;
+      } catch {
+        // Continue disconnecting any remaining sockets for this subject.
+      }
     }
+    return { disconnected };
   }
 
   private isLive(ws: WebSocket): boolean {
     const { deadline } = this.readAttachment(ws);
     if (deadline === null || deadline > Date.now()) return ws.readyState === 1;
-    if (ws.readyState === 1) ws.close(4003, "Document access changed");
+    if (ws.readyState === 0 || ws.readyState === 1) {
+      try {
+        ws.close(4003, "Document access changed");
+      } catch {
+        // Socket may already be closing or closed.
+      }
+    }
     return false;
   }
 
@@ -507,9 +521,14 @@ export class CollaborationRoom extends DurableObject<Env> {
 
     if (!roomId || !verifiedSub) return new Response("Missing identity", {status:403});
     const epoch = this.permissionEpoch;
-    const lease = request.headers.get("X-Ugadocs-Internal-Account") === "yes"
-      ? await accountLease(new RoomStore(this.env.UGADOCS_DB), roomId, verifiedSub, maxRole)
-      : {deadline:null};
+    let lease: { deadline: number | null } | false = false;
+    try {
+      lease = request.headers.get("X-Ugadocs-Internal-Account") === "yes"
+        ? await accountLease(new RoomStore(this.env.UGADOCS_DB), roomId, verifiedSub, maxRole)
+        : { deadline: null };
+    } catch {
+      return new Response("Access check unavailable", { status: 503 });
+    }
     if (!lease || epoch !== this.permissionEpoch) return new Response("Access changed", {status:403});
     const attachment: PeerAttachment = {
       deadline: lease.deadline,

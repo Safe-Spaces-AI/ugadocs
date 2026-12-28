@@ -34,6 +34,8 @@ export interface MailDeliveryResult {
   status: number;
   messageId?: string;
   error?: string;
+  attempts?: number;
+  retryable?: boolean;
 }
 
 export function validateMailConfig(cfg: Partial<MailConfig>): string | null {
@@ -73,8 +75,10 @@ export async function sendMail(
     return { delivered: false, provider: cfg.provider, status: 400, error: "Invalid or overlapping recipients" };
   }
   // Retry explicit throttling only. A transport error can mean the first send succeeded.
+  let attempts = 0;
   const transport: typeof fetch = async (input, init) => {
     for (let attempt = 0; ; attempt++) {
+      attempts = attempt + 1;
       const response = await fetchImpl(input, { ...init, redirect: "error" });
       if (response.status !== 429 || attempt >= 2) return response;
       const retry = response.headers.get("Retry-After");
@@ -93,6 +97,8 @@ export async function sendMail(
         provider: "cloudflare",
         status: 503,
         error: "Cloudflare Email Service binding (`EMAIL`) is not configured in this Worker.",
+        attempts: 0,
+        retryable: false,
       };
     }
     try {
@@ -115,6 +121,7 @@ export async function sendMail(
         provider: "cloudflare",
         status: 200,
         messageId: result && typeof result === "object" && "messageId" in result ? result.messageId : undefined,
+        attempts: 1,
       };
     } catch (err) {
       return {
@@ -122,98 +129,139 @@ export async function sendMail(
         provider: "cloudflare",
         status: 502,
         error: err instanceof Error ? err.message : String(err),
+        attempts: 1,
+        retryable: true,
       };
     }
   }
 
-  if (cfg.provider === "resend") {
-    const url = cfg.endpointUrl || "https://api.resend.com/emails";
-    const resp = await transport(url, {
+  try {
+    if (cfg.provider === "resend") {
+      const url = cfg.endpointUrl || "https://api.resend.com/emails";
+      const resp = await transport(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${cfg.apiKey || ""}`,
+        },
+        body: JSON.stringify({
+          from,
+          to: msg.to,
+          cc: msg.cc,
+          bcc: msg.bcc,
+          subject: msg.subject,
+          text: msg.text,
+          ...(msg.html ? { html: msg.html } : {}),
+          ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
+      return resp.ok
+        ? { delivered: true, provider: "resend", status: resp.status, messageId: data.id, attempts }
+        : {
+            delivered: false,
+            provider: "resend",
+            status: resp.status,
+            error: data.message || `Resend HTTP ${resp.status}`,
+            attempts,
+            retryable: resp.status === 429 || resp.status >= 500,
+          };
+    }
+
+    if (cfg.provider === "postmark") {
+      const url = cfg.endpointUrl || "https://api.postmarkapp.com/email";
+      const resp = await transport(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "X-Postmark-Server-Token": cfg.apiKey || "",
+        },
+        body: JSON.stringify({
+          From: from,
+          To: msg.to.join(","),
+          Cc: msg.cc?.join(","),
+          Bcc: msg.bcc?.join(","),
+          Subject: msg.subject,
+          TextBody: msg.text,
+          ...(msg.html ? { HtmlBody: msg.html } : {}),
+          ...(msg.replyTo ? { ReplyTo: msg.replyTo } : {}),
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as { MessageID?: string; Message?: string; ErrorCode?: number };
+      return resp.ok && data.ErrorCode === 0 && Boolean(data.MessageID)
+        ? { delivered: true, provider: "postmark", status: resp.status, messageId: data.MessageID, attempts }
+        : {
+            delivered: false,
+            provider: "postmark",
+            status: resp.status,
+            error: data.Message || `Postmark HTTP ${resp.status}`,
+            attempts,
+            retryable: resp.status === 429 || resp.status >= 500,
+          };
+    }
+
+    if (cfg.provider === "mailgun") {
+      const url = cfg.endpointUrl || "";
+      const form = new URLSearchParams();
+      form.set("from", from);
+      for (const recipient of msg.to) form.append("to", recipient);
+      for (const recipient of msg.cc ?? []) form.append("cc", recipient);
+      for (const recipient of msg.bcc ?? []) form.append("bcc", recipient);
+      form.set("subject", msg.subject);
+      form.set("text", msg.text);
+      if (msg.html) form.set("html", msg.html);
+      if (msg.replyTo) form.set("h:Reply-To", msg.replyTo);
+      const resp = await transport(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${btoa(`api:${cfg.apiKey || ""}`)}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: form.toString(),
+      });
+      const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
+      return resp.ok
+        ? { delivered: true, provider: "mailgun", status: resp.status, messageId: data.id, attempts }
+        : {
+            delivered: false,
+            provider: "mailgun",
+            status: resp.status,
+            error: data.message || `Mailgun HTTP ${resp.status}`,
+            attempts,
+            retryable: resp.status === 429 || resp.status >= 500,
+          };
+    }
+
+    // Custom HTTPS webhook relay
+    const resp = await transport(cfg.endpointUrl || "", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.apiKey || ""}`,
+        ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
       },
-      body: JSON.stringify({
-        from,
-        to: msg.to,
-        cc: msg.cc,
-        bcc: msg.bcc,
-        subject: msg.subject,
-        text: msg.text,
-        ...(msg.html ? { html: msg.html } : {}),
-        ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
-      }),
+      body: JSON.stringify({ from, to: msg.to, cc: msg.cc, bcc: msg.bcc, subject: msg.subject, text: msg.text, html: msg.html, replyTo: msg.replyTo }),
     });
-    const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
     return resp.ok
-      ? { delivered: true, provider: "resend", status: resp.status, messageId: data.id }
-      : { delivered: false, provider: "resend", status: resp.status, error: data.message || `Resend HTTP ${resp.status}` };
+      ? { delivered: true, provider: "webhook", status: resp.status, attempts }
+      : {
+          delivered: false,
+          provider: "webhook",
+          status: resp.status,
+          error: `Webhook HTTP ${resp.status}`,
+          attempts,
+          retryable: resp.status === 429 || resp.status >= 500,
+        };
+  } catch (err) {
+    return {
+      delivered: false,
+      provider: cfg.provider,
+      status: 502,
+      error: err instanceof Error ? err.message : String(err),
+      attempts: Math.max(1, attempts),
+      retryable: true,
+    };
   }
-
-  if (cfg.provider === "postmark") {
-    const url = cfg.endpointUrl || "https://api.postmarkapp.com/email";
-    const resp = await transport(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "X-Postmark-Server-Token": cfg.apiKey || "",
-      },
-      body: JSON.stringify({
-        From: from,
-        To: msg.to.join(","),
-        Cc: msg.cc?.join(","),
-        Bcc: msg.bcc?.join(","),
-        Subject: msg.subject,
-        TextBody: msg.text,
-        ...(msg.html ? { HtmlBody: msg.html } : {}),
-        ...(msg.replyTo ? { ReplyTo: msg.replyTo } : {}),
-      }),
-    });
-    const data = (await resp.json().catch(() => ({}))) as { MessageID?: string; Message?: string; ErrorCode?: number };
-    return resp.ok && data.ErrorCode === 0 && Boolean(data.MessageID)
-      ? { delivered: true, provider: "postmark", status: resp.status, messageId: data.MessageID }
-      : { delivered: false, provider: "postmark", status: resp.status, error: data.Message || `Postmark HTTP ${resp.status}` };
-  }
-
-  if (cfg.provider === "mailgun") {
-    const url = cfg.endpointUrl || "";
-    const form = new URLSearchParams();
-    form.set("from", from);
-    for (const recipient of msg.to) form.append("to", recipient);
-    for (const recipient of msg.cc ?? []) form.append("cc", recipient);
-    for (const recipient of msg.bcc ?? []) form.append("bcc", recipient);
-    form.set("subject", msg.subject);
-    form.set("text", msg.text);
-    if (msg.html) form.set("html", msg.html);
-    if (msg.replyTo) form.set("h:Reply-To", msg.replyTo);
-    const resp = await transport(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${btoa(`api:${cfg.apiKey || ""}`)}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: form.toString(),
-    });
-    const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
-    return resp.ok
-      ? { delivered: true, provider: "mailgun", status: resp.status, messageId: data.id }
-      : { delivered: false, provider: "mailgun", status: resp.status, error: data.message || `Mailgun HTTP ${resp.status}` };
-  }
-
-  // Custom HTTPS webhook relay
-  const resp = await transport(cfg.endpointUrl || "", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
-    },
-    body: JSON.stringify({ from, to: msg.to, cc: msg.cc, bcc: msg.bcc, subject: msg.subject, text: msg.text, html: msg.html, replyTo: msg.replyTo }),
-  });
-  return resp.ok
-    ? { delivered: true, provider: "webhook", status: resp.status }
-    : { delivered: false, provider: "webhook", status: resp.status, error: `Webhook HTTP ${resp.status}` };
 }
 
 // ---------------------------------------------------------------------------

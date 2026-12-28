@@ -198,9 +198,8 @@ export async function executeCodeModePlan(
       const requiredDocRole = DOCUMENT_ROLE[step.tool];
       if (requiredDocRole) {
         if (!documentId) throw new Error(`Tool "${step.tool}" requires "documentId".`);
-        const docView = await service.getDocument(documentId);
-        const row = docView ? await db.getDocumentById(documentId) : null;
-        if (!docView || !row) throw new Error(`Document "${documentId}" not found.`);
+        const row = await db.getDocumentById(documentId);
+        if (!row) throw new Error(`Document "${documentId}" not found.`);
         const role = await effectiveDocumentRole(db, principal, row);
         if (!role) throw new Error(`Document "${documentId}" not found.`);
         if (roleRank(role) < roleRank(requiredDocRole)) {
@@ -236,12 +235,19 @@ export async function executeCodeModePlan(
         case "createDocument": {
           const gate = await resolveWorkspaceByName(db, principal, requestedWs, "editor");
           if (!gate.ok) throw new Error(gate.message);
+          const publicRole = (args.publicRole as EmbedRole | undefined) ?? null;
+          if (publicRole) {
+            const policy = await db.getWorkspacePolicy(gate.context.workspaceId);
+            if (policy && !policy.allow_public_links) {
+              throw new Error("Public links are disabled by workspace policy.");
+            }
+          }
           result = {
             document: await service.createDocument({
               workspaceId: gate.context.workspaceId,
               title: String(args.title || "Untitled Document"),
               content: typeof args.content === "string" ? args.content : "",
-              publicRole: (args.publicRole as EmbedRole | undefined) ?? null,
+              publicRole,
               tags: Array.isArray(args.tags) ? (args.tags as string[]) : [],
               createdBy: principal.id,
               actor: `codemode:${principal.name}`,
@@ -324,8 +330,18 @@ export async function executeCodeModePlan(
           result = await r2ListFiles(env, principal.id);
           break;
         case "aiAssist": {
+          let aiWorkspace = requestedWs;
+          const aiDocId = typeof args.documentId === "string" && args.documentId ? args.documentId : undefined;
+          if (aiDocId) {
+            const row = await db.getDocumentById(aiDocId);
+            if (!row) throw new Error(`Document "${aiDocId}" not found.`);
+            const role = await effectiveDocumentRole(db, principal, row);
+            if (!role) throw new Error(`Document "${aiDocId}" not found.`);
+            aiWorkspace = row.workspace_id;
+          }
           const aiAccess = await resolveWorkspaceAiAccess(env, db, principal, {
-            workspaceIdOrSlug: requestedWs,
+            workspaceIdOrSlug: aiWorkspace,
+            documentId: aiDocId,
             provider: args.provider as AiProviderId | undefined,
           });
           if (!aiAccess.ok) {
