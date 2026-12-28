@@ -6944,43 +6944,43 @@ body.is-format-painting .page-wrap * {
 }
 .tap-to-edit-pill {
   position: fixed;
-  bottom: 24px;
-  right: 28px;
+  bottom: 1.5rem;
+  right: 1.75rem;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background: #1a73e8;
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 9999px;
-  padding: 10px 20px;
+  gap: 0.5rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent-strong);
+  border-radius: var(--r-pill);
+  padding: 0.625rem 1.25rem;
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--fs-lg);
   font-weight: 500;
-  box-shadow: 0 4px 16px rgba(26, 115, 232, 0.35), 0 2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--e2);
   cursor: pointer;
   z-index: 1000;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 @media (pointer: coarse), (max-width: 40rem) {
   .tap-to-edit-pill {
-    min-height: 44px;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    right: calc(12px + env(safe-area-inset-right, 0px));
-    max-width: calc(100vw - 24px);
+    min-height: 2.75rem;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0rem));
+    right: calc(0.75rem + env(safe-area-inset-right, 0rem));
+    max-width: calc(100vw - 1.5rem);
   }
-  #draftRecoveryBar { max-height: 35dvh; overflow-y: auto; }
-  #draftRecoveryBar button { min-height: 44px; min-width: 44px; }
+  #draftRecoveryBar { max-height: 35dvh; overflow-y: auto; overscroll-behavior: contain; }
+  #draftRecoveryBar button { min-height: 2.75rem; min-width: 2.75rem; }
   #draftRecoveryBar .draft-recovery-name { max-width: 100%; }
 }
 
 .tap-to-edit-pill:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(26, 115, 232, 0.45);
+  transform: translateY(-0.125rem);
+  background: var(--accent-hover);
+  box-shadow: var(--e3);
 }
 .tap-to-edit-pill[hidden] {
   display: none !important;
-}
 }
 .suggesting-banner button:hover { background: var(--accent-soft); }
 

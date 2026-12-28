@@ -108,6 +108,8 @@ export function migrationFiles(): string[] {
     "0011_first_party_metrics.sql",
     "0012_reviews_and_newsletter.sql",
     "0013_review_avatars_and_site_content.sql",
+    "0014_document_access_grants.sql",
+    "0015_transfer_policy.sql",
   ];
 }
 

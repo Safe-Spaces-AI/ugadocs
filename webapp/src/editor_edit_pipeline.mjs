@@ -5,21 +5,23 @@
 import { readRevision } from "./edit_errors.mjs";
 import { createImageTextEdit } from "./image_text_edit.mjs";
 
-/** Installs this domain on the editor context `ed` (docs/177) and returns what the rest
- *  of the editor calls. Runs once, from `main.js`, at the point this code used to sit. */
-export function createEditPipeline(ed) {
-  function adoptEditPosition(node, offset) {
+/** Preserve the transaction position when layout is temporarily unavailable. */
+export function resolveEditCaret(doc, node, offset) {
     const at = { anchor: { node, offset }, focus: { node, offset } };
     try {
-      if (ed.doc.caretRect(node, offset).length >= 5) return at;
+      if (doc.caretRect(node, offset).length >= 5) return at;
     } catch {
       // fall through — an unplaceable position is exactly what we are guarding
     }
     try {
-      const fallback = ed.doc.firstPosition();
+      // Layout can lag a transaction. A valid UTF-8 byte offset is still the
+      // insertion point while a dirty page has no caret rectangle.
+      const length = doc.paragraphLength?.(node);
+      if (Number.isInteger(offset) && offset >= 0 && length > 0 && offset <= length) return at;
+      const fallback = doc.firstPosition();
       const recovered = { node: fallback.node, offset: fallback.offset };
       fallback.free?.();
-      if (ed.doc.caretRect(recovered.node, recovered.offset).length >= 5) {
+      if (doc.caretRect(recovered.node, recovered.offset).length >= 5) {
         return { anchor: recovered, focus: recovered };
       }
     } catch {
@@ -27,7 +29,10 @@ export function createEditPipeline(ed) {
       // let the caller repaint. Better a missing caret than a dead editor.
     }
     return at;
-  }
+}
+
+export function createEditPipeline(ed) {
+  const adoptEditPosition = (node, offset) => resolveEditCaret(ed.doc, node, offset);
 
   /** Repaints what a remote arrival changed; the engine applied it, and the shell already
    *  carried `selection` across it synchronously (`collabMapSelection`, `107` P-4). */

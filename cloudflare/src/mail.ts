@@ -20,6 +20,7 @@ export interface MailConfig {
 export interface MailMessage {
   to: string[];
   cc?: string[];
+  bcc?: string[];
   subject: string;
   text: string;
   html?: string;
@@ -66,6 +67,22 @@ export async function sendMail(
   fetchImpl: typeof fetch = fetch,
   emailBinding?: CloudflareEmailBinding | null,
 ): Promise<MailDeliveryResult> {
+  const addresses = [...msg.to, ...(msg.cc ?? []), ...(msg.bcc ?? [])];
+  if (!msg.to.length || addresses.some(value => !/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(value)) ||
+      new Set(addresses.map(value => value.toLowerCase())).size !== addresses.length) {
+    return { delivered: false, provider: cfg.provider, status: 400, error: "Invalid or overlapping recipients" };
+  }
+  // Retry explicit throttling only. A transport error can mean the first send succeeded.
+  const transport: typeof fetch = async (input, init) => {
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetchImpl(input, { ...init, redirect: "error" });
+      if (response.status !== 429 || attempt >= 2) return response;
+      const retry = response.headers.get("Retry-After");
+      if (retry !== null && !/^[0-2]$/.test(retry)) return response;
+      await response.body?.cancel();
+      await new Promise(resolve => setTimeout(resolve, retry ? Number(retry) * 1000 : 250 * 2 ** attempt));
+    }
+  };
   const from = cfg.fromName ? `${cfg.fromName} <${cfg.fromEmail}>` : cfg.fromEmail;
 
   // Native Cloudflare Email Service (`send_email` Workers binding, zero API keys needed)
@@ -86,6 +103,7 @@ export async function sendMail(
         from: fromObj,
         to: msg.to.length === 1 ? msg.to[0] : msg.to,
         ...(msg.cc && msg.cc.length > 0 ? { cc: msg.cc.length === 1 ? msg.cc[0] : msg.cc } : {}),
+        ...(msg.bcc?.length ? { bcc: msg.bcc } : {}),
         subject: msg.subject,
         text: msg.text,
         ...(msg.html ? { html: msg.html } : {}),
@@ -110,7 +128,7 @@ export async function sendMail(
 
   if (cfg.provider === "resend") {
     const url = cfg.endpointUrl || "https://api.resend.com/emails";
-    const resp = await fetchImpl(url, {
+    const resp = await transport(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -119,6 +137,8 @@ export async function sendMail(
       body: JSON.stringify({
         from,
         to: msg.to,
+        cc: msg.cc,
+        bcc: msg.bcc,
         subject: msg.subject,
         text: msg.text,
         ...(msg.html ? { html: msg.html } : {}),
@@ -133,7 +153,7 @@ export async function sendMail(
 
   if (cfg.provider === "postmark") {
     const url = cfg.endpointUrl || "https://api.postmarkapp.com/email";
-    const resp = await fetchImpl(url, {
+    const resp = await transport(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -143,14 +163,16 @@ export async function sendMail(
       body: JSON.stringify({
         From: from,
         To: msg.to.join(","),
+        Cc: msg.cc?.join(","),
+        Bcc: msg.bcc?.join(","),
         Subject: msg.subject,
         TextBody: msg.text,
         ...(msg.html ? { HtmlBody: msg.html } : {}),
         ...(msg.replyTo ? { ReplyTo: msg.replyTo } : {}),
       }),
     });
-    const data = (await resp.json().catch(() => ({}))) as { MessageID?: string; Message?: string };
-    return resp.ok
+    const data = (await resp.json().catch(() => ({}))) as { MessageID?: string; Message?: string; ErrorCode?: number };
+    return resp.ok && data.ErrorCode === 0 && Boolean(data.MessageID)
       ? { delivered: true, provider: "postmark", status: resp.status, messageId: data.MessageID }
       : { delivered: false, provider: "postmark", status: resp.status, error: data.Message || `Postmark HTTP ${resp.status}` };
   }
@@ -160,11 +182,13 @@ export async function sendMail(
     const form = new URLSearchParams();
     form.set("from", from);
     for (const recipient of msg.to) form.append("to", recipient);
+    for (const recipient of msg.cc ?? []) form.append("cc", recipient);
+    for (const recipient of msg.bcc ?? []) form.append("bcc", recipient);
     form.set("subject", msg.subject);
     form.set("text", msg.text);
     if (msg.html) form.set("html", msg.html);
     if (msg.replyTo) form.set("h:Reply-To", msg.replyTo);
-    const resp = await fetchImpl(url, {
+    const resp = await transport(url, {
       method: "POST",
       headers: {
         Authorization: `Basic ${btoa(`api:${cfg.apiKey || ""}`)}`,
@@ -179,13 +203,13 @@ export async function sendMail(
   }
 
   // Custom HTTPS webhook relay
-  const resp = await fetchImpl(cfg.endpointUrl || "", {
+  const resp = await transport(cfg.endpointUrl || "", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
     },
-    body: JSON.stringify({ from, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html, replyTo: msg.replyTo }),
+    body: JSON.stringify({ from, to: msg.to, cc: msg.cc, bcc: msg.bcc, subject: msg.subject, text: msg.text, html: msg.html, replyTo: msg.replyTo }),
   });
   return resp.ok
     ? { delivered: true, provider: "webhook", status: resp.status }

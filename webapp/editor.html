@@ -695,7 +695,7 @@
               <div class="settings-row" hidden>
                 <label class="settings-row-label" for="sharedDraftConsent">
                   <span class="settings-label">Keep shared drafts on this device for this session</span>
-                  <small class="settings-help">Anyone using this browser may recover a copy for up to 24 hours. Review copies manually before merging.</small>
+                  <small class="settings-help">New shared drafts are encrypted. Sign in online with editor access to recover a copy. Review changes before merging.</small>
                 </label>
                 <input id="sharedDraftConsent" type="checkbox" class="settings-switch" role="switch" autocomplete="off" />
               </div>
@@ -5254,23 +5254,26 @@
         <button id="ugShareClose" type="button" aria-label="Close" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:#5c6b63;line-height:1;">&times;</button>
       </div>
       <div style="padding:18px 22px;">
-        <p id="ugShareDocLabel" style="margin:0 0 14px;font-size:13px;color:#5c6b63;">Invite people by email or allow everyone on a company domain to open this document.</p>
+        <p id="ugShareDocLabel" style="margin:0 0 14px;font-size:13px;color:#5c6b63;">Invite up to 20 verified accounts. Email invitations leave existing public links unchanged.</p>
         <label for="ugShareEmails" style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">Invite by Email (comma-separated)</label>
         <input id="ugShareEmails" type="text" placeholder="ada@company.com, bob@company.com" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
-        <label for="ugShareDomain" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Or Allow a Company Domain (optional)</label>
-        <input id="ugShareDomain" type="text" placeholder="e.g. company.com" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
+        <label for="ugShareDays">Access duration in days (1 to 90)</label>
+        <input id="ugShareDays" type="number" min="1" max="90" value="7">
+        <details id="ugShareHistory">
+          <summary>Manage invitations</summary>
+          <div style="max-height:12rem;overflow:auto" aria-live="polite"></div>
+        </details>
         <label for="ugShareRole" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Permission</label>
-        <select id="ugShareRole" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;background:#fff;box-sizing:border-box;">
+        <select id="ugShareRole" class="dialog-select" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;background:#fff;box-sizing:border-box;">
           <option value="viewer" selected>Can View (read only)</option>
           <option value="commenter">Can Comment</option>
-          <option value="suggester">Can Suggest Edits</option>
           <option value="editor">Can Edit</option>
         </select>
         <label for="ugShareNote" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Personal Note (optional)</label>
         <input id="ugShareNote" type="text" placeholder="Please review this document." style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
         <div id="ugShareStatus" style="margin-top:12px;font-size:12.5px;color:#176b45;min-height:18px;word-break:break-all;"></div>
         <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
-          <button id="ugShareCopyBtn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #dfe6e2;background:#fff;color:#111915;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Copy Link</button>
+          <button id="ugShareCopyBtn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #dfe6e2;background:#fff;color:#111915;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Enable public link and copy</button>
           <button id="ugShareSubmit" type="button" style="padding:8px 16px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Send Invite &amp; Share</button>
         </div>
       </div>
@@ -5383,14 +5386,67 @@
           const meCheck = await fetch("/api/auth/me", { headers: authHeaders, credentials: "include" }).then((r) => r.json()).catch(() => null);
           if (!meCheck?.principal || meCheck.principal.kind === "anonymous") {
             statusEl.style.color = "#c73532";
-            statusEl.innerHTML = 'Please <a href="/signin?next=' + encodeURIComponent(window.location.pathname + window.location.search) + '" style="color:#176b45;font-weight:600;">sign in</a> to share documents by email or domain.';
+            statusEl.innerHTML = 'Please <a href="/signin?next=' + encodeURIComponent(window.location.pathname + window.location.search) + '" style="color:#176b45;font-weight:600;">sign in</a> to share documents.';
             return null;
           }
           return { authHeaders, meCheck };
         };
         shareBtn.addEventListener("click", () => { statusEl.textContent = ""; statusEl.style.color = "#176b45"; dlg.showModal(); });
         closeBtn.addEventListener("click", () => dlg.close());
+        const historyPanel = document.getElementById("ugShareHistory");
+        const grantList = historyPanel.querySelector("div");
+        dlg.addEventListener("close", () => {
+          historyPanel.open = false;
+          grantList.replaceChildren();
+        });
+        historyPanel.addEventListener("toggle", async () => {
+          if (!historyPanel.open) return;
+          const doc = new URLSearchParams(location.search).get("document");
+          if (!doc) {
+            grantList.textContent = "Reopen the saved document to manage invitations.";
+            return;
+          }
+          grantList.textContent = "Loading invitations…";
+          const endpoint = "/api/v1/documents/" + encodeURIComponent(doc) + "/grants";
+          try {
+            const auth = await requireSignedIn();
+            if (!auth) return;
+            const headers = auth.authHeaders;
+            const response = await fetch(endpoint, { headers, cache: "no-store" });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (!historyPanel.open || new URLSearchParams(location.search).get("document") !== doc) return;
+            grantList.textContent = data.more ? "Showing the latest 100 invitations." : data.grants.length ? "" : "No invitations.";
+            for (const grant of data.grants) {
+              const row = document.createElement("p");
+              row.textContent = grant.invited_email + " · " + grant.role + " · " + grant.status +
+                " · " + new Date(grant.expires_at).toLocaleDateString() + " ";
+              if (!["revoked", "expired"].includes(grant.status)) {
+                const revoke = document.createElement("button");
+                revoke.type = "button";
+                revoke.textContent = "Revoke";
+                revoke.onclick = async () => {
+                  revoke.disabled = true;
+                  try {
+                    const result = await fetch(endpoint + "/" + encodeURIComponent(grant.id), {method:"DELETE", headers});
+                    if (!result.ok) throw new Error();
+                    row.textContent = grant.invited_email + " · revoked";
+                  } catch {
+                    revoke.disabled = false;
+                    statusEl.textContent = "Revocation could not be confirmed.";
+                  }
+                };
+                row.append(revoke);
+              }
+              grantList.append(row);
+            }
+          } catch {
+            grantList.textContent = "Could not load invitations. Owner access is required.";
+          }
+        });
         copyBtn.addEventListener("click", async () => {
+          if (!window.confirm("Allow anyone signed in with the link to access this document at the selected permission without expiry?")) return;
+          lastShareUrl = "";
           copyBtn.disabled = true;
           try {
             if (!lastShareUrl) {
@@ -5425,7 +5481,11 @@
           if (!auth) return;
           const { authHeaders, meCheck } = auth;
           const emails = document.getElementById("ugShareEmails").value.split(/[,\s]+/).map((e) => e.trim()).filter(Boolean);
-          const domain = document.getElementById("ugShareDomain").value.trim();
+          const days = Number(document.getElementById("ugShareDays").value);
+          if (!emails.length || emails.length > 20 || !Number.isInteger(days) || days < 1 || days > 90) {
+            statusEl.textContent = "Enter 1 to 20 addresses and a duration of 1 to 90 days.";
+            return;
+          }
           const role = document.getElementById("ugShareRole").value;
           const message = document.getElementById("ugShareNote").value.trim();
           submitBtn.disabled = true;
@@ -5440,20 +5500,15 @@
               method: "POST",
               headers,
               credentials: "include",
-              body: JSON.stringify({ emails, domain: domain || undefined, role, message: message || undefined, enableLink: true }),
+              body: JSON.stringify({ emails, days, role, message: message || undefined }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error?.message || "Could not share document.");
-            lastShareUrl = data.documentUrl || window.location.href;
-            const sentCount = (data.emailed || []).filter((x) => x.delivered).length;
-            const parts = [];
-            if (emails.length) parts.push("Emailed " + sentCount + "/" + emails.length + " recipient" + (emails.length === 1 ? "" : "s"));
-            if (data.domain) parts.push("Allowed domain " + data.domain);
-            if (!parts.length) parts.push("Share link enabled");
-            statusEl.style.color = "#176b45";
-            statusEl.textContent = parts.join(" · ") + ". Link ready to copy.";
-            document.getElementById("ugShareEmails").value = "";
-            document.getElementById("ugShareDomain").value = "";
+            const failed = data.emailed.filter((item) => !item.delivered);
+            statusEl.style.color = failed.length ? "#a33725" : "#176b45";
+            statusEl.textContent = "Submitted " + (data.emailed.length - failed.length) + "/" + data.emailed.length +
+              ". " + failed.map((item) => item.email + " (" + item.error + ")").join(", ");
+            document.getElementById("ugShareEmails").value = failed.map((item) => item.email).join(", ");
           } catch (err) {
             statusEl.style.color = "#c73532";
             statusEl.textContent = err.message;

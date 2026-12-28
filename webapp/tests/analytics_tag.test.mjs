@@ -6,6 +6,18 @@ import vm from "node:vm";
 const WEBAPP = new URL("../", import.meta.url);
 const TAG = /<script src="\.{1,2}\/src\/analytics\.js"><\/script>/;
 
+test("private surfaces never inject analytics even on the canonical host", async () => {
+  const source = await readFile(new URL("src/analytics.js", WEBAPP), "utf8");
+  for (const page of ["workspace.html", "invite.html"]) {
+    const html = await readFile(new URL(page, WEBAPP), "utf8");
+    assert.match(html, /<html[^>]*data-private-page="true"/);
+    const window = { location: {hostname:"opendoc.casualoffice.org"} };
+    const document = {documentElement:{dataset:{privatePage:"true"}}};
+    vm.runInNewContext(source, {window,document});
+    assert.equal(window.dataLayer, undefined);
+  }
+});
+
 // The pages a visitor lands on: the editor, every generated site page, and
 // every reference page. `embed.html` is deliberately absent — it is the page a
 // host frames, and the host owns telemetry (docs/00).

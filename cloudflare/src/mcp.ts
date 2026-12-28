@@ -13,6 +13,7 @@ import { roleRank, type Principal } from "./auth/service.ts";
 import { delegableRole, effectiveDocumentRole, resolveWorkspaceByName } from "./authorization.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
 import { D1Store } from "./db/d1.ts";
+import { documentKeyring } from "./documents/envelope.ts";
 import { DocumentsService } from "./documents/service.ts";
 import { hasScope } from "./security.ts";
 import { r2ListFiles } from "./storage/r2.ts";
@@ -49,7 +50,7 @@ function db(env: Env): D1Store {
 }
 
 function documents(env: Env): DocumentsService {
-  return new DocumentsService(db(env), env.UGADOCS_R2 ?? null, () => null);
+  return new DocumentsService(db(env), env.UGADOCS_R2 ?? null, () => null, documentKeyring(env));
 }
 
 function jsonText(value: unknown) {
@@ -489,6 +490,7 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
       if (sourceText && sourceText.trim() && hasScope(principal.scopes, "ai:invoke")) {
         const aiAccess = await resolveWorkspaceAiAccess(env, db(env), principal, {
           workspaceIdOrSlug: opened.doc.workspaceId,
+          documentId,
           provider: "org",
         });
         if (aiAccess.ok && aiAccess.orgAi.baseUrl && isSafeHttpsEndpoint(aiAccess.orgAi.baseUrl)) {

@@ -104,6 +104,12 @@ describe("AI Security Hardening (SSRF, ciphertext protection, org policy, /agent
       expect(blocked.code).toBe("policy_org_ai_only");
     }
 
+    const unscoped = await resolveWorkspaceAiAccess({}, store, principal, {provider:"org"});
+    expect(unscoped).toMatchObject({ok:false,code:"workspace_required"});
+    const workspace = await store.createWorkspace({
+      name:"Ministry of ICT", slug:"ministry-ict",ownerUserId:principal.id,
+    });
+    await store.upsertMember(workspace.id,principal.id,"owner");
     const allowed = await resolveWorkspaceAiAccess(
       { ORG_AI_BASE_URL: "https://ai.gov.ug/v1", ORG_AI_MODEL: "gov-llm" },
       store,
@@ -111,6 +117,7 @@ describe("AI Security Hardening (SSRF, ciphertext protection, org policy, /agent
       { provider: "org" },
     );
     expect(allowed.ok).toBe(true);
+    if (allowed.ok) expect(allowed.workspaceId).toBe(workspace.id);
   });
 
   it("gates /agents/* behind authorize() + workspace checks and validates webhook URLs against SSRF", () => {

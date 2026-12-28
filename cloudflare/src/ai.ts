@@ -5,6 +5,7 @@
 // Never falls back to unconfigured platform bindings or canned/echo responses.
 
 import { decryptSecret } from "./crypto.ts";
+import { permitsTransfer } from "./transfer-policy.ts";
 import { effectiveWorkspaceRole } from "./authorization.ts";
 import type { Principal } from "./auth/service.ts";
 import type { D1Store } from "./db/d1.ts";
@@ -207,12 +208,12 @@ export async function resolveWorkspaceAiAccess(
   },
   db: D1Store,
   principal: Principal,
-  options: { workspaceIdOrSlug?: string | null; provider?: AiProviderId } = {},
+  options: { workspaceIdOrSlug?: string | null; provider?: AiProviderId; documentId?: string } = {},
 ): Promise<ResolvedWorkspaceAi | DeniedWorkspaceAi> {
   const isPersonalByok = Boolean(options.provider && options.provider !== "org");
 
   if (isPersonalByok && principal.kind === "user") {
-    const orgs = await db.listOrganizationsForUser(principal.id).catch(() => []);
+    const orgs = await db.listOrganizationsForUser(principal.id);
     const enforced = orgs.find((o) => Boolean(o.enforce_org_ai_only));
     if (enforced) {
       return {
@@ -232,14 +233,22 @@ export async function resolveWorkspaceAiAccess(
   let ws = requestedWs
     ? ((await db.getWorkspaceById(requestedWs)) ?? (await db.getWorkspaceBySlug(requestedWs)))
     : null;
+  if (requestedWs && (!ws || !(await effectiveWorkspaceRole(db, principal, ws.id)))) {
+    return { ok: false, status: 403, code: "workspace_denied", message: "Workspace unavailable.",
+      action: "Choose an authorized workspace." };
+  }
   if (!ws && principal.kind === "user") {
-    const userWorkspaces = await db.listWorkspacesForUser(principal.id).catch(() => []);
+    const userWorkspaces = await db.listWorkspacesForUser(principal.id);
     ws = userWorkspaces.find((w) => Boolean(w.org_ai_base_url)) ?? userWorkspaces[0] ?? null;
   }
 
   if (ws && (await effectiveWorkspaceRole(db, principal, ws.id))) {
     resolvedWorkspaceId = ws.id;
     const policy = await db.getWorkspacePolicy(ws.id);
+    if (policy?.require_encryption) {
+      return { ok: false, status: 403, code: "protected_workspace", message: "AI processing disabled for protected documents.",
+        action: "Contact the workspace administrator." };
+    }
     if (policy && !policy.allow_personal_byok && isPersonalByok) {
       return {
         ok: false,
@@ -248,6 +257,10 @@ export async function resolveWorkspaceAiAccess(
         message: `Workspace "${ws.name}" restricts AI usage to Organisational AI only.`,
         action: "Use provider 'org' or contact your workspace administrator.",
       };
+    }
+    if (!(await permitsTransfer(db, ws.id, options.documentId, isPersonalByok ? "byok" : "org"))) {
+      return {ok:false,status:403,code:"transfer_denied",message:"AI transfer is disabled by policy.",
+        action:"Contact the workspace administrator."};
     }
     if (ws.org_ai_base_url) {
       const apiKey = await decryptOrgAiKeyStrict(ws.org_ai_api_key, env.GRANT_SIGNING_SECRET);
@@ -259,6 +272,10 @@ export async function resolveWorkspaceAiAccess(
     }
   }
 
+  if (!resolvedWorkspaceId) {
+    return {ok:false,status:403,code:"workspace_required",message:"AI requires an authorized workspace.",
+      action:"Choose a workspace."};
+  }
   return { ok: true, orgAi, workspaceId: resolvedWorkspaceId };
 }
 

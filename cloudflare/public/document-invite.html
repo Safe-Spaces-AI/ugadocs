@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Document invitation · UgaDocs</title>
+<style>
+body{max-width:32rem;margin:12vh auto;padding:1.5rem;font:1rem/1.6 system-ui;color:#19372e}
+button{background:#146044;color:white;padding:.8rem 1rem;border:0;border-radius:.5rem;font:inherit}
+a{color:#146044}
+</style>
+<main>
+<strong>UgaDocs</strong>
+<h1>Document invitation</h1>
+<p>Sign in with the verified email address that received this invitation. Accepting grants access to this document only.</p>
+<button id="accept" type="button">Accept and open</button>
+<p id="status" role="status"></p>
+<a href="/signin?next=%2Fdocument-invite.html">Sign in</a>
+</main>
+<script>
+const button = document.querySelector("#accept");
+const message = document.querySelector("#status");
+const key = "ugadocs.pendingDocumentInvite";
+let token = location.hash.slice(1);
+try {
+  if (token) {
+    history.replaceState(null, "", location.pathname);
+    sessionStorage.removeItem(key);
+    if (/^doc_[a-f0-9]{64}$/i.test(token)) sessionStorage.setItem(key, token);
+  } else {
+    token = sessionStorage.getItem(key);
+  }
+} catch {
+  message.textContent = "If you need to sign in, reopen the original email afterwards.";
+}
+if (!/^doc_[a-f0-9]{64}$/i.test(token || "")) {
+  button.disabled = true;
+  message.textContent = "Open the link in your invitation email.";
+}
+button.onclick = async () => {
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/v1/document-invitations/accept", {
+      method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({token})
+    });
+    if (!response.ok) {
+      message.textContent = "Check your sign-in and verified address. The invitation may have expired, been revoked or already been accepted.";
+      return;
+    }
+    const data = await response.json();
+    location.replace("/editor.html?" + new URLSearchParams({document:data.document,room:data.room}));
+    sessionStorage.removeItem(key);
+  } catch {
+    message.textContent = "Unable to confirm acceptance. Check your connection.";
+  } finally {
+    button.disabled = false;
+  }
+};
+</script>
+</html>

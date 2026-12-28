@@ -16,6 +16,42 @@ import { D1Store } from "../src/db/d1.ts";
 import { DocumentsService } from "../src/documents/service.ts";
 import { SqliteD1 } from "./helpers/d1-sqlite.ts";
 import { FakeR2 } from "./helpers/fake-r2.ts";
+import { acceptGrant, issueGrant, recipients } from "../src/documents/grants.ts";
+import { accountLease } from "../src/documents/room-access.ts";
+import { resolveWorkspaceAiAccess } from "../src/ai.ts";
+
+it("normalizes and rejects invalid batches before issuing grants", () => {
+  expect(recipients([" A@example.org ", "a@example.org"])).toEqual(["a@example.org"]);
+  expect(() => recipients(["a@example.org", "bad"])).toThrow();
+  expect(() => recipients(Array(21).fill("a@example.org"))).toThrow();
+});
+
+it("binds a single use grant to one verified account and room", async () => {
+  const {store, alice, bob, carol, doc} = await seed();
+  const row = (await store.getDocumentById(doc.id))!;
+  const invite = (await issueGrant(store, row, carol.email, "viewer", alice.id, 7))!;
+  expect(await issueGrant(store, row, carol.email, "editor", alice.id, 7)).toBeNull();
+  await store.markUserEmailVerified(bob.id);
+  expect(await acceptGrant(store, invite.token, bob.id)).toBeNull();
+  expect(await acceptGrant(store, invite.token, carol.id)).toBeNull();
+  await store.markUserEmailVerified(carol.id);
+  expect(await acceptGrant(store, invite.token, carol.id)).toEqual({document_id: doc.id});
+  expect(await acceptGrant(store, invite.token, carol.id)).toBeNull();
+  const actor = principalFor(carol);
+  expect(await effectiveWorkspaceRole(store, actor, row.workspace_id)).toBeNull();
+  expect(await effectiveDocumentRole(store, actor, {...row, id:"other"})).toBeNull();
+  expect(await effectiveDocumentRole(store, actor, {...row, workspace_id:"other"})).toBeNull();
+  expect(await resolveRoomAccess(store, actor, doc.roomId, "viewer")).toMatchObject({ok:true,via:"grant"});
+  expect(await accountLease(store, doc.roomId, carol.id, "viewer")).toMatchObject({deadline:expect.any(Number)});
+  expect(await accountLease(store, doc.roomId, carol.id, "editor")).toBe(false);
+  expect(await resolveRoomAccess(store, actor, doc.roomId, "editor")).toMatchObject({ok:false});
+  await store.db.prepare("UPDATE document_access_grants SET revoked_at=? WHERE id=?").bind(new Date().toISOString(),invite.id).run();
+  expect(await effectiveDocumentRole(store, actor, row)).toBeNull();
+  expect(await accountLease(store, doc.roomId, carol.id, "viewer")).toBe(false);
+  const next = (await issueGrant(store, row, carol.email, "editor", alice.id, 1))!;
+  await store.db.prepare("UPDATE document_access_grants SET expires_at='2000' WHERE id=?").bind(next.id).run();
+  expect(await acceptGrant(store, next.token, carol.id)).toBeNull();
+});
 
 async function seed() {
   const db = new SqliteD1();
@@ -76,6 +112,38 @@ function principalFor(user: { id: string; name: string; role: string }, platform
 }
 
 describe("Authorization", () => {
+  it("blocks protected AI prompts with or without document context", async () => {
+    const {store, alice, home, doc, carol} = await seed();
+    await store.db.prepare("INSERT INTO transfer_policy(workspace_id,document_id) VALUES(?,?)")
+      .bind(home.id, doc.id).run();
+    for (const documentId of [doc.id, undefined]) {
+      const access = await resolveWorkspaceAiAccess({},store,principalFor(alice),{
+        workspaceIdOrSlug:home.id, provider:"org",documentId,
+      });
+      expect(access).toMatchObject({ok:false,code:"transfer_denied"});
+    }
+    expect(await resolveWorkspaceAiAccess({},store,principalFor(carol),{
+      workspaceIdOrSlug:home.id, provider:"org",
+    })).toMatchObject({ok:false,code:"workspace_denied"});
+  });
+  it("requires a key for protected bodies and reopens encrypted revisions", async () => {
+    const {store, home, alice} = await seed();
+    const bucket = new FakeR2();
+    await store.upsertWorkspacePolicy({workspaceId:home.id, allowedEmailDomains:[], allowPublicLinks:false,
+      allowPersonalByok:false, requireEncryption:true, syncRetentionDays:90, updatedBy:alice.id});
+    const input = {workspaceId:home.id, title:"Protected", content:"Private notes", createdBy:alice.id};
+    const unconfigured = new DocumentsService(store,bucket as unknown as R2Bucket);
+    await expect(unconfigured.createDocument(input)).rejects.toThrow();
+    expect(bucket.calls.put).toHaveLength(0);
+    const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+    const docs = new DocumentsService(store,bucket as unknown as R2Bucket,null,JSON.stringify({active:"v1",keys:{v1:key}}));
+    const created = await docs.createDocument(input);
+    expect(bucket.calls.put[0]).toMatch(/^sealed\/v1\/v1\//);
+    expect((await docs.getDocument(created.id))?.content).toBe(input.content);
+    await expect(unconfigured.getDocument(created.id)).rejects.toThrow();
+    await docs.updateDocument(created.id,{appendContent:"More",actor:alice.name});
+    expect((await docs.getDocument(created.id))?.content).toBe("Private notes\n\nMore");
+  });
   it("resolves workspace roles from ownership and membership", async () => {
     const { store, alice, bob, carol, home, finance } = await seed();
     expect(await effectiveWorkspaceRole(store, principalFor(alice), home.id)).toBe("owner");
@@ -98,6 +166,13 @@ describe("Authorization", () => {
     const row = (await store.getDocumentById(doc.id))!;
     expect(row.public_role).toBe("commenter");
     expect(await effectiveDocumentRole(store, principalFor(carol), row)).toBe("commenter");
+
+    await store.upsertWorkspacePolicy({
+      workspaceId: row.workspace_id, allowedEmailDomains: [], allowPublicLinks: false,
+      allowPersonalByok: false, requireEncryption: false, syncRetentionDays: 90, updatedBy: null,
+    });
+    expect(await effectiveDocumentRole(store, principalFor(carol), row)).toBeNull();
+    expect(await resolveRoomAccess(store, principalFor(carol), doc.roomId, "viewer")).toMatchObject({ok:false});
 
     // An anonymous principal never gets a role, even with link sharing on.
     expect(

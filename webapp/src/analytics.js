@@ -7,6 +7,9 @@
 // are theirs. A classic script, so it runs before any module and never blocks
 // the page — the tag itself is fetched async.
 (function () {
+  // Never forward invitation links, document identifiers or private workspace locations.
+  if (document.documentElement?.dataset?.privatePage === "true" ||
+      window.location.search || window.location.hash) return;
   var HOSTS = ["opendoc.casualoffice.org"];
   var ID = "G-4DEDXRTCF4";
   if (HOSTS.indexOf(window.location.hostname) === -1) return;

@@ -81,7 +81,12 @@ interface OdcOpRow {
   author_json: string | null;
 }
 
+import { openBody, sealBody, documentKeyring } from "../documents/envelope.ts";
+import { accountLease } from "../documents/room-access.ts";
+import { D1Store as RoomStore } from "../db/d1.ts";
+
 interface PeerAttachment {
+  deadline: number | null;
   peerId: string;
   joinedAt: string;
   protocol: "unknown" | "odc1" | "json";
@@ -363,6 +368,7 @@ export class CollaborationRoom extends DurableObject<Env> {
   private readAttachment(ws: WebSocket): PeerAttachment {
     const raw = ws.deserializeAttachment() as Partial<PeerAttachment> | null;
     return {
+      deadline: raw?.deadline ?? null,
       peerId: typeof raw?.peerId === "string" ? raw.peerId : randomId("peer"),
       joinedAt: typeof raw?.joinedAt === "string" ? raw.joinedAt : new Date().toISOString(),
       protocol: raw?.protocol === "odc1" || raw?.protocol === "json" ? raw.protocol : "unknown",
@@ -379,7 +385,28 @@ export class CollaborationRoom extends DurableObject<Env> {
     };
   }
 
+  private permissionEpoch = 0;
+
+  async disconnectSubject(subject: string): Promise<void> {
+    if (!subject) throw new Error("Missing room subject");
+    this.permissionEpoch++;
+    for (const peer of this.ctx.getWebSockets()) {
+      const att = this.readAttachment(peer);
+      if (att.verifiedSub !== subject) continue;
+      peer.serializeAttachment({ ...att, deadline: 0 });
+      this.isLive(peer);
+    }
+  }
+
+  private isLive(ws: WebSocket): boolean {
+    const { deadline } = this.readAttachment(ws);
+    if (deadline === null || deadline > Date.now()) return ws.readyState === 1;
+    if (ws.readyState === 1) ws.close(4003, "Document access changed");
+    return false;
+  }
+
   private sendOdc(ws: WebSocket, message: OdcServerMessage): boolean {
+    if (!this.isLive(ws)) return false;
     try {
       ws.send(encodeOdcFrame(message));
       return true;
@@ -391,7 +418,7 @@ export class CollaborationRoom extends DurableObject<Env> {
   private broadcastOdc(excludeClient: number, message: OdcServerMessage, excludeSocket?: WebSocket): void {
     const frame = encodeOdcFrame(message);
     for (const peer of this.ctx.getWebSockets()) {
-      if (peer === excludeSocket) continue;
+      if (peer === excludeSocket || !this.isLive(peer)) continue;
       const att = this.readAttachment(peer);
       if (att.protocol !== "odc1" || att.clientId === null || att.clientId === excludeClient) continue;
       try {
@@ -405,7 +432,7 @@ export class CollaborationRoom extends DurableObject<Env> {
   private connectedOdcPeers(excludeSocket: WebSocket): OdcConnectedPeer[] {
     const peers: OdcConnectedPeer[] = [];
     for (const peer of this.ctx.getWebSockets()) {
-      if (peer === excludeSocket) continue;
+      if (peer === excludeSocket || !this.isLive(peer)) continue;
       const att = this.readAttachment(peer);
       if (att.protocol !== "odc1" || att.clientId === null) continue;
       peers.push({
@@ -478,7 +505,14 @@ export class CollaborationRoom extends DurableObject<Env> {
       }
     }
 
+    if (!roomId || !verifiedSub) return new Response("Missing identity", {status:403});
+    const epoch = this.permissionEpoch;
+    const lease = request.headers.get("X-Ugadocs-Internal-Account") === "yes"
+      ? await accountLease(new RoomStore(this.env.UGADOCS_DB), roomId, verifiedSub, maxRole)
+      : {deadline:null};
+    if (!lease || epoch !== this.permissionEpoch) return new Response("Access changed", {status:403});
     const attachment: PeerAttachment = {
+      deadline: lease.deadline,
       peerId,
       joinedAt: new Date().toISOString(),
       protocol: "unknown",
@@ -503,6 +537,7 @@ export class CollaborationRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (!this.isLive(ws)) return;
     const att = this.readAttachment(ws);
 
     if (typeof message !== "string") {
@@ -548,7 +583,7 @@ export class CollaborationRoom extends DurableObject<Env> {
     for (const peer of this.ctx.getWebSockets()) {
       if (peer === ws) continue;
       const peerAtt = this.readAttachment(peer);
-      if (peerAtt.protocol !== "json") continue;
+      if (peerAtt.protocol !== "json" || !this.isLive(peer)) continue;
       try {
         peer.send(outbound);
       } catch {
@@ -602,6 +637,7 @@ export class CollaborationRoom extends DurableObject<Env> {
     if ("Join" in msg) {
       const join = msg.Join;
       const verified = await this.verifyJoinAuthorization(att, join.identity, join.grant);
+      if (!this.isLive(ws)) return;
       if (!verified.ok) {
         this.sendOdc(ws, { Stopped: { reason: "NotAuthorised" } });
         try {
@@ -764,23 +800,56 @@ export class CollaborationRoom extends DurableObject<Env> {
     }
   }
 
-  async getSnapshot(minRevision = 0): Promise<{ revision: number; bytesBase64: string } | null> {
+  private async roomSecurity(roomId: string) {
+    const store = new RoomStore(this.env.UGADOCS_DB);
+    const doc = await store.getDocumentByRoom(roomId);
+    if (!doc || this.env.COLLAB_ROOM.idFromName(roomId).toString() !== this.ctx.id.toString()) {
+      throw new Error("Unbound room");
+    }
+    const policy = await store.getWorkspacePolicy(doc.workspace_id);
+    return { workspace: doc.workspace_id, required: Boolean(policy?.require_encryption) };
+  }
+
+  private async persistRoomBody(roomId: string, suffix: string, body: string): Promise<string> {
+    const {workspace, required} = await this.roomSecurity(roomId);
+    const config = documentKeyring(this.env);
+    if (!this.env.UGADOCS_R2) {
+      if (required || config !== undefined) throw new Error("Encrypted room storage unavailable");
+      return body;
+    }
+    const path = `rooms/${this.ctx.id.toString()}/${suffix}`;
+    const raw = decodeBase64ToBytes(body);
+    const stored = required || config !== undefined
+      ? await sealBody(config, workspace, path, raw) : {objectKey:path, bytes:raw};
+    await this.env.UGADOCS_R2.put(stored.objectKey, stored.bytes, {
+      httpMetadata: {contentType:"application/octet-stream"},
+    });
+    return "r2:" + stored.objectKey;
+  }
+
+  private async readRoomBody(roomId: string, reference: string): Promise<string> {
+    const {workspace, required} = await this.roomSecurity(roomId);
+    if (required && !reference.startsWith("r2:sealed/")) throw new Error("Room migration required");
+    if (!reference.startsWith("r2:")) return reference;
+    const path = reference.slice(3);
+    const object = await this.env.UGADOCS_R2?.get(path);
+    if (!object) throw new Error("Missing room body");
+    const raw = new Uint8Array(await object.arrayBuffer());
+    return encodeBytesBase64(path.startsWith("sealed/")
+      ? await openBody(documentKeyring(this.env), workspace, path, raw) : raw);
+  }
+
+  async getSnapshot(roomId: string, minRevision = 0): Promise<{ revision: number; bytesBase64: string } | null> {
     const rows = this.ctx.storage.sql
       .exec<SnapshotRow>("SELECT revision, bytes_b64, updated_at FROM snapshots WHERE id = 1")
       .toArray();
     if (rows.length === 0) return null;
     const row = rows[0];
     if (Number(row.revision) < minRevision) return null;
-    if (row.bytes_b64.startsWith("r2:")) {
-      const object = await this.env.UGADOCS_R2?.get(row.bytes_b64.slice(3));
-      if (!object) return null;
-      const bytes = new Uint8Array(await object.arrayBuffer());
-      return { revision: Number(row.revision), bytesBase64: encodeBytesBase64(bytes) };
-    }
-    return { revision: Number(row.revision), bytesBase64: row.bytes_b64 };
+    return {revision:Number(row.revision), bytesBase64:await this.readRoomBody(roomId, row.bytes_b64)};
   }
 
-  async putSnapshot(revision: number, bytesBase64: string): Promise<{ revision: number }> {
+  async putSnapshot(roomId: string, revision: number, bytesBase64: string): Promise<{ revision: number }> {
     const rows = this.ctx.storage.sql
       .exec<{ revision: number }>("SELECT revision FROM snapshots WHERE id = 1")
       .toArray();
@@ -788,15 +857,7 @@ export class CollaborationRoom extends DurableObject<Env> {
       return { revision: Number(rows[0].revision) };
     }
     const now = new Date().toISOString();
-    let storedValue = bytesBase64;
-    if (this.env.UGADOCS_R2) {
-      const objectKey = `rooms/${this.ctx.id.toString()}/snapshots/${revision}.bin`;
-      const bytes = decodeBase64ToBytes(bytesBase64);
-      await this.env.UGADOCS_R2.put(objectKey, bytes, {
-        httpMetadata: { contentType: "application/octet-stream" },
-      });
-      storedValue = `r2:${objectKey}`;
-    }
+    const storedValue = await this.persistRoomBody(roomId, `snapshots/${revision}.bin`, bytesBase64);
     this.ctx.storage.sql.exec(
       `INSERT INTO snapshots (id, revision, bytes_b64, updated_at)
        VALUES (1, ?, ?, ?)
@@ -860,7 +921,7 @@ export class CollaborationRoom extends DurableObject<Env> {
     }));
   }
 
-  async saveVersion(input: { revision: number; name: string; author: string; bytesBase64: string }): Promise<{
+  async saveVersion(roomId: string, input: { revision: number; name: string; author: string; bytesBase64: string }): Promise<{
     id: string;
     revision: number;
     name: string;
@@ -872,15 +933,7 @@ export class CollaborationRoom extends DurableObject<Env> {
   }> {
     const id = randomId("ver");
     const createdAt = new Date().toISOString();
-    let storedValue = input.bytesBase64;
-    if (this.env.UGADOCS_R2) {
-      const objectKey = `rooms/${this.ctx.id.toString()}/versions/${id}.bin`;
-      const bytes = decodeBase64ToBytes(input.bytesBase64);
-      await this.env.UGADOCS_R2.put(objectKey, bytes, {
-        httpMetadata: { contentType: "application/octet-stream" },
-      });
-      storedValue = `r2:${objectKey}`;
-    }
+    const storedValue = await this.persistRoomBody(roomId, `versions/${id}.bin`, input.bytesBase64);
     this.ctx.storage.sql.exec(
       "INSERT INTO versions (id, revision, name, author, bytes_b64, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       id,
@@ -906,14 +959,14 @@ export class CollaborationRoom extends DurableObject<Env> {
   // Migration support (Durable Object -> D1 metadata). Read-only.
   // -----------------------------------------------------------------------
 
-  async exportAll(): Promise<{
+  async exportAll(roomId: string): Promise<{
     snapshot: { revision: number; bytesBase64: string } | null;
     versions: Array<{ id: string; revision: number; name: string; author: string; bytesBase64: string; created_at: string }>;
     chat: Array<{ id: string; author: string; role: string; body: string; created_at: string }>;
     journalLength: number;
     counts: Record<string, number>;
   }> {
-    const snapshot = await this.getSnapshot(0);
+    const snapshot = await this.getSnapshot(roomId, 0);
     const versions = this.ctx.storage.sql
       .exec<VersionRow>("SELECT * FROM versions ORDER BY created_at ASC LIMIT 5000")
       .toArray()
@@ -938,19 +991,13 @@ export class CollaborationRoom extends DurableObject<Env> {
     };
   }
 
-  async getVersion(versionId: string): Promise<{ revision: number; bytesBase64: string } | null> {
+  async getVersion(roomId: string, versionId: string): Promise<{ revision: number; bytesBase64: string } | null> {
     const rows = this.ctx.storage.sql
       .exec<VersionRow>("SELECT revision, bytes_b64 FROM versions WHERE id = ? LIMIT 1", versionId)
       .toArray();
     if (rows.length === 0) return null;
     const storedValue = rows[0].bytes_b64;
-    if (storedValue.startsWith("r2:")) {
-      const object = await this.env.UGADOCS_R2?.get(storedValue.slice(3));
-      if (!object) return null;
-      const bytes = new Uint8Array(await object.arrayBuffer());
-      return { revision: Number(rows[0].revision), bytesBase64: encodeBytesBase64(bytes) };
-    }
-    return { revision: Number(rows[0].revision), bytesBase64: storedValue };
+    return {revision:Number(rows[0].revision), bytesBase64:await this.readRoomBody(roomId, storedValue)};
   }
 
   async listChat(): Promise<
@@ -1001,7 +1048,7 @@ export class CollaborationRoom extends DurableObject<Env> {
     // Only push JSON chat frames to legacy JSON peers; never send text frames to ODC1 binary peers.
     for (const peer of this.ctx.getWebSockets()) {
       const att = this.readAttachment(peer);
-      if (att.protocol !== "json") continue;
+      if (att.protocol !== "json" || !this.isLive(peer)) continue;
       try {
         peer.send(JSON.stringify({ type: "chat", message: msg }));
       } catch {

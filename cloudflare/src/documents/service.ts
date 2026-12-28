@@ -79,12 +79,37 @@ export function contentKeyFor(documentId: string, revision: number, format: stri
   return `docs/${documentId}/content/r${revision}.${formatMeta(format).ext}`;
 }
 
+import { sealBody, openBody } from "./envelope.ts";
+
 export class DocumentsService {
   constructor(
     private readonly store: D1Store,
     private readonly bucket: R2Bucket | null,
     private readonly legacyAgent: LegacyAgentResolver | null = null,
+    private readonly keyring?: string,
   ) {}
+
+  private async protect(workspace: string, objectKey: string, bytes: Uint8Array, wasProtected = false) {
+    const policy = await this.store.getWorkspacePolicy(workspace);
+    if (wasProtected || policy?.require_encryption || this.keyring !== undefined) {
+      return sealBody(this.keyring, workspace, objectKey, bytes);
+    }
+    return {objectKey, bytes};
+  }
+
+  private async readBody(row: DocumentRow) {
+    if (!row.r2_key) throw new Error("Missing object reference");
+    const object = await this.requireBucket().get(row.r2_key);
+    if (!object) throw new Error("Missing document body");
+    const bytes = new Uint8Array(await object.arrayBuffer());
+    if (row.r2_key.startsWith("sealed/")) {
+      return openBody(this.keyring, row.workspace_id, row.r2_key, bytes);
+    }
+    if ((await this.store.getWorkspacePolicy(row.workspace_id))?.require_encryption) {
+      throw new Error("Protected workspace requires legacy object migration");
+    }
+    return bytes;
+  }
 
   private requireBucket(): R2Bucket {
     if (!this.bucket) {
@@ -118,11 +143,11 @@ export class DocumentsService {
     const meta = formatMeta(format);
     let bytes: Uint8Array = new Uint8Array(0);
     if (row.r2_key) {
-      const object = await this.bucket?.get(row.r2_key);
-      if (object) {
-        bytes = new Uint8Array(await object.arrayBuffer());
-      }
+      bytes = await this.readBody(row);
     } else if (this.legacyAgent) {
+      if ((await this.store.getWorkspacePolicy(row.workspace_id))?.require_encryption) {
+        throw new Error("Protected workspace requires legacy object migration");
+      }
       const legacy = await this.legacyAgent(workspaceId || "default")?.getDocument(row.id);
       bytes = new TextEncoder().encode(legacy?.content ?? "");
     }
@@ -158,9 +183,11 @@ export class DocumentsService {
         // Never decode binary ZIP/DOCX bytes as UTF-8 text; expose clean preview text for API/list/search.
         content = typeof metadata.previewText === "string" ? metadata.previewText : "";
       } else if (row.r2_key) {
-        const object = await this.bucket?.get(row.r2_key);
-        if (object) content = await object.text();
+        content = new TextDecoder().decode(await this.readBody(row));
       } else if (this.legacyAgent) {
+        if ((await this.store.getWorkspacePolicy(row.workspace_id))?.require_encryption) {
+          throw new Error("Protected workspace requires legacy object migration");
+        }
         const legacy = await this.legacyAgent("default")?.getDocument(row.id);
         content = legacy?.content ?? "";
       }
@@ -214,9 +241,10 @@ export class DocumentsService {
     const id = randomId("doc");
     const roomId = randomId("room");
     const revision = 1;
-    const key = contentKeyFor(id, revision, format);
+    const stored = await this.protect(input.workspaceId, contentKeyFor(id, revision, format), bytes);
+    const key = stored.objectKey;
     const checksum = input.contentBytes ? await sha256HexBytes(bytes) : await sha256Hex(content);
-    await bucket.put(key, bytes, {
+    await bucket.put(key, stored.bytes, {
       httpMetadata: { contentType: formatMeta(format).contentType },
       customMetadata: { documentId: id, revision: String(revision), workspaceId: input.workspaceId },
     });
@@ -318,16 +346,16 @@ export class DocumentsService {
       nextKey = contentKeyFor(documentId, nextRevision, format);
       checksum = await sha256HexBytes(bytes);
       sizeBytes = bytes.byteLength;
-      await bucket.put(nextKey, bytes, {
+      const stored = await this.protect(existing.workspace_id, nextKey, bytes, existing.r2_key?.startsWith("sealed/"));
+      nextKey = stored.objectKey;
+      await bucket.put(nextKey, stored.bytes, {
         httpMetadata: { contentType: formatMeta(format).contentType },
         customMetadata: { documentId, revision: String(nextRevision), workspaceId: existing.workspace_id },
       });
       textForFields = patch.previewText ?? patch.content ?? "";
     } else if (contentChanged) {
-      const currentContent = existing.r2_key && !isBinaryFormat(existing.format)
-        ? (await bucket.get(existing.r2_key))?.body ?? null
-        : null;
-      const currentText = currentContent ? await new Response(currentContent).text() : "";
+      const currentText = existing.r2_key && !isBinaryFormat(existing.format)
+        ? new TextDecoder().decode(await this.readBody(existing)) : "";
       const nextContent =
         patch.content !== undefined
           ? patch.content
@@ -341,7 +369,9 @@ export class DocumentsService {
       nextKey = contentKeyFor(documentId, nextRevision, format);
       checksum = await sha256Hex(nextContent);
       sizeBytes = bytes.byteLength;
-      await bucket.put(nextKey, bytes, {
+      const stored = await this.protect(existing.workspace_id, nextKey, bytes, existing.r2_key?.startsWith("sealed/"));
+      nextKey = stored.objectKey;
+      await bucket.put(nextKey, stored.bytes, {
         httpMetadata: { contentType: formatMeta(format).contentType },
         customMetadata: { documentId, revision: String(nextRevision), workspaceId: existing.workspace_id },
       });
@@ -730,10 +760,11 @@ export class DocumentsService {
     const bucket = this.requireBucket();
     const format = (doc.format as DocumentFormat) || "markdown";
     const revision = Number(doc.revision) || 1;
-    const key = contentKeyFor(doc.id, revision, format);
     const bytes = new TextEncoder().encode(doc.content ?? "");
+    const stored = await this.protect(workspaceId, contentKeyFor(doc.id, revision, format), bytes);
+    const key = stored.objectKey;
     const checksum = await sha256Hex(doc.content ?? "");
-    await bucket.put(key, bytes, {
+    await bucket.put(key, stored.bytes, {
       httpMetadata: { contentType: formatMeta(format).contentType },
       customMetadata: { documentId: doc.id, revision: String(revision), workspaceId },
     });

@@ -11,6 +11,7 @@ import { resolveWorkspaceAiAccess, runAiCompletion, type AiProviderId } from "./
 import { roleRank, type Principal } from "./auth/service.ts";
 import { effectiveDocumentRole, resolveWorkspaceByName } from "./authorization.ts";
 import { D1Store } from "./db/d1.ts";
+import { documentKeyring } from "./documents/envelope.ts";
 import { DocumentsService } from "./documents/service.ts";
 import { hasScope, type AgentScope } from "./security.ts";
 import { r2ListFiles } from "./storage/r2.ts";
@@ -119,7 +120,7 @@ function store(env: Env): D1Store {
 }
 
 function documents(env: Env): DocumentsService {
-  return new DocumentsService(store(env), env.UGADOCS_R2 ?? null, () => null);
+  return new DocumentsService(store(env), env.UGADOCS_R2 ?? null, () => null, documentKeyring(env));
 }
 
 /**

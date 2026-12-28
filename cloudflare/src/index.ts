@@ -15,6 +15,7 @@
 // Authorization is resolved per document (see `authorization.ts`), never from a
 // client-supplied workspace id alone.
 
+import { acceptGrant, issueGrant, recipients } from "./documents/grants.ts";
 import { getAgentByName, routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import {
@@ -42,6 +43,7 @@ import { D1Store, type DocumentRow } from "./db/d1.ts";
 import { CollaborationRoom } from "./durable-objects/collab-room.ts";
 import { OpenDocAgent } from "./durable-objects/opendoc-agent.ts";
 import { UgadocsAuth } from "./durable-objects/ugadocs-auth.ts";
+import { documentKeyring, openBody, sealBody } from "./documents/envelope.ts";
 import { decodeBase64Bytes, DocumentsService, type DocumentFormat, type LegacyDocumentStore } from "./documents/service.ts";
 import { buildError, classifyAiError } from "./errors.ts";
 import {
@@ -188,7 +190,7 @@ function authService(env: Env): AuthService {
 }
 
 function documentsService(env: Env): DocumentsService {
-  return new DocumentsService(store(env), env.UGADOCS_R2 ?? null, (workspaceId) => legacyAgent(env, workspaceId));
+  return new DocumentsService(store(env), env.UGADOCS_R2 ?? null, (workspaceId) => legacyAgent(env, workspaceId), documentKeyring(env));
 }
 
 function legacyAgent(env: Env, workspaceId: string): LegacyDocumentStore | null {
@@ -2667,96 +2669,136 @@ app.post("/api/v1/documents/:id/deliver", async (c) => {
   return c.json({ delivery: logged, documentUrl: docUrl }, sent.delivered ? 200 : 502);
 });
 
+app.post("/api/v1/documents/:id/draft-key", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  if (gate.principal.kind !== "user") return c.json({error:"Account required"}, 403);
+  const access = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  if (!access.ok) return access.response;
+  const ring = documentKeyring(c.env);
+  if (!ring) return c.json({error:"Offline key service unavailable"}, 503);
+  const doc = access.document;
+  const context = JSON.stringify(["draft-v1", doc.workspace_id, doc.id, gate.principal.id]);
+  const body = await c.req.json().catch(() => null);
+  c.header("Cache-Control", "private, no-store");
+  if (body?.operation === "issue") {
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const sealed = await sealBody(ring, context, "draft-key", key);
+    return c.json({key:bytesToBase64(key), path:sealed.objectKey, wrapped:bytesToBase64(sealed.bytes)});
+  }
+  if (body?.operation !== "recover" || typeof body.path !== "string" || body.path.length > 180 ||
+      typeof body.wrapped !== "string" || body.wrapped.length > 160) {
+    return c.json({error:"Invalid recovery request"}, 400);
+  }
+  try {
+    const key = await openBody(ring, context, body.path, decodeBase64Bytes(body.wrapped));
+    if (key.length !== 32) throw new Error("Invalid draft key");
+    return c.json({key:bytesToBase64(key)});
+  } catch {
+    return c.json({error:"Draft key unavailable"}, 403);
+  }
+});
+
+app.post("/api/v1/document-invitations/accept", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const body = await c.req.json().catch(() => null);
+  if (gate.principal.kind !== "user" || typeof body?.token !== "string" || !/^doc_[0-9a-f]{64}$/i.test(body.token)) {
+    return c.json({ error: "Invalid invitation" }, 403);
+  }
+  const db = store(c.env);
+  const row = await acceptGrant(db, body.token, gate.principal.id);
+  const doc = row && await db.getDocumentById(row.document_id);
+  if (!doc) return c.json({ error: "Invitation unavailable" }, 403);
+  return c.json({ document: doc.id, room: doc.room_id });
+});
+
+app.get("/api/v1/documents/:id/grants", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
+  if (!gate.ok) return gate.response;
+  const access = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "owner");
+  if (!access.ok) return access.response;
+  const rows = await store(c.env).db.prepare(`SELECT id, invited_email, role, expires_at,
+    CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at<=? THEN 'expired'
+    WHEN accepted_at IS NOT NULL THEN 'accepted' ELSE delivery END AS status
+    FROM document_access_grants WHERE document_id=? AND workspace_id=?
+    ORDER BY created_at DESC, id LIMIT 101`)
+    .bind(new Date().toISOString(), access.document.id, access.document.workspace_id).all();
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ grants: rows.results.slice(0, 100), more: rows.results.length > 100 });
+});
+
+app.delete("/api/v1/documents/:id/grants/:grant", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const access = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "owner");
+  if (!access.ok) return access.response;
+  const now = new Date().toISOString();
+  const db = store(c.env);
+  const grant = await db.db.prepare(`UPDATE document_access_grants
+    SET revoked_at=COALESCE(revoked_at,?),updated_at=?
+    WHERE id=? AND document_id=? AND workspace_id=? RETURNING user_id`)
+    .bind(now, now, c.req.param("grant"), access.document.id, access.document.workspace_id)
+    .first<{user_id:string|null}>();
+  if (!grant) return c.json({error:"Invitation unavailable"}, 404);
+  if (grant.user_id) {
+    await getRoomStub(c.env, access.document.room_id).disconnectSubject(grant.user_id);
+  }
+  return c.json({ revoked: true });
+});
+
 app.post("/api/v1/documents/:id/share", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
   if (!gate.ok) return gate.response;
-  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
+  const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "owner");
   if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as {
     emails?: string[];
     domain?: string;
+    days?: number;
     role?: EmbedRole;
     message?: string;
     enableLink?: boolean;
   };
   const db = store(c.env);
   const ws = await db.getWorkspaceById(docGate.document.workspace_id);
-  const shareRole = delegableRole(body.role || "viewer", docGate.role);
-  const editorModeParam =
-    shareRole === "viewer"
-      ? "&mode=readonly"
-      : shareRole === "commenter" || shareRole === "suggester"
-        ? "&mode=commentor"
-        : "";
+  if (!body || body.domain || (body.message !== undefined && (typeof body.message !== "string" || body.message.length > 2000))) {
+    return c.json(buildError("invalid_share", "validation", "Use individual addresses and a note up to 2000 characters."), 400);
+  }
+  const shareRole = body.role ?? "viewer";
+  const days = body.days ?? 7;
+  if ((shareRole !== "viewer" && shareRole !== "commenter" && shareRole !== "editor") ||
+      !Number.isInteger(days) || days < 1 || days > 90) {
+    return c.json(buildError("invalid_share", "validation", "Choose a supported role and 1 to 90 days."), 400);
+  }
+  let emails: string[];
+  try {
+    emails = recipients(body.emails === undefined ? [] : body.emails);
+  } catch {
+    return c.json(buildError("invalid_share", "validation", "Enter up to 20 valid email addresses."), 400);
+  }
   const origin = new URL(c.req.url).origin;
-  const docUrl = `${origin}/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}&role=${encodeURIComponent(shareRole)}${editorModeParam}`;
-
-  const emails = Array.isArray(body.emails)
-    ? body.emails.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))
-    : [];
-  const rawDomain = (body.domain || "").trim().toLowerCase().replace(/^@+/, "");
-  const validDomain = rawDomain && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain) ? rawDomain : "";
-
-  if (!emails.length && !validDomain && !body.enableLink) {
-    return c.json(
-      buildError("share_target_required", "validation", "Enter at least one email address, a domain (e.g. company.com), or enable link sharing."),
-      400,
-    );
-  }
-
-  // Enable document link access at the requested (clamped) role so invited readers can open it cleanly
-  if (body.enableLink || validDomain || emails.length) {
-    const currentPublic = docGate.document.public_role as EmbedRole | null;
-    if (!currentPublic || roleRank(currentPublic) < roleRank(shareRole)) {
-      await documentsService(c.env).updateDocument(
-        docGate.document.id,
-        { publicRole: shareRole, actor: gate.principal.name },
-        { workspaceId: docGate.document.workspace_id },
-      );
+  const docUrl = origin + "/editor.html?" + new URLSearchParams({
+    document: docGate.document.id, room: docGate.document.room_id, role: shareRole,
+  });
+  // Legacy clients also set enableLink on private email requests.
+  if (!emails.length) {
+    if (body.emails !== undefined || body.enableLink !== true) {
+      return c.json(buildError("share_target_required", "validation", "Enter a recipient."), 400);
     }
+    const policy = await db.getWorkspacePolicy(docGate.document.workspace_id);
+    if (policy && !policy.allow_public_links) return c.json({error: {message: "Public links disabled."}}, 403);
+    await documentsService(c.env).updateDocument(docGate.document.id,
+      { publicRole: shareRole, actor: gate.principal.name }, { workspaceId: docGate.document.workspace_id });
   }
-
-  // If a domain was provided and caller is workspace owner, also record it on workspace domain guardrails
-  const wsRole = ws ? await effectiveWorkspaceRole(db, gate.principal, ws.id) : null;
-  let domainAdded = false;
-  if (validDomain && ws && wsRole === "owner") {
-    const existingPolicy = await db.getWorkspacePolicy(ws.id);
-    const prevDomains: string[] = existingPolicy ? JSON.parse(existingPolicy.allowed_email_domains_json || "[]") : [];
-    const merged = Array.from(new Set([...prevDomains, validDomain]));
-    await db.upsertWorkspacePolicy({
-      workspaceId: ws.id,
-      allowedEmailDomains: merged,
-      allowPublicLinks: existingPolicy ? Boolean(existingPolicy.allow_public_links) : true,
-      allowPersonalByok: existingPolicy ? Boolean(existingPolicy.allow_personal_byok) : true,
-      requireEncryption: existingPolicy ? Boolean(existingPolicy.require_encryption) : false,
-      syncRetentionDays: existingPolicy?.sync_retention_days ?? 90,
-      updatedBy: gate.principal.kind === "user" ? gate.principal.id : null,
-    });
-    domainAdded = true;
-  }
-
-  // Send individual invitation emails via Cloudflare Email Service (or workspace mail)
-  const senderUser = gate.principal.kind === "user" ? await db.getUserById(gate.principal.id) : null;
-  const senderEmail = senderUser?.email?.trim().toLowerCase() || "";
-  const editorPath = `/editor.html?room=${encodeURIComponent(docGate.document.room_id)}&document=${encodeURIComponent(docGate.document.id)}&name=${encodeURIComponent(docGate.document.title || "Untitled")}&role=${encodeURIComponent(shareRole)}${editorModeParam}`;
-  const emailed: Array<{ email: string; delivered: boolean; inviteUrl: string; error?: string }> = [];
-  for (const email of emails.slice(0, 20)) {
-    let targetUrl = `${origin}/signin?next=${encodeURIComponent(editorPath)}`;
-    // If this is a team workspace and caller is owner, also mint a real team invite token so accepting joins them!
-    if (ws && ws.kind === "team" && wsRole === "owner") {
-      const rawToken = randomId("ugdoc_inv", 24);
-      const tokenHash = await sha256Hex(rawToken);
-      const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
-      await db.createWorkspaceInvite({
-        workspaceId: ws.id,
-        email,
-        role: shareRole,
-        tokenHash,
-        invitedBy: gate.principal.id,
-        expiresAt,
-      });
-      targetUrl = `${origin}/signin?invite=${encodeURIComponent(rawToken)}&next=${encodeURIComponent(editorPath)}`;
+  const emailed: Array<{email: string; delivered: boolean; grantId?: string; error?: string}> = [];
+  for (const email of emails) {
+    const grant = await issueGrant(db, docGate.document, email, shareRole, gate.principal.id, days);
+    if (!grant) {
+      emailed.push({email, delivered: false, error: "Existing invitation"});
+      continue;
     }
+    const targetUrl = origin + "/document-invite.html#" + grant.token;
     const tpl = renderDocumentDeliveryEmail({
       workspaceName: ws?.name || "UgaDocs",
       senderName: gate.principal.name,
@@ -2765,19 +2807,12 @@ app.post("/api/v1/documents/:id/share", async (c) => {
       message: body.message?.trim() || `You have been invited (${shareRole}) to open "${docGate.document.title}".`,
     });
     const sent = await dispatchWorkspaceEmail(c.env, db, docGate.document.workspace_id, {
-      to: [email],
-      ...(senderEmail && senderEmail !== email.toLowerCase() ? { cc: [senderEmail] } : {}),
-      ...(senderEmail ? { replyTo: senderEmail } : {}),
-      subject: tpl.subject,
-      html: tpl.html,
-      text: tpl.text,
-    });
-    emailed.push({
-      email,
-      delivered: Boolean(sent?.delivered),
-      inviteUrl: targetUrl,
-      ...(sent?.error ? { error: sent.error } : {}),
-    });
+      to: [email], subject: tpl.subject, html: tpl.html, text: tpl.text,
+    }).catch(() => ({ delivered: false }));
+    const delivered = sent?.delivered === true;
+    await db.db.prepare("UPDATE document_access_grants SET delivery=?,updated_at=? WHERE id=?")
+      .bind(delivered ? "submitted" : "failed", new Date().toISOString(), grant.id).run();
+    emailed.push({email, delivered, grantId: grant.id, ...(!delivered ? {error: "Mail submission failed"} : {})});
   }
   await db.recordSiteMetric("doc_shared", "/editor.html").catch(() => undefined);
 
@@ -2788,7 +2823,7 @@ app.post("/api/v1/documents/:id/share", async (c) => {
       actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
       actorLabel: gate.principal.name,
       action: "document.shared",
-      detail: { title: docGate.document.title, emails, domain: validDomain || null, role: shareRole },
+      detail: { recipientCount: emails.length, role: shareRole },
       ip: clientIp(c.req.raw),
     })
     .catch(() => undefined);
@@ -2797,8 +2832,6 @@ app.post("/api/v1/documents/:id/share", async (c) => {
     shared: true,
     role: shareRole,
     documentUrl: docUrl,
-    domain: validDomain || null,
-    domainAdded,
     emailed,
   });
 });
@@ -3146,6 +3179,9 @@ app.patch("/api/v1/documents/:id", async (c) => {
   const docGate = await resolveDocumentGate(c.env, gate.principal, c.req.param("id"), "editor");
   if (!docGate.ok) return docGate.response;
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (body.publicRole !== undefined && docGate.role !== "owner") {
+    return c.json({ error: { message: "Only owners may change link access." } }, 403);
+  }
   let contentBytes: Uint8Array | undefined;
   if (typeof body.contentBase64 === "string" && body.contentBase64.trim()) {
     try {
@@ -3289,6 +3325,7 @@ app.post("/api/v1/documents/:id/fields/extract", async (c) => {
     if (body.sourceText && body.sourceText.trim() && hasScope(gate.principal.scopes, "ai:invoke")) {
       const aiAccess = await resolveWorkspaceAiAccess(c.env, store(c.env), gate.principal, {
         workspaceIdOrSlug: docGate.document.workspace_id,
+        documentId: docGate.document.id,
         provider: "org",
       });
       if (aiAccess.ok && aiAccess.orgAi.baseUrl && isSafeHttpsEndpoint(aiAccess.orgAi.baseUrl)) {
@@ -3444,7 +3481,7 @@ app.post("/api/documents", async (c) => {
     actor: gate.principal.name,
   });
   if (body.snapshot_base64) {
-    await getRoomStub(c.env, doc.roomId).putSnapshot(0, body.snapshot_base64);
+    await getRoomStub(c.env, doc.roomId).putSnapshot(doc.roomId, 0, body.snapshot_base64);
   }
   return c.json({ document: doc, room_id: doc.roomId }, 201);
 });
@@ -3468,7 +3505,7 @@ app.post("/api/rooms/share", async (c) => {
     actor: gate.principal.name,
   });
   if (body.snapshot_base64) {
-    await getRoomStub(c.env, doc.roomId).putSnapshot(0, body.snapshot_base64);
+    await getRoomStub(c.env, doc.roomId).putSnapshot(doc.roomId, 0, body.snapshot_base64);
   }
   return c.json({ room_id: doc.roomId, document_id: doc.id, revision: doc.revision }, 201);
 });
@@ -3516,7 +3553,7 @@ app.get("/api/rooms/:roomId/snapshot", async (c) => {
   const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
   if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
   const minRev = Number(c.req.query("min_revision") || 0);
-  const snap = await getRoomStub(c.env, roomId).getSnapshot(minRev);
+  const snap = await getRoomStub(c.env, roomId).getSnapshot(roomId, minRev);
   if (!snap || !snap.bytesBase64) return new Response(null, { status: 204 });
   const bytes = base64ToBytes(snap.bytesBase64);
   return new Response(bytes, {
@@ -3542,7 +3579,7 @@ app.put("/api/rooms/:roomId/snapshot", async (c) => {
   if (buf.byteLength > 32 * 1024 * 1024) {
     return c.json({ error: { code: "snapshot_too_large", message: "Snapshots are limited to 32 MiB." } }, 413);
   }
-  const res = await getRoomStub(c.env, roomId).putSnapshot(revision, bytesToBase64(buf));
+  const res = await getRoomStub(c.env, roomId).putSnapshot(roomId, revision, bytesToBase64(buf));
   return c.json({ ok: true, revision: res.revision });
 });
 
@@ -3602,7 +3639,7 @@ app.post("/api/rooms/:roomId/versions", async (c) => {
   const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "editor");
   if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
   const body = (await c.req.json().catch(() => ({}))) as { revision?: number; name?: string; snapshot_base64?: string };
-  const version = await getRoomStub(c.env, roomId).saveVersion({
+  const version = await getRoomStub(c.env, roomId).saveVersion(roomId, {
     revision: Number(body.revision) || 0,
     name: body.name || "",
     author: gate.principal.name,
@@ -3632,7 +3669,7 @@ app.get("/api/rooms/:roomId/versions/:versionId", async (c) => {
   const roomId = c.req.param("roomId");
   const access = await resolveRoomAccess(store(c.env), gate.principal, roomId, "viewer");
   if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
-  const ver = await getRoomStub(c.env, roomId).getVersion(c.req.param("versionId"));
+  const ver = await getRoomStub(c.env, roomId).getVersion(roomId, c.req.param("versionId"));
   if (!ver) return c.json({ error: { code: "not_found", message: "Version not found." } }, 404);
   const bytes = base64ToBytes(ver.bytesBase64);
   return new Response(bytes, {
@@ -3673,6 +3710,7 @@ app.post("/api/rooms/:roomId/chat", async (c) => {
   if ((body.invoke_ai || text.toLowerCase().includes("@ai")) && hasScope(gate.principal.scopes, "ai:invoke")) {
     const aiAccess = await resolveWorkspaceAiAccess(c.env, store(c.env), gate.principal, {
       workspaceIdOrSlug: access.document.workspace_id,
+      documentId: access.document.id,
       provider: "org",
     });
     if (aiAccess.ok && aiAccess.orgAi.baseUrl && isSafeHttpsEndpoint(aiAccess.orgAi.baseUrl)) {
@@ -3699,6 +3737,7 @@ app.get("/ws/rooms/:roomId", async (c) => {
 
   let authMode: "query-grant" | "join-grant";
   let verifiedSub = "";
+  let accountSocket = false;
   let effectiveRole: EmbedRole = "viewer";
   let verifiedProfile: { id: string; name: string; initials?: string; color?: string } | null = null;
 
@@ -3726,6 +3765,7 @@ app.get("/ws/rooms/:roomId", async (c) => {
     let userInitials = typeof verified.claims.initials === "string" ? verified.claims.initials : undefined;
     let userColor = typeof verified.claims.color === "string" ? verified.claims.color : undefined;
     if (sub !== "master-api-key" && !sub.startsWith("agt_")) {
+      accountSocket = true;
       const subject = await db.getUserById(sub);
       if (!subject || subject.status !== "active") {
         return c.json({ error: { code: "forbidden", message: "Grant subject is no longer active." } }, 403);
@@ -3763,6 +3803,7 @@ app.get("/ws/rooms/:roomId", async (c) => {
     if (!access.ok) return c.json({ error: { code: access.code, message: access.message } }, access.status);
     const userRow = gate.principal.kind === "user" ? await db.getUserById(gate.principal.id) : null;
     authMode = "join-grant";
+    accountSocket = gate.principal.kind === "user";
     verifiedSub = gate.principal.id;
     effectiveRole = access.role;
     verifiedProfile = {
@@ -3783,6 +3824,7 @@ app.get("/ws/rooms/:roomId", async (c) => {
   forwardedHeaders.set("X-Ugadocs-Internal-Room-Id", roomId);
   forwardedHeaders.set("X-Ugadocs-Internal-Auth-Mode", authMode);
   forwardedHeaders.set("X-Ugadocs-Internal-Sub", verifiedSub);
+  forwardedHeaders.set("X-Ugadocs-Internal-Account", accountSocket ? "yes" : "no");
   forwardedHeaders.set("X-Ugadocs-Internal-Role", effectiveRole);
   if (verifiedProfile) {
     forwardedHeaders.set("X-Ugadocs-Internal-Profile", JSON.stringify(verifiedProfile));
@@ -4349,7 +4391,7 @@ app.get("/api/v1/admin/migration/export", async (c) => {
   if (which === "room") {
     const roomId = (c.req.query("roomId") || "").trim();
     if (!roomId) return c.json({ error: { code: "invalid_request", message: "roomId is required." } }, 400);
-    const payload = await getRoomStub(c.env, roomId).exportAll();
+    const payload = await getRoomStub(c.env, roomId).exportAll(roomId);
     return c.json({ store: "room", roomId, exportedAt: new Date().toISOString(), payload });
   }
   return c.json({ error: { code: "invalid_request", message: "store must be auth, workspace or room." } }, 400);

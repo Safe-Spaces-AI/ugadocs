@@ -70,6 +70,7 @@ describe("Worker WASM routing and static asset staging", () => {
 
       // studio.html and _headers must be staged; admin.html must NOT be exposed on the public ugadocs.dev site.
       expect(fs.existsSync(path.join(tmpOut, "studio.html"))).toBe(true);
+      expect(fs.existsSync(path.join(tmpOut, "document-invite.html"))).toBe(true);
       expect(fs.existsSync(path.join(tmpOut, "admin.html"))).toBe(false);
       // Product descriptions & HTML pages must contain zero em-dashes.
       for (const htmlFile of ["index.html", "ecosystem.html", "studio.html", "workspace.html", "404.html"]) {

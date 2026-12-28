@@ -11,7 +11,15 @@ import { DRAFT_EXPORT_MODES, DRAFT_WRITE_REASONS, DraftPresence, DraftScheduler,
 
 /** Installs this domain on the editor context `ed` (docs/177) and returns what the rest
  *  of the editor calls. Runs once, from `main.js`, at the point this code used to sit. */
+import {lockSharedDrafts, prepareSharedDraft, protectDraft, recoverDraft} from "./shared_draft_crypto.mjs";
+
 export function createDrafts(ed) {
+  const currentCloudId = () => new URLSearchParams(globalThis.location?.search).get("document") || "";
+  async function saveRecovery(store, meta, bytes) {
+    if (!meta.shared) return store.putDraft(meta, bytes);
+    const protectedBytes = await protectDraft(meta.documentId, meta.slotId, bytes);
+    await store.putDraft({...meta, name:"Encrypted shared draft", findings:[]}, protectedBytes);
+  }
   // ---- Autosave drafts and crash recovery (HF-011 / OO-004, docs/112) --------
   //
   // The hole this closes: the open document lives in the wasm heap and nowhere
@@ -88,16 +96,24 @@ export function createDrafts(ed) {
       row.hidden = false;
     });
     consent.checked = false;
-    consent.addEventListener("change", () => {
+    consent.addEventListener("change", async () => {
       if (!consent.checked) {
+        lockSharedDrafts();
         discardOwnDraft();
         setDraftStatus("Shared drafts off", "off");
       } else if (ed.settings.autosave === false) {
         consent.checked = false;
         ed.setStatus("Enable local drafts first.", "error");
       } else {
-        noteDraftDirty();
-        setDraftStatus("Shared drafts enabled for this tab");
+        try {
+          await prepareSharedDraft(currentCloudId());
+          if (!consent.checked) return;
+          noteDraftDirty();
+          setDraftStatus("Encrypted drafts enabled. Recovery requires signing in online.");
+        } catch {
+          consent.checked = false;
+          ed.setStatus("Encrypted recovery unavailable. Save a local copy before going offline.", "error");
+        }
       }
     });
   }
@@ -239,6 +255,7 @@ export function createDrafts(ed) {
     const now = Date.now();
     const meta = {
       slotId: draftSlot,
+      documentId: shared ? currentCloudId() : undefined,
       shared, docKey: ed.draftDocKey,
       name: ed.currentName,
       formatId: snapshot.formatId,
@@ -255,7 +272,7 @@ export function createDrafts(ed) {
     try {
       await pruneDraftSlots(store, now);
       if (!autosaveEnabled() || shared !== meta.shared) return;
-      await store.putDraft(meta, snapshot.bytes);
+      await saveRecovery(store, meta, snapshot.bytes);
     } catch (err) {
       // Quota is the one failure worth a second attempt: drop the oldest draft
       // that is not ours and try again before giving up on autosave entirely.
@@ -263,7 +280,7 @@ export function createDrafts(ed) {
         const freed = await freeOldestOtherSlot(store);
         if (freed) {
           try {
-            await store.putDraft(meta, snapshot.bytes);
+            await saveRecovery(store, meta, snapshot.bytes);
           } catch (retryErr) {
             reportAutosaveUnavailable(`this browser is out of storage (${retryErr?.name ?? "quota"})`);
             return;
@@ -302,7 +319,7 @@ export function createDrafts(ed) {
   /** Deletes expired rows and anything past the slot cap, never our own. */
   async function pruneDraftSlots(store, now) {
     const metas = await store.listMeta();
-    for (const slotId of evictableSlots(metas, { now, keepSlotId: draftSlot })) {
+    for (const slotId of evictableSlots(metas.filter(meta => !meta.shared), { now, keepSlotId: draftSlot })) {
       await store.deleteSlot(slotId);
     }
   }
@@ -310,7 +327,7 @@ export function createDrafts(ed) {
   /** Frees the oldest slot that is not ours. Returns whether anything went. */
   async function freeOldestOtherSlot(store) {
     const metas = (await store.listMeta())
-      .filter((meta) => meta.slotId !== draftSlot)
+      .filter((meta) => !meta.shared && meta.slotId !== draftSlot)
       .sort((a, b) => (a.savedAt ?? 0) - (b.savedAt ?? 0));
     if (metas.length === 0) return false;
     await store.deleteSlot(metas[0].slotId);
@@ -374,6 +391,7 @@ export function createDrafts(ed) {
       if (snapshot) {
         const meta = {
           slotId: previousSlot,
+          documentId: shared ? currentCloudId() : undefined,
           shared, docKey: ed.draftDocKey,
           name: ed.currentName,
           formatId: snapshot.formatId,
@@ -390,7 +408,7 @@ export function createDrafts(ed) {
         };
         queueDraftWork(async () => {
           const store = await ensureDraftStore();
-          if (store) await store.putDraft(meta, snapshot.bytes);
+          if (store) await saveRecovery(store, meta, snapshot.bytes);
         });
         draftSlot = rotateDraftSlot();
         // Presence must follow the rotation, or this tab keeps answering pings
@@ -536,6 +554,7 @@ export function createDrafts(ed) {
     let bytes;
     try {
       bytes = await store.readBytes(slotId);
+      if (bytes?.ciphertext) bytes = await recoverDraft(slotId, bytes);
     } catch (err) {
       ed.setStatus(`The recovered draft could not be read: ${err?.message ?? err}`, "error");
       return;
