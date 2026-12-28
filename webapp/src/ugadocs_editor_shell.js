@@ -1,92 +1,60 @@
+import {
+  fetchWithTimeout,
+  importDocumentAsDocx,
+  saveDocumentToCloud,
+} from "./ugadocs_cloud.mjs";
+import { downloadBytes } from "./save_formats.mjs";
+import { t } from "./i18n.mjs";
+
+let activeCloudAuth = null;
+
 async function persistUgadocsDocument({ authHeaders, meData, force = false } = {}) {
   const api = window.__ugadocsEditorApi;
   if (!api || !api.isLoaded()) throw new Error("Document is still loading.");
   const titleEl = document.getElementById("docTitle");
   const title = (titleEl && titleEl.value && titleEl.value.trim()) || "Untitled Document";
-  const acknowledge = api.captureSave();
-  const exported = typeof api.exportCloudPayload === "function" ? api.exportCloudPayload() : null;
-  const bodyPayload = exported
-    ? {
-        title,
-        format: exported.format,
-        contentBase64: exported.contentBase64,
-        previewText: exported.previewText,
-        previewHtml: exported.previewHtml,
-      }
-    : { title, content: api.getTextContent() || "" };
-  const headers = { "Content-Type": "application/json", ...authHeaders };
   const params = new URLSearchParams(window.location.search);
-  let docId = params.get("document") || "";
-  const isExistingCloudDoc = Boolean(docId && /^doc_[a-zA-Z0-9_-]+$/.test(docId));
-  if (isExistingCloudDoc) {
-    const baseRev = Number(window.__ugadocsCloudRevision);
-    // A missing revision cannot safely authorize a blind replacement.
-    if (!Number.isSafeInteger(baseRev) || baseRev < 1) {
-      return { ok: false, conflict: true, docId };
-    }
-    const patchPayload = { ...bodyPayload, baseRevision: baseRev, preserveRoomSnapshot: true };
-    const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId), {
-      method: "PATCH",
-      headers,
-      credentials: "include",
-      body: JSON.stringify(patchPayload),
-    });
-    if (res.status === 403) return { ok: false, readOnly: true, docId };
-    if (res.status === 409) return { ok: false, conflict: true, docId };
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error?.message || "Save failed");
-    if (data?.document?.revision) window.__ugadocsCloudRevision = Number(data.document.revision);
-    const existingRoomId = data?.document?.roomId || params.get("room") || docId;
-    if (force && existingRoomId && !api.isCollabActive?.()) {
-      api.connectCloudRoom?.({
-        origin: window.location.origin,
-        authHeaders,
-        user: meData?.user || meData?.principal,
-        roomId: existingRoomId,
-      });
-    }
-    if ((titleEl?.value?.trim() || "Untitled Document") === title) acknowledge();
-    return { ok: true, docId, roomId: existingRoomId, document: data?.document };
-  }
+  const docId = params.get("document") || "";
   const wsId = meData?.workspaces?.[0]?.id || "default";
-  const res = await fetch("/api/v1/documents?workspaceId=" + encodeURIComponent(wsId), {
-    method: "POST",
-    headers,
-    credentials: "include",
-    body: JSON.stringify(bodyPayload),
-  });
-  const created = await res.json().catch(() => null);
-  if (!res.ok || !created?.document?.id) {
-    throw new Error(created?.error?.message || "Could not save document before sharing.");
-  }
-  docId = created.document.id;
-  const roomId = created.document.roomId || docId;
-  if (created.document.revision) window.__ugadocsCloudRevision = Number(created.document.revision);
-  // Seed the live collaboration room with the exact OpenDoc snapshot so
-  // collaborators start from the same Document.id and NodeIds at revision 0.
-  try {
-    const seedBytes = api.exportCollabSnapshot?.();
-    if (seedBytes && seedBytes.byteLength > 0) {
-      await fetch("/api/rooms/" + encodeURIComponent(roomId) + "/snapshot?revision=0", {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream", ...authHeaders },
-        credentials: "include",
-        body: seedBytes,
-      });
-    }
-  } catch {}
-  const nextUrl = "/editor.html?room=" + encodeURIComponent(roomId) + "&document=" + encodeURIComponent(docId);
-  window.history.replaceState({}, "", nextUrl);
-  window.dispatchEvent(new Event("ugadocs:room-created"));
-  api.connectCloudRoom?.({
-    origin: window.location.origin,
+
+  const result = await saveDocumentToCloud({
+    api,
+    title,
+    docId,
+    baseRevision: window.__ugadocsCloudRevision,
     authHeaders,
-    user: meData?.user || meData?.principal,
-    roomId,
-    revision: 0,
+    workspaceId: wsId,
   });
-  if ((titleEl?.value?.trim() || "Untitled Document") === title) acknowledge();
-  return { ok: true, docId, roomId, document: created.document };
+
+  if (!result.ok) return result;
+
+  if (result.revision) window.__ugadocsCloudRevision = Number(result.revision);
+
+  if (result.created) {
+    const nextUrl =
+      "/editor.html?room=" + encodeURIComponent(result.roomId) + "&document=" + encodeURIComponent(result.docId);
+    window.history.replaceState({}, "", nextUrl);
+    window.dispatchEvent(new Event("ugadocs:room-created"));
+    api.connectCloudRoom?.({
+      origin: window.location.origin,
+      authHeaders,
+      user: meData?.user || meData?.principal,
+      roomId: result.roomId,
+      revision: 0,
+    });
+  } else if (force && result.roomId && !api.isCollabActive?.()) {
+    api.connectCloudRoom?.({
+      origin: window.location.origin,
+      authHeaders,
+      user: meData?.user || meData?.principal,
+      roomId: result.roomId,
+    });
+  }
+
+  if ((titleEl?.value?.trim() || "Untitled Document") === title) {
+    result.acknowledge?.();
+  }
+  return result;
 }
 
 (function wireUgadocsShare() {
@@ -100,18 +68,6 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
   let lastShareUrl = "";
   let cachedAuth = null;
   let cachedAuthAt = 0;
-  const fetchWithTimeout = async (url, options = {}, timeoutMs = 20000) => {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    try {
-      return await fetch(url, { ...options, signal: ctrl.signal });
-    } catch (err) {
-      if (err && err.name === "AbortError") throw new Error("Server took too long to respond. Please try again.");
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
   const getToken = () => { try { return localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || ""; } catch { return ""; } };
   const requireSignedIn = async () => {
     const token = getToken();
@@ -377,6 +333,7 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
       if (!data?.principal || data.principal.kind === "anonymous") {
         if (!isSharedDocView) banner.hidden = false;
       } else {
+        activeCloudAuth = { authHeaders: headers, meData: data };
         initCloudAutoSave(headers, data);
         const orgWs = Array.isArray(data.workspaces) ? data.workspaces.find((w) => w && w.orgAiConfigured) : null;
         void runWhenReady((api) => {
@@ -405,11 +362,16 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
     let lastSavedSnapshot = null;
     let conflict = false;
     let saving = false;
+    let pendingSave = false;
     let readOnly = false;
 
     async function saveNow(force) {
       const api = window.__ugadocsEditorApi;
-      if (saving || readOnly || !api || !api.isLoaded()) return;
+      if (readOnly || !api || !api.isLoaded()) return;
+      if (saving) {
+        if (force) pendingSave = true;
+        return;
+      }
       const params = new URLSearchParams(window.location.search);
       const docId = params.get("document") || "";
       const isExistingCloudDoc = Boolean(docId && /^doc_[a-zA-Z0-9_-]+$/.test(docId));
@@ -449,6 +411,10 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
         saveLbl.textContent = "Retry Save";
       } finally {
         saving = false;
+        if (pendingSave) {
+          pendingSave = false;
+          void saveNow(true);
+        }
       }
     }
 
@@ -471,5 +437,101 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
     }
     setInterval(() => { saveNow(false); }, 15000);
   }
+
+  (function wireUgadocsExport() {
+    const exportBtn = document.getElementById("ugExportBtn");
+    const dlg = document.getElementById("ugExportDialog");
+    const closeBtn = document.getElementById("ugExportClose");
+    const statusEl = document.getElementById("ugExportStatus");
+    if (!exportBtn || !dlg) return;
+
+    exportBtn.addEventListener("click", () => {
+      if (statusEl) statusEl.textContent = "";
+      dlg.showModal();
+    });
+    closeBtn?.addEventListener("click", () => dlg.close());
+
+    dlg.querySelectorAll("[data-ug-export]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const formatKey = btn.getAttribute("data-ug-export");
+        const api = window.__ugadocsEditorApi;
+        if (!api || !api.isLoaded?.()) {
+          if (statusEl) {
+            statusEl.style.color = "#c73532";
+            statusEl.textContent = t("ug.exportDialog.notReady");
+          }
+          return;
+        }
+        btn.disabled = true;
+        if (statusEl) {
+          statusEl.style.color = "#5c6b63";
+          statusEl.textContent = t("ug.exportDialog.exporting");
+        }
+        try {
+          const titleEl = document.getElementById("docTitle");
+          const title = (titleEl && titleEl.value && titleEl.value.trim()) || "Untitled Document";
+          const result = api.exportFormat(formatKey, { title });
+          downloadBytes(result.bytes, result.mimeType, result.filename, document);
+          if (statusEl) {
+            statusEl.style.color = "#176b45";
+            statusEl.textContent = result.filename;
+          }
+        } catch (err) {
+          if (statusEl) {
+            statusEl.style.color = "#c73532";
+            statusEl.textContent = err?.message || t("ug.exportDialog.failed");
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  })();
+
+  (function wireUgadocsImport() {
+    const importBtn = document.getElementById("ugImportBtn");
+    const fileInput = document.getElementById("ugImportFileInput");
+    if (!importBtn || !fileInput) return;
+
+    importBtn.addEventListener("click", () => {
+      fileInput.value = "";
+      fileInput.click();
+    });
+
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      importBtn.disabled = true;
+      const saveLbl = document.getElementById("ugCloudSaveLabel");
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        await runWhenReady(async (api) => {
+          await importDocumentAsDocx({
+            api,
+            bytes,
+            filename: file.name,
+            persistToCloud: activeCloudAuth
+              ? async () => {
+                  const titleEl = document.getElementById("docTitle");
+                  if (titleEl) {
+                    titleEl.value = file.name.replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "") || file.name;
+                  }
+                  if (saveLbl) saveLbl.textContent = t("ug.cloudSave.saving");
+                  const saved = await persistUgadocsDocument({
+                    authHeaders: activeCloudAuth.authHeaders,
+                    meData: activeCloudAuth.meData,
+                    force: true,
+                  });
+                  if (saveLbl && saved?.ok) saveLbl.textContent = t("ug.cloudSave.saved");
+                  return saved;
+                }
+              : null,
+          });
+        });
+      } finally {
+        importBtn.disabled = false;
+      }
+    });
+  })();
 })();
     

@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildCloudRoomWsUrl,
+  buildExportFilename,
+  buildRtfFromText,
   bytesToBase64,
   createOrgAiProvider,
   createUgadocsCollaborationProvider,
   exportCloudSnapshot,
+  exportDocumentFormat,
   extractCloudRoomId,
+  importDocumentAsDocx,
   isZipDocxBytes,
   resolveCloudOpenFormat,
+  saveDocumentToCloud,
+  UGADOCS_EXPORT_FORMATS,
 } from "../src/ugadocs_cloud.mjs";
 
 test("resolveCloudOpenFormat detects binary DOCX from magic bytes and prevents Formal-Letter HTML collapse", () => {
@@ -205,4 +211,187 @@ test("late saves cannot mark a different revision or document clean", async () =
   assert.equal(next(), false);
   assert.equal(api.captureSave()(), true);
   assert.equal(saved, 1);
+});
+
+test("saveDocumentToCloud enforces revision checks, preserves DOCX payload, handles conflicts, and seeds new rooms", async () => {
+  const docxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 8, 7]);
+  const api = {
+    isLoaded: () => true,
+    captureSave: () => () => true,
+    exportCloudPayload: () => ({
+      format: "docx",
+      contentBase64: bytesToBase64(docxBytes),
+      previewText: "Hello Uganda",
+      previewHtml: "<p>Hello Uganda</p>",
+      byteLength: docxBytes.byteLength,
+    }),
+    exportCollabSnapshot: () => new Uint8Array([1, 2, 3]),
+  };
+
+  // Missing revision fails closed.
+  const missingRev = await saveDocumentToCloud({
+    api,
+    title: "Policy",
+    docId: "doc_123",
+    baseRevision: null,
+  });
+  assert.equal(missingRev.ok, false);
+  assert.equal(missingRev.conflict, true);
+  assert.equal(missingRev.reason, "missing_revision");
+
+  // 409 conflict returns structured conflict result.
+  const conflictRes = await saveDocumentToCloud({
+    api,
+    title: "Policy",
+    docId: "doc_123",
+    baseRevision: 2,
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ currentRevision: 5 }), {
+        status: 409,
+        headers: { "Content-Type": "application/json" },
+      }),
+  });
+  assert.equal(conflictRes.ok, false);
+  assert.equal(conflictRes.conflict, true);
+  assert.equal(conflictRes.serverRevision, 5);
+
+  // 403 read-only returns readOnly: true.
+  const roRes = await saveDocumentToCloud({
+    api,
+    title: "Policy",
+    docId: "doc_123",
+    baseRevision: 2,
+    fetchImpl: async () => new Response("", { status: 403 }),
+  });
+  assert.equal(roRes.ok, false);
+  assert.equal(roRes.readOnly, true);
+
+  // Successful PATCH sends DOCX payload + baseRevision + preserveRoomSnapshot.
+  let patchedBody = null;
+  const patchRes = await saveDocumentToCloud({
+    api,
+    title: "Policy",
+    docId: "doc_123",
+    baseRevision: 2,
+    fetchImpl: async (url, init) => {
+      assert.equal(url, "/api/v1/documents/doc_123");
+      assert.equal(init.method, "PATCH");
+      patchedBody = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({ document: { id: "doc_123", roomId: "room_123", revision: 3 } }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+  });
+  assert.equal(patchRes.ok, true);
+  assert.equal(patchRes.revision, 3);
+  assert.equal(patchedBody.format, "docx");
+  assert.equal(patchedBody.baseRevision, 2);
+  assert.equal(patchedBody.preserveRoomSnapshot, true);
+
+  // New document POST creates doc and seeds room snapshot.
+  let seededUrl = "";
+  const postRes = await saveDocumentToCloud({
+    api,
+    title: "New Brief",
+    workspaceId: "ws_ug",
+    fetchImpl: async (url, init) => {
+      if (init.method === "POST") {
+        assert.equal(url, "/api/v1/documents?workspaceId=ws_ug");
+        const body = JSON.parse(init.body);
+        assert.equal(body.format, "docx");
+        return new Response(
+          JSON.stringify({ document: { id: "doc_new", roomId: "room_new", revision: 1 } }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (init.method === "PUT") {
+        seededUrl = url;
+        return new Response("", { status: 200 });
+      }
+      throw new Error(`Unexpected ${init.method} ${url}`);
+    },
+  });
+  assert.equal(postRes.ok, true);
+  assert.equal(postRes.created, true);
+  assert.equal(postRes.docId, "doc_new");
+  assert.equal(seededUrl, "/api/rooms/room_new/snapshot?revision=0");
+});
+
+test("exportDocumentFormat supports all 8 formats and falls back to deterministic RTF when engine has no RTF writer", () => {
+  assert.equal(UGADOCS_EXPORT_FORMATS.length, 8);
+  assert.equal(buildExportFilename("Quarterly Report.odt", ".pdf"), "Quarterly Report.pdf");
+  const rtfText = new TextDecoder().decode(buildRtfFromText("Hello {World}\\nLine 2"));
+  assert.ok(rtfText.startsWith("{\\rtf1"));
+  assert.ok(rtfText.includes("\\{World\\}"));
+
+  let freedCount = 0;
+  const fakeDoc = {
+    exportDocx: () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+    searchableText: () => "Sovereign Document\nLine 2",
+    availableExportFormats: () => [
+      "org.openxmlformats.wordprocessingml.document",
+      "application.pdf",
+      "org.oasis.opendocument.text",
+      "text.html",
+      "text.markdown",
+      "text.plain",
+      "org.casualoffice.normalized-json",
+    ],
+    exportAs: (fmt) => ({
+      bytes: new TextEncoder().encode(`payload:${fmt}`),
+      mimeType: "application/octet-stream",
+      free() {
+        freedCount += 1;
+      },
+    }),
+  };
+
+  for (const spec of UGADOCS_EXPORT_FORMATS) {
+    const out = exportDocumentFormat(fakeDoc, spec.key, { title: "Budget 2026" });
+    assert.equal(out.formatKey, spec.key);
+    assert.equal(out.filename, `Budget 2026${spec.ext}`);
+    assert.ok(out.bytes.byteLength > 0);
+  }
+  // 6 non-docx, non-rtf formats went through exportAs and freed their artifacts.
+  assert.equal(freedCount, 6);
+});
+
+test("importDocumentAsDocx opens non-DOCX file and automatically wraps it as DOCX for cloud save", async () => {
+  let openedName = "";
+  let persistedFormat = "";
+  const fakeApi = {
+    openBytes: async (_bytes, name) => {
+      openedName = name;
+    },
+    exportCloudPayload: () => ({
+      format: "docx",
+      contentBase64: bytesToBase64(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1])),
+      previewText: "Imported",
+      previewHtml: "<p>Imported</p>",
+      byteLength: 5,
+    }),
+  };
+
+  const result = await importDocumentAsDocx({
+    api: fakeApi,
+    bytes: new TextEncoder().encode("# Imported Markdown"),
+    filename: "notes.md",
+    persistToCloud: async ({ docxSnapshot }) => {
+      persistedFormat = docxSnapshot.format;
+      return { ok: true, docId: "doc_imported" };
+    },
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(openedName, "notes.md");
+  assert.equal(result.docxReady, true);
+  assert.equal(result.docxByteLength, 5);
+  assert.equal(persistedFormat, "docx");
+  assert.equal(result.cloudResult.docId, "doc_imported");
+
+  await assert.rejects(
+    () => importDocumentAsDocx({ api: fakeApi, bytes: new Uint8Array(0), filename: "empty.txt" }),
+    /empty/i,
+  );
 });

@@ -9,7 +9,351 @@ const DOCX_FORMAT_ID = "org.openxmlformats.wordprocessingml.document";
 const MAX_PREVIEW_HTML_BYTES = 96_000;
 const MAX_PREVIEW_TEXT_CHARS = 32_000;
 const VALID_ROOM_ID_RE = /^[a-zA-Z0-9_-]{2,128}$/;
+const VALID_DOC_ID_RE = /^doc_[a-zA-Z0-9_-]+$/;
 const VALID_ROLES = new Set(["viewer", "commenter", "suggester", "editor", "owner"]);
+const DEFAULT_SAVE_TIMEOUT_MS = 20_000;
+const DEFAULT_SEED_TIMEOUT_MS = 8_000;
+const DEFAULT_DOC_TITLE = "Untitled Document";
+
+export const UGADOCS_EXPORT_FORMATS = Object.freeze([
+  Object.freeze({
+    key: "docx",
+    ext: ".docx",
+    formatId: DOCX_FORMAT_ID,
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    mode: "preserve_when_safe",
+  }),
+  Object.freeze({
+    key: "pdf",
+    ext: ".pdf",
+    formatId: "application.pdf",
+    mimeType: "application/pdf",
+    mode: "semantic",
+  }),
+  Object.freeze({
+    key: "odt",
+    ext: ".odt",
+    formatId: "org.oasis.opendocument.text",
+    mimeType: "application/vnd.oasis.opendocument.text",
+    mode: "semantic",
+  }),
+  Object.freeze({
+    key: "rtf",
+    ext: ".rtf",
+    formatId: "application.rtf",
+    mimeType: "application/rtf",
+    mode: "semantic",
+  }),
+  Object.freeze({
+    key: "html",
+    ext: ".html",
+    formatId: "text.html",
+    mimeType: "text/html;charset=utf-8",
+    mode: "semantic",
+  }),
+  Object.freeze({
+    key: "md",
+    ext: ".md",
+    formatId: "text.markdown",
+    mimeType: "text/markdown;charset=utf-8",
+    mode: "semantic",
+  }),
+  Object.freeze({
+    key: "txt",
+    ext: ".txt",
+    formatId: "text.plain",
+    mimeType: "text/plain;charset=utf-8",
+    mode: "semantic",
+  }),
+  Object.freeze({
+    key: "json",
+    ext: ".json",
+    formatId: "org.casualoffice.normalized-json",
+    mimeType: "application/json;charset=utf-8",
+    mode: "semantic",
+  }),
+]);
+
+export const UGADOCS_IMPORT_EXTENSIONS = Object.freeze([
+  ".docx",
+  ".odt",
+  ".rtf",
+  ".pdf",
+  ".md",
+  ".markdown",
+  ".html",
+  ".htm",
+  ".txt",
+  ".json",
+]);
+
+/** Deterministic RTF 1.0 generator used when the engine build has no RTF writer. */
+export function buildRtfFromText(text) {
+  const src = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  let out = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\fs22 ";
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
+    const code = src.charCodeAt(i);
+    if (ch === "\\") out += "\\\\";
+    else if (ch === "{") out += "\\{";
+    else if (ch === "}") out += "\\}";
+    else if (ch === "\n") out += "\\par\n";
+    else if (ch === "\t") out += "\\tab ";
+    else if (code > 127) {
+      const signed = code > 32767 ? code - 65536 : code;
+      out += `\\u${signed}?`;
+    } else {
+      out += ch;
+    }
+  }
+  out += "}";
+  return new TextEncoder().encode(out);
+}
+
+/** Sanitizes a document title into a safe download filename with `ext`. */
+export function buildExportFilename(title, ext) {
+  const cleanExt = ext.startsWith(".") ? ext : `.${ext}`;
+  const base = String(title || "Untitled Document")
+    .trim()
+    .replace(/\.(docx|pdf|odt|rtf|html|htm|md|markdown|txt|json)$/i, "")
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+    .replace(/\s+/g, " ")
+    .slice(0, 120)
+    .trim();
+  return `${base || "Untitled Document"}${cleanExt}`;
+}
+
+/**
+ * Exports a loaded `WasmDocument` into one of the 8 supported UgaDocs formats.
+ * Always frees the engine artifact in a `finally` block.
+ */
+export function exportDocumentFormat(doc, formatKey, { title = DEFAULT_DOC_TITLE } = {}) {
+  if (!doc) throw new Error("Document is still loading.");
+  const key = String(formatKey || "").trim().toLowerCase();
+  const spec = UGADOCS_EXPORT_FORMATS.find((f) => f.key === key || f.formatId === formatKey);
+  if (!spec) throw new Error(`Unsupported export format: ${formatKey}`);
+
+  let bytes = null;
+  let mimeType = spec.mimeType;
+
+  if (spec.key === "docx" && typeof doc.exportDocx === "function") {
+    bytes = doc.exportDocx();
+  } else if (typeof doc.exportAs === "function") {
+    const writable = typeof doc.availableExportFormats === "function" ? doc.availableExportFormats() : null;
+    const canEngineWrite = !Array.isArray(writable) || writable.includes(spec.formatId);
+    if (canEngineWrite) {
+      const artifact = doc.exportAs(spec.formatId, spec.mode);
+      try {
+        bytes = new Uint8Array(artifact.bytes);
+        if (artifact.mimeType) mimeType = artifact.mimeType;
+      } finally {
+        artifact.free?.();
+      }
+    } else if (spec.key === "rtf") {
+      const text = typeof doc.searchableText === "function" ? doc.searchableText() : "";
+      bytes = buildRtfFromText(text);
+    } else {
+      throw new Error(`Export format ${spec.ext} is not available in this engine build.`);
+    }
+  } else if (spec.key === "rtf" && typeof doc.searchableText === "function") {
+    bytes = buildRtfFromText(doc.searchableText());
+  }
+
+  if (!bytes || bytes.byteLength === 0) {
+    throw new Error(`Export produced an empty ${spec.ext} file.`);
+  }
+  return {
+    bytes,
+    mimeType,
+    filename: buildExportFilename(title, spec.ext),
+    formatKey: spec.key,
+    formatId: spec.formatId,
+  };
+}
+
+/** Timeout-guarded fetch helper for deterministic cloud operations. */
+export async function fetchWithTimeout(
+  url,
+  options = {},
+  timeoutMs = DEFAULT_SAVE_TIMEOUT_MS,
+  fetchImpl = globalThis.fetch?.bind(globalThis),
+) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, { ...options, signal: ctrl.signal });
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      throw new Error("Server took too long to respond. Please try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Deterministic, timeout-guarded cloud save formula.
+ * Always preserves full-fidelity DOCX payload + preview, validates revisions
+ * before PATCHing existing documents, and seeds collab snapshots on creation.
+ */
+export async function saveDocumentToCloud({
+  api,
+  title = DEFAULT_DOC_TITLE,
+  docId = "",
+  baseRevision = null,
+  authHeaders = {},
+  workspaceId = "default",
+  fetchImpl = globalThis.fetch?.bind(globalThis),
+  timeoutMs = DEFAULT_SAVE_TIMEOUT_MS,
+} = {}) {
+  if (!api || !api.isLoaded?.()) {
+    throw new Error("Document is still loading.");
+  }
+  const cleanTitle = String(title || "").trim() || "Untitled Document";
+  const acknowledge = typeof api.captureSave === "function" ? api.captureSave() : () => false;
+  const exported = typeof api.exportCloudPayload === "function" ? api.exportCloudPayload() : null;
+  const bodyPayload = exported
+    ? {
+        title: cleanTitle,
+        format: exported.format,
+        contentBase64: exported.contentBase64,
+        previewText: exported.previewText,
+        previewHtml: exported.previewHtml,
+      }
+    : { title: cleanTitle, content: api.getTextContent?.() || "" };
+
+  const headers = { "Content-Type": "application/json", ...authHeaders };
+  const isExistingCloudDoc = Boolean(docId && VALID_DOC_ID_RE.test(docId));
+
+  if (isExistingCloudDoc) {
+    const rev = Number(baseRevision);
+    if (!Number.isSafeInteger(rev) || rev < 1) {
+      return { ok: false, conflict: true, reason: "missing_revision", docId };
+    }
+    const patchPayload = { ...bodyPayload, baseRevision: rev, preserveRoomSnapshot: true };
+    const res = await fetchWithTimeout(
+      `/api/v1/documents/${encodeURIComponent(docId)}`,
+      {
+        method: "PATCH",
+        headers,
+        credentials: "include",
+        body: JSON.stringify(patchPayload),
+      },
+      timeoutMs,
+      fetchImpl,
+    );
+    if (res.status === 401) return { ok: false, unauthorized: true, docId };
+    if (res.status === 403) return { ok: false, readOnly: true, docId };
+    if (res.status === 409) {
+      const conflictData = await res.json().catch(() => null);
+      return {
+        ok: false,
+        conflict: true,
+        reason: "revision_conflict",
+        serverRevision: Number(conflictData?.currentRevision || conflictData?.document?.revision) || null,
+        docId,
+      };
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error?.message || "Save failed");
+    const nextRevision = Number(data?.document?.revision) || rev + 1;
+    const roomId = data?.document?.roomId || docId;
+    return {
+      ok: true,
+      created: false,
+      docId,
+      roomId,
+      revision: nextRevision,
+      document: data?.document || null,
+      format: bodyPayload.format || "text",
+      acknowledge,
+    };
+  }
+
+  const res = await fetchWithTimeout(
+    `/api/v1/documents?workspaceId=${encodeURIComponent(workspaceId || "default")}`,
+    {
+      method: "POST",
+      headers,
+      credentials: "include",
+      body: JSON.stringify(bodyPayload),
+    },
+    timeoutMs,
+    fetchImpl,
+  );
+  if (res.status === 401) return { ok: false, unauthorized: true, docId: "" };
+  const created = await res.json().catch(() => null);
+  if (!res.ok || !created?.document?.id) {
+    throw new Error(created?.error?.message || "Could not save document.");
+  }
+  const newDocId = created.document.id;
+  const roomId = created.document.roomId || newDocId;
+  const revision = Number(created.document.revision) || 1;
+
+  try {
+    const seedBytes = api.exportCollabSnapshot?.();
+    if (seedBytes && seedBytes.byteLength > 0) {
+      await fetchWithTimeout(
+        `/api/rooms/${encodeURIComponent(roomId)}/snapshot?revision=0`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream", ...authHeaders },
+          credentials: "include",
+          body: seedBytes,
+        },
+        DEFAULT_SEED_TIMEOUT_MS,
+        fetchImpl,
+      );
+    }
+  } catch {
+    // Non-fatal: the document itself is already persisted in cloud storage.
+  }
+
+  return {
+    ok: true,
+    created: true,
+    docId: newDocId,
+    roomId,
+    revision,
+    document: created.document,
+    format: bodyPayload.format || "text",
+    acknowledge,
+  };
+}
+
+/**
+ * Imports any supported document format into the editor and immediately prepares
+ * a full-fidelity `.docx` cloud snapshot (persisting to cloud when requested).
+ */
+export async function importDocumentAsDocx({
+  api,
+  bytes,
+  filename,
+  persistToCloud = null,
+} = {}) {
+  if (!api || typeof api.openBytes !== "function") {
+    throw new Error("Editor is still loading.");
+  }
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  if (u8.byteLength === 0) {
+    throw new Error("Selected file is empty.");
+  }
+  const cleanName = String(filename || "Imported Document").trim() || "Imported Document";
+  await api.openBytes(u8, cleanName);
+  const docxSnapshot = typeof api.exportCloudPayload === "function" ? api.exportCloudPayload() : null;
+  let cloudResult = null;
+  if (typeof persistToCloud === "function") {
+    cloudResult = await persistToCloud({ filename: cleanName, docxSnapshot });
+  }
+  return {
+    ok: true,
+    filename: cleanName,
+    docxReady: Boolean(docxSnapshot && docxSnapshot.format === "docx" && docxSnapshot.byteLength > 0),
+    docxByteLength: docxSnapshot?.byteLength || 0,
+    cloudResult,
+  };
+}
 
 /** Chunked O(N) Uint8Array -> Base64 encoder safe for multi-megabyte DOCX payloads. */
 export function bytesToBase64(bytes) {
@@ -420,6 +764,7 @@ export function installUgadocsBridge(ed, { newBlankDocument, openBytes }) {
       return "";
     },
     exportCloudPayload: () => exportCloudSnapshot(ed.doc),
+    exportFormat: (formatKey, opts) => exportDocumentFormat(ed.doc, formatKey, opts),
     exportCollabSnapshot: () => {
       try {
         if (ed.doc && typeof ed.doc.collabSnapshot === "function") return ed.doc.collabSnapshot();
