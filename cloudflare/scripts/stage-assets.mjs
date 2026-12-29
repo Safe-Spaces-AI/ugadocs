@@ -134,9 +134,12 @@ for (const publicFile of [
   "document-invite.html",
   "studio.html",
   "404.html",
+  "llms.txt",
 ]) {
   fs.copyFileSync(path.join(cfRoot, "public", publicFile), path.join(distPublic, publicFile));
 }
+// Serve the same AI/MCP guide at both /llms.txt and /llm.txt
+fs.copyFileSync(path.join(cfRoot, "public", "llms.txt"), path.join(distPublic, "llm.txt"));
 
 // Cloudflare Workers Static Assets `_headers`:
 // Sandboxed plugin iframes (`sandbox="allow-scripts"`, opaque `null` origin) fetch

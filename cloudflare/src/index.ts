@@ -612,6 +612,19 @@ app.get("/self-hosting", (c) => {
   return c.env.ASSETS.fetch(new Request(new URL("/self-hosting.html", c.req.url), c.req.raw));
 });
 app.get("/openapi", (c) => c.json(buildOpenApiSpec(MAIN_ORIGIN, c.env.ECOSYSTEM_VERSION || "2.0.0")));
+const serveLlmsTxt = async (c: { req: { url: string; raw: Request }; env: Env }) => {
+  const resp = await c.env.ASSETS.fetch(new Request(new URL("/llms.txt", c.req.url), c.req.raw));
+  if (!resp.ok) return resp;
+  return new Response(resp.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+};
+app.get("/llms.txt", serveLlmsTxt);
+app.get("/llm.txt", serveLlmsTxt);
 app.get("/demo", (c) => c.env.ASSETS.fetch(new Request(new URL("/demo.html", c.req.url), c.req.raw)));
 app.get("/contact", (c) => c.env.ASSETS.fetch(new Request(new URL("/contact.html", c.req.url), c.req.raw)));
 app.get("/read/:id", (c) => c.env.ASSETS.fetch(new Request(new URL("/reader.html", c.req.url), c.req.raw)));

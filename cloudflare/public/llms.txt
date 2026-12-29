@@ -1,0 +1,353 @@
+# UgaDocs (https://ugadocs.dev)
+
+> Sovereign, offline-first collaborative document platform and Remote MCP Server built on a Rust/WASM document engine and Cloudflare edge infrastructure.
+
+Canonical URL: https://ugadocs.dev
+Documentation: https://docs.ugadocs.dev
+Remote MCP Endpoint: https://ugadocs.dev/mcp (Streamable HTTP)
+MCP Discovery: https://ugadocs.dev/.well-known/mcp.json
+OAuth Protected Resource Metadata (RFC 9728): https://ugadocs.dev/.well-known/oauth-protected-resource
+OpenAPI Spec: https://ugadocs.dev/api/v1/openapi.json
+Code Mode TypeScript SDK: https://ugadocs.dev/api/v1/codemode/types
+Web SDK: https://ugadocs.dev/sdk/ugadocs.mjs
+Health Check: https://ugadocs.dev/health
+
+---
+
+## 1. Platform Overview & Layered Architecture
+
+UgaDocs is a production-grade, deterministic, embeddable document runtime and sovereign collaboration platform designed for teams, institutions, and governments that require full data ownership, DOCX fidelity, and zero third-party trackers.
+
+### Layered Architecture
+
+1. **Rust / WebAssembly Document Engine (`casual_doc_wasm` & `casual_doc_wasm_pdf`)**
+   - Deterministic, headless-capable document core compiled to WASM (served from R2 at `/pkg/*.wasm` and `/pkg-pdf/*.wasm`).
+   - Browser DOM is never the source of truth; all document mutations flow through commands and transactions.
+   - Supports 8-format export (DOCX, PDF, HTML, Markdown, Plain Text, RTF, ODT, OpenDoc JSON) and automatic DOCX import with round-trip preservation of unsupported OOXML parts.
+2. **Cloudflare Edge Data Plane (Workers, D1, R2, Durable Objects)**
+   - **Cloudflare Workers (`ugadocs.dev`)**: Hono HTTP API, RBAC/authorization, rate limiting, and Streamable HTTP MCP server.
+   - **Cloudflare D1 (`UGADOCS_DB`)**: Authoritative metadata store for users, sessions, workspaces, memberships, documents, versions, grants, agent tokens, comments, and tamper-evident audit logs.
+   - **Cloudflare R2 (`UGADOCS_R2`)**: Authoritative payload storage for document bodies per revision, version snapshots, user file uploads, and WASM binaries.
+   - **Durable Objects (`CollaborationRoom`, `OpenDocAgent`)**: Coordination layer for real-time WebSocket fan-out, operation journals, and agent sessions.
+3. **ODC1 Real-Time Collaboration**
+   - WebSocket room synchronization (`/ws/rooms/:roomId`) with snapshot/version persistence, room chat, and role-clamped JWT room grants (`/api/rooms/:roomId/grant`).
+4. **Remote MCP Server & Cloudflare Code Mode**
+   - Native Streamable HTTP MCP server at `POST https://ugadocs.dev/mcp` exposing 19 RBAC-enforced tools.
+   - Code Mode (`/api/v1/codemode/types` and `/api/v1/codemode/execute`) enables isolated, multi-step tool pipelines in a single round-trip with `$stepId.path` dataflow bindings and `dryRun` validation.
+5. **Sovereign Security & Governance**
+   - Envelope encryption at rest for document bodies (`documentKeyring`, `sealBody` / `openBody`).
+   - Workspace `transfer_policy` and AI governance: strictly Organisational AI or Personal BYOK (OpenAI, Anthropic, Gemini, Copilot, or self-hosted public HTTPS). Zero built-in third-party AI telemetry or fallback.
+   - Per-document authorization resolved from D1 on every request; workspace policies control public link sharing, external delivery, and storage targets.
+
+---
+
+## 2. Authentication Flow for Agents & MCP
+
+Authentication is required by default. Every HTTP API, Code Mode, and MCP request resolves a principal from credentials and enforces both **scopes** and **workspace/document roles**.
+
+### Step 1: Register or Sign In
+
+- **Register**: `POST /api/auth/register`
+  Body: `{ "email": "user@org.example", "password": "...", "name": "Alice" }`
+- **Login**: `POST /api/auth/login`
+  Body: `{ "email": "user@org.example", "password": "..." }`
+  Returns a session token (and sets an `HttpOnly; Secure; SameSite=Lax` `ugadocs_session` cookie).
+- **Inspect Identity**: `GET /api/auth/me`
+- **Logout**: `POST /api/auth/logout`
+
+### Step 2: Mint a Workspace-Scoped Agent Token
+
+For AI agents and MCP clients, mint a least-privilege agent token instead of using a user session password:
+
+- **Create Token**: `POST /api/v1/agent-tokens`
+  ```json
+  {
+    "name": "CI Contract Reviewer",
+    "role": "editor",
+    "scopes": ["documents:read", "documents:write", "fields:fill", "mcp:call", "codemode:exec"],
+    "workspaceId": "ws_abc123",
+    "rateLimitPerMin": 90,
+    "expiresInDays": 30
+  }
+  ```
+- **List Tokens**: `GET /api/v1/agent-tokens`
+- **Revoke Token**: `DELETE /api/v1/agent-tokens/:id`
+
+Tokens cannot exceed the minting user's own role or scopes. A workspace-scoped agent token cannot access any workspace or document outside its bound workspace.
+
+### Step 3: Present Credentials
+
+Pass the token on every API or MCP request using:
+- `Authorization: Bearer <token>` (recommended, required for MCP)
+- Alternative headers for REST: `X-API-Key: <token>` or `X-Ugadocs-Key: <token>`
+
+### Roles (Hierarchical)
+
+1. `viewer` (rank 1): Read documents, versions, fields, and embed snippets.
+2. `commenter` (rank 2): Viewer permissions plus adding anchored review comments.
+3. `suggester` (rank 3): Commenter permissions plus tracked suggestions.
+4. `editor` (rank 4): Create/update documents, upsert/fill structured fields.
+5. `owner` (rank 5): Full control including soft-delete, sharing/grants, and workspace administration.
+
+### Agent Scopes
+
+- `documents:read` - List/search/read documents, versions, fields, templates, workspaces, embed snippets
+- `documents:write` - Create/update/delete documents, upsert fields, add comments
+- `fields:fill` - Validate and merge structured field values into documents
+- `files:read` - List and download user-owned R2 files
+- `files:write` - Upload and delete user-owned R2 files
+- `ai:invoke` - Invoke Organisational AI or Personal BYOK completions
+- `mcp:call` - Call the Remote MCP Server at `/mcp`
+- `codemode:exec` - Execute multi-step Code Mode pipelines
+- `admin:tokens` - Administrative token management
+
+---
+
+## 3. Remote MCP Server Guide
+
+- **Endpoint**: `https://ugadocs.dev/mcp`
+- **Transport**: Streamable HTTP (`POST /mcp` with `Authorization: Bearer <agent_token>`)
+- **Discovery**: `GET /.well-known/mcp.json` and `GET /.well-known/oauth-protected-resource`
+
+### MCP Client Configuration Example
+
+```json
+{
+  "mcpServers": {
+    "ugadocs": {
+      "url": "https://ugadocs.dev/mcp",
+      "transport": "streamable-http",
+      "headers": {
+        "Authorization": "Bearer YOUR_UGADOCS_AGENT_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### Complete MCP Tool Catalog (19 Tools)
+
+All tools enforce both the required **Scope** and the required **Workspace/Document Role** from D1.
+
+#### Code Mode Orchestration
+1. `codemode_search`
+   - **Description**: Return compact TypeScript SDK definitions for all UgaDocs Code Mode tools.
+   - **Parameters**: none
+   - **Scope / Role**: `mcp:call` (no additional scope)
+2. `codemode_execute`
+   - **Description**: Execute a 1-20 step tool pipeline in one isolated round-trip with `$stepId.path` bindings and `dryRun` validation.
+   - **Parameters**: `workspaceId?` (string), `dryRun?` (boolean), `steps` (array of `{ id: string, tool: enum, args?: object }`, 1..20 items)
+   - **Scope / Role**: `codemode:exec` + per-step scope and role
+
+#### Workspaces & Templates
+3. `list_workspaces`
+   - **Description**: List personal and team workspaces accessible to the caller, including Organisational AI status.
+   - **Parameters**: none
+   - **Scope / Role**: `documents:read` / workspace member
+4. `list_templates`
+   - **Description**: List curated institutional structured document templates.
+   - **Parameters**: `category?` (`"government" | "research" | "operations" | "legal"`)
+   - **Scope / Role**: `documents:read`
+
+#### Documents & Versions
+5. `list_documents`
+   - **Description**: List documents in a workspace with revision, room ID, tags, field counts, and editor/reader URLs.
+   - **Parameters**: `workspaceId?` (string, default `"default"`), `tag?` (string)
+   - **Scope / Role**: `documents:read` / workspace `viewer`
+6. `search_documents`
+   - **Description**: Case-insensitive search across titles, tags, structured field keys/values, and content.
+   - **Parameters**: `query` (string, required), `workspaceId?` (string), `tag?` (string), `limit?` (int 1..50, default 20)
+   - **Scope / Role**: `documents:read` / workspace `viewer`
+7. `create_document`
+   - **Description**: Create a document with optional `{{field_key:type|default}}` placeholders and tags.
+   - **Parameters**: `title` (string, required), `workspaceId?` (string), `content?` (string), `publicRole?` (`viewer|commenter|suggester|editor|owner`), `tags?` (string[])
+   - **Scope / Role**: `documents:write` / workspace `editor` (public links subject to workspace policy)
+8. `get_document`
+   - **Description**: Fetch full document content, revision, field schema, and current field values.
+   - **Parameters**: `documentId` (string, required), `workspaceId?` (string)
+   - **Scope / Role**: `documents:read` / document `viewer`
+9. `update_document`
+   - **Description**: Update or append content with optimistic concurrency (`baseRevision`).
+   - **Parameters**: `documentId` (string, required), `workspaceId?` (string), `title?` (string), `content?` (string), `appendContent?` (string), `baseRevision?` (int)
+   - **Scope / Role**: `documents:write` / document `editor`
+10. `delete_document`
+    - **Description**: Soft-delete a document.
+    - **Parameters**: `documentId` (string, required)
+    - **Scope / Role**: `documents:write` / document `owner`
+11. `list_versions`
+    - **Description**: List saved version snapshots for a document.
+    - **Parameters**: `documentId` (string, required)
+    - **Scope / Role**: `documents:read` / document `viewer`
+
+#### Structured Fields & Merge Variables
+12. `list_fields`
+    - **Description**: List all structured fields / merge variables / content controls on a document.
+    - **Parameters**: `documentId` (string, required), `workspaceId?` (string)
+    - **Scope / Role**: `documents:read` / document `viewer`
+13. `upsert_field`
+    - **Description**: Define or update a structured field schema on a document.
+    - **Parameters**: `documentId` (string, required), `key` (string, required), `label` (string, required), `kind` (`plainText|richText|number|date|checkbox|dropDownList|comboBox|email|url|signature|picture`), `required?` (boolean), `defaultValue?` (string|number|boolean), `placeholder?` (string), `options?` (`{ display: string, value: string }[]`), `workspaceId?` (string)
+    - **Scope / Role**: `documents:write` / document `editor`
+14. `fill_fields`
+    - **Description**: Validate and merge structured field values into a document.
+    - **Parameters**: `documentId` (string, required), `values` (object, required), `format?` (`markdown|html|text|opendoc-json`), `persistValues?` (boolean, default true), `workspaceId?` (string)
+    - **Scope / Role**: `fields:fill` / document `editor`
+15. `extract_fields`
+    - **Description**: Auto-discover `{{field}}` placeholders and optionally extract values from `sourceText` using Organisational AI (when caller also holds `ai:invoke`).
+    - **Parameters**: `documentId` (string, required), `sourceText?` (string), `workspaceId?` (string)
+    - **Scope / Role**: `documents:read` / document `viewer` (plus `ai:invoke` for AI suggestions)
+
+#### Review, Storage, AI & Embedding
+16. `add_comment`
+    - **Description**: Add an anchored review comment to a document or specific field/quote.
+    - **Parameters**: `documentId` (string, required), `body` (string, required), `author?` (string), `fieldKey?` (string), `exact?` (string), `workspaceId?` (string)
+    - **Scope / Role**: `documents:write` / document `commenter`
+17. `list_files`
+    - **Description**: List files owned by the authenticated user in the dedicated UgaDocs R2 bucket.
+    - **Parameters**: `query?` (string)
+    - **Scope / Role**: `files:read`
+18. `ai_document_assist`
+    - **Description**: Run UgaDocs AI via Organisational AI or Personal BYOK provider.
+    - **Parameters**: `purpose` (`draft|summarize|proofread|review|translate|extract_fields|chat`), `instruction` (string, required), `documentText?` (string), `provider?` (`org|gemini|openai|anthropic|copilot|self-hosted`), `model?` (string), `apiKey?` (string), `baseUrl?` (string), `workspaceId?` (string), `documentId?` (string)
+    - **Scope / Role**: `ai:invoke` / document `viewer` (if `documentId` provided)
+19. `get_embed_snippet`
+    - **Description**: Generate ready-to-paste iframe HTML and UgaDocs JS SDK embed snippets (role clamped to caller's role).
+    - **Parameters**: `documentId` (string, required), `workspaceId?` (string), `role?` (`viewer|commenter|suggester|editor|owner`)
+    - **Scope / Role**: `documents:read` / document `viewer`
+
+---
+
+## 4. Cloudflare Code Mode Guide
+
+Code Mode lets an agent discover the compact TypeScript SDK and execute up to **20 chained tool steps** inside the Worker isolate with zero `eval`, zero dynamic network egress, and per-step RBAC enforcement.
+
+- **Fetch TypeScript Definitions**: `GET /api/v1/codemode/types` (or MCP tool `codemode_search`)
+- **Execute Plan**: `POST /api/v1/codemode/execute` (or MCP tool `codemode_execute`)
+- **Available Code Mode Tools (14)**:
+  `listWorkspaces`, `listDocuments`, `createDocument`, `getDocument`, `updateDocument`, `deleteDocument`, `listVersions`, `listFields`, `extractFields`, `upsertFields`, `fillFields`, `addComment`, `listFiles`, `aiAssist`
+- **Dataflow Chaining (`$ref`)**: Reference any prior step's output using `$stepId.path.to.field` (supports object keys and numeric array indices like `$list.documents.0.id`).
+- **Dry Run (`dryRun: true`)**: Validates step IDs, tool names, and RBAC scopes without mutating state.
+
+### Example Request (`POST /api/v1/codemode/execute`)
+
+```json
+{
+  "workspaceId": "default",
+  "dryRun": false,
+  "steps": [
+    {
+      "id": "doc",
+      "tool": "createDocument",
+      "args": {
+        "title": "Service Agreement",
+        "content": "Party: {{client_name:plainText}} | Effective: {{effective_date:date}}"
+      }
+    },
+    {
+      "id": "filled",
+      "tool": "fillFields",
+      "args": {
+        "documentId": "$doc.document.id",
+        "values": {
+          "client_name": "Kampala Research Institute",
+          "effective_date": "2026-07-01"
+        },
+        "format": "markdown"
+      }
+    }
+  ]
+}
+```
+
+---
+
+## 5. Core REST API Workflows
+
+### Workspaces, Teams & Governance
+- `GET /api/v1/workspaces` / `POST /api/v1/workspaces`
+- `GET /api/v1/workspaces/:id/members` / `DELETE /api/v1/workspaces/:id/members/:userId`
+- `POST /api/v1/workspaces/:id/invites` / `POST /api/v1/workspaces/:id/invites/:inviteId/resend` / `DELETE /api/v1/workspaces/:id/invites/:inviteId`
+- `GET /api/v1/workspaces/invites/preview` / `POST /api/v1/workspaces/invites/accept` / `POST /api/v1/workspaces/invites/reject`
+- `GET /api/v1/workspaces/:id/policies` / `PUT /api/v1/workspaces/:id/policies`
+- `PUT /api/v1/workspaces/:id/ai` (configure Organisational AI)
+- `GET /api/v1/workspaces/:id/mail` / `PUT /api/v1/workspaces/:id/mail` / `POST /api/v1/workspaces/:id/mail/test`
+- `GET /api/v1/workspaces/:id/storage-target` / `PUT /api/v1/workspaces/:id/storage-target`
+- `GET /api/v1/workspaces/:id/activity` / `GET /api/v1/workspaces/:id/audit/verify`
+
+### Documents CRUD, Fields, 8-Format Export & Auto-DOCX Import
+- `GET /api/v1/documents` / `POST /api/v1/documents` (supports Markdown, text, OpenDoc JSON, and automatic DOCX import)
+- `GET /api/v1/documents/:id` / `GET /api/v1/documents/:id/raw`
+- `PATCH /api/v1/documents/:id` (optimistic concurrency via `baseRevision`)
+- `DELETE /api/v1/documents/:id`
+- `GET /api/v1/documents/:id/fields` / `PUT /api/v1/documents/:id/fields`
+- `POST /api/v1/documents/:id/fields/fill` / `POST /api/v1/documents/:id/fields/extract`
+- `POST /api/v1/documents/:id/render` (render with field values to `markdown`, `html`, `text`, or `opendoc-json`; client/WASM engine supports full 8-format export: DOCX, PDF, HTML, Markdown, TXT, RTF, ODT, OpenDoc JSON)
+- `GET /api/v1/documents/:id/embed` / `GET /api/v1/documents/:id/comments` / `POST /api/v1/documents/:id/comments` / `GET /api/v1/documents/:id/audit`
+
+### Private Grants, Sharing & Re-Invite
+- `POST /api/v1/documents/:id/share` (issue private recipient grants or update link sharing, subject to workspace policy)
+- `GET /api/v1/documents/:id/grants` / `DELETE /api/v1/documents/:id/grants/:grant`
+- `POST /api/v1/document-invitations/accept` (accept a private document invitation)
+- `POST /api/v1/documents/:id/deliver` / `GET /api/v1/documents/:id/deliveries`
+- `POST /api/v1/documents/:id/draft-key`
+
+### AI Assist & `transfer_policy`
+- `GET /api/v1/ai/providers` (list supported providers: `org`, `gemini`, `openai`, `anthropic`, `copilot`, `self-hosted`)
+- `POST /api/ai/completions` and `POST /api/ai/chat/completions`
+- Pass personal BYOK key via `X-Provider-Api-Key` header or request body; workspace `transfer_policy` governs whether external AI providers are permitted or restricted to Organisational AI.
+
+### Live Collaboration Rooms (ODC1)
+- `POST /api/rooms/share`
+- `POST /api/rooms/:roomId/grant` (issue signed HS256 JWT room grant)
+- `GET /api/rooms/:roomId/snapshot` / `PUT /api/rooms/:roomId/snapshot`
+- `GET /api/rooms/:roomId/versions` / `POST /api/rooms/:roomId/versions` / `GET /api/rooms/:roomId/versions/:versionId`
+- `GET /api/rooms/:roomId/chat` / `POST /api/rooms/:roomId/chat`
+- `GET /ws/rooms/:roomId` (WebSocket upgrade for real-time ODC1 sync)
+
+### R2 File Storage
+- `GET /api/v1/files` / `POST /api/v1/files` / `GET /api/v1/files/:id/download` / `DELETE /api/v1/files/:id`
+
+---
+
+## 6. Error Codes, Rate Limits & Sovereign Security Rules
+
+### Structured Error Format
+
+```json
+{
+  "error": {
+    "code": "forbidden",
+    "category": "authorization",
+    "message": "Human-readable explanation.",
+    "action": "Recommended next step.",
+    "retryable": false
+  }
+}
+```
+
+### Common Error Codes
+- `400 bad_request`, `codemode_error`, `ai_provider_unconfigured`, `ai_configuration_invalid`, `ai_endpoint_blocked`
+- `401 unauthorized` (missing or invalid Bearer token / session)
+- `403 forbidden`, `workspace_forbidden`, `agent_token_refused`, `csrf_origin_mismatch`
+- `404 not_found`, `workspace_not_found`
+- `405 method_not_allowed` (e.g. `GET /mcp` on `ugadocs.dev`; use `POST /mcp`)
+- `429 rate_limited` (includes `Retry-After` and `X-RateLimit-*` headers)
+- `500 internal_error` (includes `requestId`)
+- `502 ai_upstream_auth_failed`, `ai_upstream_rate_limited`, `ai_upstream_failed`, `mail_delivery_failed`
+
+### Sliding-Window Rate Limits (per actor / IP, 60s window)
+- `api`: 120 req/min
+- `mcp`: 90 req/min
+- `ai`: 30 req/min
+- `codemode`: 30 req/min
+- `auth`: 20 req/min
+- Custom per-token `rateLimitPerMin` overrides the tier default when configured.
+- Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
+
+### Sovereign Security Rules
+- **Envelope Encryption**: Document bodies stored in R2 are sealed with workspace/document envelope keys.
+- **Strict AI Policy**: No hidden or built-in third-party AI fallback. Only workspace Organisational AI or explicit Personal BYOK is permitted, subject to workspace `transfer_policy`.
+- **SSRF Protection**: Self-hosted AI and external endpoints must be public HTTPS URLs; private/loopback/metadata IPs are blocked.
+- **CSRF & CORS**: Strict origin allowlist (`https://ugadocs.dev` + `ALLOWED_ORIGINS`); cross-origin cookie-authenticated mutations are rejected (`403 csrf_origin_mismatch`).
+- **Zero Trackers**: No third-party analytics or tracking scripts are loaded on `ugadocs.dev`.
+- **Tamper-Evident Audit Trail**: Workspace and document mutations are recorded in D1 and verifiable via `GET /api/v1/workspaces/:id/audit/verify`.
