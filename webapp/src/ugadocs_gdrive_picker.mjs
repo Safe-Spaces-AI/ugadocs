@@ -106,6 +106,36 @@ function stripExtension(filename) {
   return String(filename || "").replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "") || filename;
 }
 
+const NEW_FOLDER_SENTINEL = "__new__";
+const DEFAULT_FOLDER = "google-drive";
+
+function collectWorkspaceFolders(docs) {
+  const seen = new Set([DEFAULT_FOLDER]);
+  const extras = [];
+  if (Array.isArray(docs)) {
+    for (const doc of docs) {
+      if (!doc || typeof doc !== "object") continue;
+      const rawTags = [];
+      if (Array.isArray(doc.tags)) {
+        rawTags.push(...doc.tags);
+      } else if (typeof doc.tags === "string") {
+        rawTags.push(...doc.tags.split(","));
+      }
+      if (typeof doc.folder === "string") {
+        rawTags.push(doc.folder);
+      }
+      for (const item of rawTags) {
+        const clean = String(item || "").trim().slice(0, 64);
+        if (!clean || clean === NEW_FOLDER_SENTINEL || seen.has(clean)) continue;
+        seen.add(clean);
+        extras.push(clean);
+      }
+    }
+  }
+  extras.sort((a, b) => a.localeCompare(b));
+  return [DEFAULT_FOLDER, ...extras];
+}
+
 export function wireGoogleDrivePicker({
   fetchWithTimeout,
   getAuthHeaders,
@@ -120,6 +150,7 @@ export function wireGoogleDrivePicker({
   const submitBtn = document.getElementById("ugGdriveSubmit");
   const statusEl = document.getElementById("ugGdriveStatus");
   const workspaceSelect = document.getElementById("ugGdriveWorkspace");
+  const folderSelect = document.getElementById("ugGdriveFolderSelect");
   const folderInput = document.getElementById("ugGdriveFolder");
 
   const accountBtn = document.getElementById("ugGdriveAccountBtn");
@@ -167,12 +198,54 @@ export function wireGoogleDrivePicker({
     statusEl.appendChild(link);
   };
 
+  const syncFolderInputVisibility = ({ focusNew = false } = {}) => {
+    if (!folderInput || !folderSelect) return;
+    const isNew = folderSelect.value === NEW_FOLDER_SENTINEL;
+    folderInput.style.display = isNew ? "block" : "none";
+    if (isNew) {
+      if (folderInput.value === DEFAULT_FOLDER) folderInput.value = "";
+      if (focusNew) folderInput.focus();
+    } else {
+      folderInput.value = folderSelect.value;
+    }
+  };
+
+  const populateFolders = () => {
+    if (!folderSelect) return;
+    const prev = folderSelect.value;
+    const folders = collectWorkspaceFolders(existingDocs);
+    folderSelect.replaceChildren();
+    for (const name of folders) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      folderSelect.appendChild(opt);
+    }
+    const newOpt = document.createElement("option");
+    newOpt.value = NEW_FOLDER_SENTINEL;
+    newOpt.textContent = t("ug.gdriveDialog.createNewFolder");
+    folderSelect.appendChild(newOpt);
+
+    if (prev === NEW_FOLDER_SENTINEL || folders.includes(prev)) {
+      folderSelect.value = prev;
+    } else {
+      folderSelect.value = DEFAULT_FOLDER;
+    }
+    syncFolderInputVisibility();
+    updateSelectionUi();
+  };
+
   const getSelectedDestination = () => {
     const wsId =
       (workspaceSelect && workspaceSelect.value) ||
       (typeof getWorkspaceId === "function" ? getWorkspaceId() : "default") ||
       "default";
-    const folder = folderInput ? folderInput.value.trim().slice(0, 64) : "";
+    let folder = "";
+    if (folderSelect && folderSelect.value !== NEW_FOLDER_SENTINEL) {
+      folder = folderSelect.value.trim().slice(0, 64);
+    } else if (folderInput) {
+      folder = folderInput.value.trim().slice(0, 64);
+    }
     const tags = folder ? [folder] : [];
     return { workspaceId: wsId, folder, tags };
   };
@@ -234,6 +307,7 @@ export function wireGoogleDrivePicker({
       existingDocs = [];
     }
     duplicateById = detectDuplicateImports(listedFiles, existingDocs).byId;
+    populateFolders();
     return existingDocs;
   };
 
@@ -241,7 +315,10 @@ export function wireGoogleDrivePicker({
     const count = selectedIds.size;
     if (importSelectedBtn) {
       importSelectedBtn.disabled = count === 0;
-      importSelectedBtn.textContent = t("ug.gdriveDialog.importSelected", { count });
+      const { folder } = getSelectedDestination();
+      importSelectedBtn.textContent = folder
+        ? t("ug.gdriveDialog.importSelectedToFolder", { count, folder })
+        : t("ug.gdriveDialog.importSelected", { count });
     }
     if (selectAllInput) {
       const selectable = shouldSkipDuplicates()
@@ -430,6 +507,11 @@ export function wireGoogleDrivePicker({
       });
       googleAccessToken = token;
       if (accountBtn) accountBtn.textContent = t("ug.gdriveDialog.switchAccount");
+      if (accountHint) {
+        accountHint.textContent = t("ug.gdriveDialog.accountConnected");
+        accountHint.style.color = "#176b45";
+        accountHint.style.fontWeight = "600";
+      }
       await fetchDriveFiles({ append: false });
     } catch (err) {
       setStatus(err?.message || t("ug.gdriveDialog.authFailed"), "#c73532");
@@ -629,8 +711,10 @@ export function wireGoogleDrivePicker({
     setStatus("", "#176b45");
     dlg.showModal();
     void ensureConfig();
-    void populateWorkspaces();
-    urlInput.focus();
+    void (async () => {
+      await populateWorkspaces();
+      await fetchExistingWorkspaceDocs(workspaceSelect?.value);
+    })();
   });
   closeBtn?.addEventListener("click", () => dlg.close());
   accountBtn?.addEventListener("click", () => void chooseGoogleAccount());
@@ -641,6 +725,13 @@ export function wireGoogleDrivePicker({
       await fetchExistingWorkspaceDocs(workspaceSelect.value);
       if (listedFiles.length) renderFileList();
     })();
+  });
+  folderSelect?.addEventListener("change", () => {
+    syncFolderInputVisibility({ focusNew: true });
+    updateSelectionUi();
+  });
+  folderInput?.addEventListener("input", () => {
+    updateSelectionUi();
   });
   skipDuplicatesInput?.addEventListener("change", () => {
     updateSelectionUi();
