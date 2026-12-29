@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DOCX_MIME,
   fetchGoogleDriveDocument,
+  handleGoogleDriveConfig,
+  handleGoogleDriveImportRequest,
   parseGoogleDriveInput,
 } from "../src/gdrive.ts";
-import worker from "../src/index.ts";
-import { SqliteD1 } from "./helpers/d1-sqlite.ts";
 
 describe("Google Drive URL/ID parser and SSRF protection", () => {
   it("parses valid Google Docs, Google Drive URLs, and bare file IDs", () => {
@@ -145,38 +145,15 @@ describe("Google Drive document fetcher", () => {
   });
 });
 
-describe("Google Drive HTTP endpoints", () => {
-  const makeEnv = (overrides: Record<string, unknown> = {}) => {
-    const sqlite = new SqliteD1();
-    return {
-      UGADOCS_DB: sqlite as unknown as D1Database,
-      UGADOCS_AUTH: {
-        idFromName: () => ({}),
-        get: () => ({
-          resolveToken: async () => null,
-        }),
-      },
-      REQUIRE_AUTH: "true",
-      ...overrides,
-    } as unknown as Env;
-  };
-
+describe("Google Drive HTTP route handlers", () => {
   it("reports GOOGLE_CLIENT_ID configuration on GET /api/v1/import/google-drive/config", async () => {
-    const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
-
-    const unconfiguredRes = await worker.fetch(
-      new Request("https://ugadocs.dev/api/v1/import/google-drive/config"),
-      makeEnv(),
-      ctx,
-    );
+    const unconfiguredRes = handleGoogleDriveConfig({});
     expect(unconfiguredRes.status).toBe(200);
     expect(await unconfiguredRes.json()).toEqual({ configured: false, clientId: null });
 
-    const configuredRes = await worker.fetch(
-      new Request("https://ugadocs.dev/api/v1/import/google-drive/config"),
-      makeEnv({ GOOGLE_CLIENT_ID: "12345.apps.googleusercontent.com" }),
-      ctx,
-    );
+    const configuredRes = handleGoogleDriveConfig({
+      GOOGLE_CLIENT_ID: "12345.apps.googleusercontent.com",
+    });
     expect(configuredRes.status).toBe(200);
     expect(await configuredRes.json()).toEqual({
       configured: true,
@@ -185,8 +162,7 @@ describe("Google Drive HTTP endpoints", () => {
   });
 
   it("rejects unauthenticated POST /api/v1/import/google-drive with 401", async () => {
-    const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
-    const res = await worker.fetch(
+    const res = await handleGoogleDriveImportRequest(
       new Request("https://ugadocs.dev/api/v1/import/google-drive", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -194,9 +170,49 @@ describe("Google Drive HTTP endpoints", () => {
           url: "https://docs.google.com/document/d/1PublicDocId_1234567890/edit",
         }),
       }),
-      makeEnv(),
-      ctx,
+      {
+        authorize: async () => ({
+          ok: false,
+          response: Response.json(
+            { error: { code: "unauthorized", message: "Authentication required." } },
+            { status: 401 },
+          ),
+        }),
+      },
     );
     expect(res.status).toBe(401);
+  });
+
+  it("streams imported DOCX bytes with filename header for authenticated requests", async () => {
+    const docxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x01, 0x02]);
+    const fetchMock = vi.fn(async () =>
+      new Response(docxBytes, {
+        status: 200,
+        headers: {
+          "Content-Type": DOCX_MIME,
+          "Content-Disposition": 'attachment; filename="Imported.docx"',
+        },
+      }),
+    );
+
+    const res = await handleGoogleDriveImportRequest(
+      new Request("https://ugadocs.dev/api/v1/import/google-drive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: "https://docs.google.com/document/d/1PublicDocId_1234567890/edit",
+        }),
+      }),
+      {
+        authorize: async () => ({ ok: true, rateHeaders: { "X-RateLimit-Remaining": "99" } }),
+        fetchFn: fetchMock as unknown as typeof fetch,
+      },
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Ugadocs-Import-Filename")).toBe("Imported.docx");
+    expect(res.headers.get("X-Ugadocs-Import-Source")).toBe("google-drive");
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("99");
+    expect(Array.from(new Uint8Array(await res.arrayBuffer()))).toEqual(Array.from(docxBytes));
   });
 });

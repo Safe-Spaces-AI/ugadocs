@@ -254,3 +254,90 @@ export async function fetchGoogleDriveDocument(
     sourceKind: target.kind,
   };
 }
+
+export interface GoogleDriveAuthorizeResult {
+  ok: true;
+  rateHeaders: Record<string, string>;
+}
+
+export interface GoogleDriveAuthorizeDenied {
+  ok: false;
+  response: Response;
+}
+
+export function handleGoogleDriveConfig(env: { GOOGLE_CLIENT_ID?: string }): Response {
+  const clientId = (env.GOOGLE_CLIENT_ID || "").trim();
+  return Response.json({
+    configured: Boolean(clientId),
+    clientId: clientId || null,
+  });
+}
+
+export async function handleGoogleDriveImportRequest(
+  request: Request,
+  deps: {
+    authorize: () => Promise<GoogleDriveAuthorizeResult | GoogleDriveAuthorizeDenied>;
+    fetchFn?: typeof fetch;
+    maxBytes?: number;
+  },
+): Promise<Response> {
+  const gate = await deps.authorize();
+  if (!gate.ok) return gate.response;
+
+  const body = (await request.json().catch(() => ({}))) as {
+    url?: string;
+    fileId?: string;
+    accessToken?: string;
+  };
+  const rawInput =
+    typeof body.url === "string" && body.url.trim()
+      ? body.url.trim()
+      : typeof body.fileId === "string"
+        ? body.fileId.trim()
+        : "";
+
+  const target = parseGoogleDriveInput(rawInput);
+  if (!target) {
+    return Response.json(
+      {
+        error: {
+          code: "invalid_gdrive_url",
+          message: "Provide a valid Google Docs or Google Drive URL or file ID.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
+  const accessToken =
+    typeof body.accessToken === "string" && body.accessToken.trim()
+      ? body.accessToken.trim()
+      : undefined;
+
+  const result = await fetchGoogleDriveDocument(target, {
+    accessToken,
+    fetchFn: deps.fetchFn,
+    maxBytes: deps.maxBytes,
+  });
+  if (!result.ok) {
+    return Response.json(
+      { error: { code: result.code, message: result.message } },
+      { status: result.status },
+    );
+  }
+
+  const safeHeaderName = result.filename.replace(/["\\\r\n]/g, "_");
+  const headers = new Headers({
+    "Content-Type": result.contentType,
+    "Content-Disposition": `attachment; filename="${safeHeaderName}"`,
+    "X-Ugadocs-Import-Filename": safeHeaderName,
+    "X-Ugadocs-Import-Source": "google-drive",
+    "Cache-Control": "no-store",
+  });
+  for (const [k, v] of Object.entries(gate.rateHeaders)) headers.set(k, v);
+
+  return new Response(result.body, {
+    status: 200,
+    headers,
+  });
+}

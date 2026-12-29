@@ -62,7 +62,7 @@ import {
   type MailProviderKind,
 } from "./mail.ts";
 import { dispatchDocumentSync, processSyncJob, type SyncJobMessage } from "./sync.ts";
-import { fetchGoogleDriveDocument, parseGoogleDriveInput } from "./gdrive.ts";
+import { handleGoogleDriveConfig, handleGoogleDriveImportRequest } from "./gdrive.ts";
 import { handleMcpRequest } from "./mcp.ts";
 import { buildOpenApiSpec } from "./openapi.ts";
 import {
@@ -4723,67 +4723,12 @@ app.all("*", async (c) => {
 // ---------------------------------------------------------------------------
 
 app.get("/api/v1/import/google-drive/config", (c) => {
-  const clientId = (c.env.GOOGLE_CLIENT_ID || "").trim();
-  return c.json({
-    configured: Boolean(clientId),
-    clientId: clientId || null,
-  });
+  return handleGoogleDriveConfig(c.env);
 });
 
 app.post("/api/v1/import/google-drive", async (c) => {
-  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
-  if (!gate.ok) return gate.response;
-
-  const body = (await c.req.json().catch(() => ({}))) as {
-    url?: string;
-    fileId?: string;
-    accessToken?: string;
-  };
-  const rawInput = typeof body.url === "string" && body.url.trim()
-    ? body.url.trim()
-    : typeof body.fileId === "string"
-      ? body.fileId.trim()
-      : "";
-
-  const target = parseGoogleDriveInput(rawInput);
-  if (!target) {
-    return c.json(
-      {
-        error: {
-          code: "invalid_gdrive_url",
-          message: "Provide a valid Google Docs or Google Drive URL or file ID.",
-        },
-      },
-      400,
-    );
-  }
-
-  const accessToken =
-    typeof body.accessToken === "string" && body.accessToken.trim()
-      ? body.accessToken.trim()
-      : undefined;
-
-  const result = await fetchGoogleDriveDocument(target, { accessToken });
-  if (!result.ok) {
-    return c.json(
-      { error: { code: result.code, message: result.message } },
-      result.status,
-    );
-  }
-
-  const safeHeaderName = result.filename.replace(/["\\\r\n]/g, "_");
-  const headers = new Headers({
-    "Content-Type": result.contentType,
-    "Content-Disposition": `attachment; filename="${safeHeaderName}"`,
-    "X-Ugadocs-Import-Filename": safeHeaderName,
-    "X-Ugadocs-Import-Source": "google-drive",
-    "Cache-Control": "no-store",
-  });
-  for (const [k, v] of Object.entries(gate.rateHeaders)) headers.set(k, v);
-
-  return new Response(result.body, {
-    status: 200,
-    headers,
+  return handleGoogleDriveImportRequest(c.req.raw, {
+    authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
   });
 });
 
