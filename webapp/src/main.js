@@ -2613,14 +2613,7 @@ function updateToolbar() { fontAdvanced.reflect();
   // descriptors — the same rule the Insert menu and the palette use. Nothing
   // about Insert is decided here any more; a per-button rule written at this
   // spot is exactly how the ribbon drifted out of sync with the menu.
-  // Home, View and Table name the commands their controls stand for (`109` UX-005).
-// The four tables below do the same for the tabs that were already declarative;
-// the argument, and why an unmatched selector is reported rather than swallowed,
-// is in `ribbon_faces.mjs`.
-const unstampedFaces = stampRibbonFaces(document);
-if (unstampedFaces.length) console.warn("ribbon faces with no control:", unstampedFaces.join(", "));
-
-for (const entry of INSERT_SURFACE) {
+  for (const entry of INSERT_SURFACE) {
     const enabled = insertCommandEnabled(entry.command, { hasRange: range });
     for (const button of entry.buttons) reflectEnablement(button, { enabled, reasonKey: INSERT_REASON_KEYS[entry.requires] }, EDITOR_KEYBOARD_PLATFORM);
   }
@@ -2972,6 +2965,10 @@ if (openBtn) openBtn.disabled = true;
 // No document is open yet, so every document-scoped control starts disabled.
 // (Not "no selection yet": once a document opens it always has an insertion
 // point — see `openBytes` — so `selection` tracks the document, not the click.)
+// Stamp Home, View, Table and Chart ribbon faces once at boot before
+// `createChromeModes` reparents compact-toolbar controls out of `#panelHome`.
+const unstampedFaces = stampRibbonFaces(document);
+if (unstampedFaces.length) console.warn("ribbon faces with no control:", unstampedFaces.join(", "));
 updateToolbar();
 boot();
 

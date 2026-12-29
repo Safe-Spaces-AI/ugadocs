@@ -106,7 +106,7 @@ export const MAX_SCAN_PARAGRAPHS = 400;
  *  listener and never answers anything. Waiting for an event that will not come
  *  is how proofing stops silently, and a document that is silently unchecked is
  *  indistinguishable from a clean one (`docs/146` §1). */
-export const PROOF_READY_TIMEOUT_MS = 1500;
+export const PROOF_READY_TIMEOUT_MS = 8000;
 
 /** How long one outstanding check may hold the queue closed.
  *
@@ -326,8 +326,8 @@ export function createSpellChecker(io) {
    *  construction succeeded. Proofing degrading to the main thread is bad;
    *  proofing silently stopping is worse, and a document that looks clean
    *  because the checker died is the failure `docs/146` §1 forbids. */
-  function degrade(reason) {
-    console.warn("proofing worker", reason);
+  function degrade(reason, { quiet = false } = {}) {
+    if (!quiet) console.warn("proofing worker", reason);
     transport?.dispose();
     transport = inProcessTransport(onReply);
     outstanding = 0;
@@ -355,10 +355,16 @@ export function createSpellChecker(io) {
       // The deadline is the half of this that an event cannot give us: a module
       // worker whose own import rejects never evaluates, so it registers no
       // message listener, answers nothing, and reports nothing.
-      setTimeout(() => {
-        if (!workerReady) degrade(`no ready within ${PROOF_READY_TIMEOUT_MS}ms`);
+      const readyTimer = setTimeout(() => {
+        if (!workerReady) degrade(`no ready within ${PROOF_READY_TIMEOUT_MS}ms`, { quiet: true });
       }, PROOF_READY_TIMEOUT_MS);
-      return { post: (message) => worker.postMessage(message), dispose: () => worker.terminate() };
+      return {
+        post: (message) => worker.postMessage(message),
+        dispose: () => {
+          clearTimeout(readyTimer);
+          worker.terminate();
+        },
+      };
     } catch {
       return inProcessTransport(onReply);
     }
