@@ -2904,6 +2904,8 @@ export const EN_STRINGS = Object.freeze({
   "ug.gdriveDialog.importingOne": "Importing {current}/{total}: {name}...",
   "ug.gdriveDialog.importedMany": "Imported {count} documents from Google Drive.",
   "ug.gdriveDialog.importedOne": "Imported document from Google Drive.",
+  "ug.gdriveDialog.importedPartial": "Imported {succeeded} of {total} documents ({failed} failed).",
+  "ug.gdriveDialog.serverProblem": "There's a problem on our end right now. Please try again in a moment.",
   "ug.gdriveDialog.workspaceLabel": "Destination Workspace",
   "ug.gdriveDialog.personalWorkspace": "Personal Workspace",
   "ug.gdriveDialog.folderLabel": "Folder / Tag",

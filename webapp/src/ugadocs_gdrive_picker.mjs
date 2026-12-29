@@ -5,6 +5,42 @@ import { t } from "./i18n.mjs";
 
 const GSI_SCRIPT_URL = "https://accounts.google.com/gsi/client";
 const DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+const PER_FILE_IMPORT_TIMEOUT_MS = 60_000;
+const BATCH_CONCURRENCY = 2;
+const RETRY_BACKOFF_MS = 800;
+
+function isTransientImportError(err) {
+  if (!err) return false;
+  const status = Number(err.status || 0);
+  if (status >= 500 && status <= 599) return true;
+  if (err.name === "AbortError" || err.name === "TimeoutError") return true;
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    msg.includes("took too long") ||
+    msg.includes("timed out") ||
+    msg.includes("timeout") ||
+    msg.includes("failed to fetch") ||
+    msg.includes("networkerror") ||
+    /\b50[0234]\b/.test(msg)
+  );
+}
+
+function friendlyImportError(err, fallbackKey = "ug.gdriveDialog.failed") {
+  if (isTransientImportError(err)) {
+    return t("ug.gdriveDialog.serverProblem");
+  }
+  return err?.message || t(fallbackKey);
+}
+
+async function withTransientRetry(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!isTransientImportError(err)) throw err;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_BACKOFF_MS));
+    return await fn();
+  }
+}
 
 let gsiLoadPromise = null;
 
@@ -253,7 +289,9 @@ export function wireGoogleDrivePicker({
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(data?.error?.message || t("ug.gdriveDialog.listFailed"));
+        const err = new Error(data?.error?.message || t("ug.gdriveDialog.listFailed"));
+        err.status = res.status;
+        throw err;
       }
       const incoming = Array.isArray(data?.files) ? data.files : [];
       listedFiles = append ? [...listedFiles, ...incoming] : incoming;
@@ -263,7 +301,7 @@ export function wireGoogleDrivePicker({
       renderFileList();
       setStatus("", "#176b45");
     } catch (err) {
-      setStatus(err?.message || t("ug.gdriveDialog.listFailed"), "#c73532");
+      setStatus(friendlyImportError(err, "ug.gdriveDialog.listFailed"), "#c73532");
     }
   };
 
@@ -344,11 +382,13 @@ export function wireGoogleDrivePicker({
           ...(accessToken ? { accessToken } : {}),
         }),
       },
-      30000,
+      PER_FILE_IMPORT_TIMEOUT_MS,
     );
     if (!res.ok) {
       const errData = await res.json().catch(() => null);
-      throw new Error(errData?.error?.message || t("ug.gdriveDialog.failed"));
+      const err = new Error(errData?.error?.message || t("ug.gdriveDialog.failed"));
+      err.status = res.status;
+      throw err;
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     const filename = res.headers.get("X-Ugadocs-Import-Filename") || "google-drive-import.docx";
@@ -370,11 +410,13 @@ export function wireGoogleDrivePicker({
           ...(Array.isArray(tags) && tags.length ? { tags } : {}),
         }),
       },
-      25000,
+      PER_FILE_IMPORT_TIMEOUT_MS,
     );
     if (!res.ok) {
       const errData = await res.json().catch(() => null);
-      throw new Error(errData?.error?.message || t("ug.gdriveDialog.failed"));
+      const err = new Error(errData?.error?.message || t("ug.gdriveDialog.failed"));
+      err.status = res.status;
+      throw err;
     }
   };
 
@@ -384,37 +426,80 @@ export function wireGoogleDrivePicker({
     const { workspaceId, tags } = getSelectedDestination();
     if (importSelectedBtn) importSelectedBtn.disabled = true;
     submitBtn.disabled = true;
-    try {
-      for (let i = 0; i < targets.length; i += 1) {
-        const item = targets[i];
+    let nextIndex = 0;
+    let completed = 0;
+    let succeeded = 0;
+    let failed = 0;
+    let openedFirst = false;
+    let lastError = null;
+
+    const worker = async () => {
+      while (nextIndex < targets.length) {
+        const idx = nextIndex++;
+        const item = targets[idx];
         setStatus(
           t("ug.gdriveDialog.importingOne", {
-            current: i + 1,
+            current: Math.min(completed + 1, targets.length),
             total: targets.length,
             name: item.name,
           }),
           "#5c6b63",
         );
-        const { bytes, filename } = await downloadFromDrive({
-          fileId: item.id,
-          accessToken: googleAccessToken,
-        });
-        const resolvedName = filename || item.name;
-        if (i === 0) {
-          await onOpenFirstFile({ bytes, filename: resolvedName, workspaceId, tags });
-        } else {
-          await persistAdditionalFile({ bytes, filename: resolvedName, workspaceId, tags });
+        try {
+          const { bytes, filename } = await withTransientRetry(() =>
+            downloadFromDrive({
+              fileId: item.id,
+              accessToken: googleAccessToken,
+            }),
+          );
+          const resolvedName = filename || item.name;
+          if (!openedFirst) {
+            openedFirst = true;
+            await withTransientRetry(() =>
+              onOpenFirstFile({ bytes, filename: resolvedName, workspaceId, tags }),
+            );
+          } else {
+            await withTransientRetry(() =>
+              persistAdditionalFile({ bytes, filename: resolvedName, workspaceId, tags }),
+            );
+          }
+          succeeded += 1;
+        } catch (err) {
+          failed += 1;
+          lastError = err;
+        } finally {
+          completed += 1;
         }
       }
-      const doneMsg =
-        targets.length > 1
-          ? t("ug.gdriveDialog.importedMany", { count: targets.length })
-          : t("ug.gdriveDialog.importedOne");
-      setStatusWithWorkspaceLink(doneMsg, workspaceId);
+    };
+
+    try {
+      const workers = Array.from(
+        { length: Math.min(BATCH_CONCURRENCY, targets.length) },
+        () => worker(),
+      );
+      await Promise.all(workers);
+
+      if (succeeded === 0) {
+        setStatus(friendlyImportError(lastError, "ug.gdriveDialog.failed"), "#c73532");
+      } else if (failed > 0) {
+        setStatusWithWorkspaceLink(
+          t("ug.gdriveDialog.importedPartial", {
+            succeeded,
+            total: targets.length,
+            failed,
+          }),
+          workspaceId,
+        );
+      } else {
+        const doneMsg =
+          succeeded > 1
+            ? t("ug.gdriveDialog.importedMany", { count: succeeded })
+            : t("ug.gdriveDialog.importedOne");
+        setStatusWithWorkspaceLink(doneMsg, workspaceId);
+      }
       selectedIds = new Set();
       updateSelectionUi();
-    } catch (err) {
-      setStatus(err?.message || t("ug.gdriveDialog.failed"), "#c73532");
     } finally {
       submitBtn.disabled = false;
       updateSelectionUi();
@@ -431,15 +516,17 @@ export function wireGoogleDrivePicker({
     submitBtn.disabled = true;
     setStatus(t("ug.gdriveDialog.importing"), "#5c6b63");
     try {
-      const { bytes, filename } = await downloadFromDrive({
-        url: rawUrl,
-        accessToken: googleAccessToken || undefined,
-      });
+      const { bytes, filename } = await withTransientRetry(() =>
+        downloadFromDrive({
+          url: rawUrl,
+          accessToken: googleAccessToken || undefined,
+        }),
+      );
       await onOpenFirstFile({ bytes, filename, workspaceId, tags });
       urlInput.value = "";
       setStatusWithWorkspaceLink(t("ug.gdriveDialog.importedOne"), workspaceId);
     } catch (err) {
-      setStatus(err?.message || t("ug.gdriveDialog.failed"), "#c73532");
+      setStatus(friendlyImportError(err, "ug.gdriveDialog.failed"), "#c73532");
     } finally {
       submitBtn.disabled = false;
     }
