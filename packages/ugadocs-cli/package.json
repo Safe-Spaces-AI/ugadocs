@@ -1,0 +1,21 @@
+{
+  "name": "ugadocs",
+  "version": "0.1.0",
+  "description": "Official UgaDocs CLI, MCP stdio bridge, and Code Mode runner",
+  "type": "module",
+  "license": "Apache-2.0",
+  "bin": {
+    "ugadocs": "./bin/ugadocs.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
