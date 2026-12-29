@@ -122,7 +122,7 @@ describe("Peak usage, concurrency, and resilience stress tests", () => {
         body: JSON.stringify({ fileId, accessToken: "ya29.test-token" }),
       });
       const res = await handleGoogleDriveImportRequest(req, {
-        authorize: async () => ({ ok: true }),
+        authorize: async () => ({ ok: true, rateHeaders: {} }),
         fetchFn: mockFetch,
       });
       if (!res.ok) {
