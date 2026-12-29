@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: Apache-2.0
+// Google Drive / Google Docs import helper with strict URL/ID validation (SSRF-safe)
+// and direct binary streaming without Base64 buffering.
+
+export const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
+export const DEFAULT_MAX_IMPORT_BYTES = 25 * 1024 * 1024; // 25 MiB
+
+const DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,128}$/;
+const DOCS_PATH_RE = /^\/document\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,128})(?:\/|$)/;
+const DRIVE_FILE_PATH_RE = /^\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,128})(?:\/|$)/;
+
+export type GoogleDriveSourceKind = "google-doc" | "drive-file";
+
+export interface ParsedGoogleDriveTarget {
+  kind: GoogleDriveSourceKind;
+  fileId: string;
+}
+
+export interface GoogleDriveImportOptions {
+  accessToken?: string;
+  fetchFn?: typeof fetch;
+  maxBytes?: number;
+}
+
+export type GoogleDriveImportResult =
+  | {
+      ok: true;
+      status: 200;
+      body: ReadableStream<Uint8Array> | null;
+      contentType: string;
+      filename: string;
+      fileId: string;
+      sourceKind: GoogleDriveSourceKind;
+    }
+  | {
+      ok: false;
+      status: 400 | 403 | 404 | 413 | 502;
+      code: string;
+      message: string;
+    };
+
+/**
+ * Strictly parses a Google Docs / Google Drive URL or bare Drive file ID.
+ * Rejects arbitrary hosts, non-HTTPS schemes, credentials, custom ports, and
+ * path traversal to prevent SSRF.
+ */
+export function parseGoogleDriveInput(raw: string): ParsedGoogleDriveTarget | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+
+  // Bare Drive file ID
+  if (DRIVE_ID_RE.test(trimmed)) {
+    return { kind: "drive-file", fileId: trimmed };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password || parsed.port) return null;
+
+  const host = parsed.hostname.toLowerCase();
+  if (host === "docs.google.com") {
+    const match = DOCS_PATH_RE.exec(parsed.pathname);
+    if (!match?.[1]) return null;
+    return { kind: "google-doc", fileId: match[1] };
+  }
+
+  if (host === "drive.google.com") {
+    const fileMatch = DRIVE_FILE_PATH_RE.exec(parsed.pathname);
+    if (fileMatch?.[1]) {
+      return { kind: "drive-file", fileId: fileMatch[1] };
+    }
+    if (parsed.pathname === "/open" || parsed.pathname === "/open/") {
+      const id = parsed.searchParams.get("id")?.trim() || "";
+      if (DRIVE_ID_RE.test(id)) {
+        return { kind: "drive-file", fileId: id };
+      }
+    }
+  }
+
+  return null;
+}
+
+function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null;
+  const starMatch = /filename\*\s*=\s*UTF-8''([^;\r\n]+)/i.exec(header);
+  if (starMatch?.[1]) {
+    try {
+      return decodeURIComponent(starMatch[1].trim());
+    } catch {
+      return starMatch[1].trim();
+    }
+  }
+  const quotedMatch = /filename\s*=\s*"([^"\r\n]+)"/i.exec(header);
+  if (quotedMatch?.[1]) return quotedMatch[1].trim();
+  const bareMatch = /filename\s*=\s*([^;\r\n]+)/i.exec(header);
+  if (bareMatch?.[1]) return bareMatch[1].trim();
+  return null;
+}
+
+function sanitizeFilename(name: string, fallback: string): string {
+  const cleaned = name.replace(/[\\/:*?"<>|\r\n]+/g, "_").trim();
+  return cleaned || fallback;
+}
+
+/**
+ * Fetches a Google Doc (exported as DOCX) or Google Drive file as a direct
+ * binary stream. Supports both public/shared links and private files via an
+ * optional Google OAuth 2.0 access token.
+ */
+export async function fetchGoogleDriveDocument(
+  target: ParsedGoogleDriveTarget,
+  options: GoogleDriveImportOptions = {},
+): Promise<GoogleDriveImportResult> {
+  const fetchFn = options.fetchFn ?? fetch;
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_IMPORT_BYTES;
+  const token = options.accessToken?.trim() || "";
+  const encodedId = encodeURIComponent(target.fileId);
+
+  let upstreamUrl: string;
+  const headers: Record<string, string> = {
+    Accept: `${DOCX_MIME}, application/octet-stream, */*`,
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    if (target.kind === "google-doc") {
+      upstreamUrl = `https://www.googleapis.com/drive/v3/files/${encodedId}/export?mimeType=${encodeURIComponent(DOCX_MIME)}`;
+    } else {
+      upstreamUrl = `https://www.googleapis.com/drive/v3/files/${encodedId}?alt=media`;
+    }
+  } else if (target.kind === "google-doc") {
+    upstreamUrl = `https://docs.google.com/document/d/${encodedId}/export?format=docx`;
+  } else {
+    upstreamUrl = `https://drive.google.com/uc?export=download&id=${encodedId}`;
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetchFn(upstreamUrl, {
+      method: "GET",
+      headers,
+      redirect: "follow",
+    });
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      code: "gdrive_fetch_failed",
+      message: "Could not reach Google Drive.",
+    };
+  }
+
+  // If a private Google Doc was referenced via drive.google.com/file/d/<id>,
+  // Drive API v3 returns 403 fileNotDownloadable for ?alt=media; retry via /export.
+  if (token && target.kind === "drive-file" && upstream.status === 403) {
+    const errText = await upstream.text().catch(() => "");
+    if (errText.includes("fileNotDownloadable")) {
+      const exportUrl = `https://www.googleapis.com/drive/v3/files/${encodedId}/export?mimeType=${encodeURIComponent(DOCX_MIME)}`;
+      try {
+        upstream = await fetchFn(exportUrl, {
+          method: "GET",
+          headers,
+          redirect: "follow",
+        });
+      } catch {
+        return {
+          ok: false,
+          status: 502,
+          code: "gdrive_fetch_failed",
+          message: "Could not export Google Doc from Google Drive.",
+        };
+      }
+    } else {
+      return {
+        ok: false,
+        status: 403,
+        code: "gdrive_access_denied",
+        message: "Google Drive denied access to this file.",
+      };
+    }
+  }
+
+  if (!upstream.ok) {
+    if (upstream.status === 401 || upstream.status === 403) {
+      return {
+        ok: false,
+        status: 403,
+        code: "gdrive_access_denied",
+        message: "Google Drive denied access. Share the file or provide a Google OAuth token.",
+      };
+    }
+    if (upstream.status === 404) {
+      return {
+        ok: false,
+        status: 404,
+        code: "gdrive_not_found",
+        message: "Google Drive file not found.",
+      };
+    }
+    return {
+      ok: false,
+      status: 502,
+      code: "gdrive_upstream_error",
+      message: `Google Drive returned HTTP ${upstream.status}.`,
+    };
+  }
+
+  const contentType = (upstream.headers.get("Content-Type") || "").split(";")[0]?.trim().toLowerCase() || "";
+  if (contentType === "text/html") {
+    return {
+      ok: false,
+      status: 403,
+      code: "gdrive_auth_required",
+      message: "This Google Drive file is not publicly accessible. Share it as 'Anyone with the link' or sign in with Google.",
+    };
+  }
+
+  const contentLengthHeader = upstream.headers.get("Content-Length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        code: "file_too_large",
+        message: `Imported file exceeds the ${Math.round(maxBytes / (1024 * 1024))} MB limit.`,
+      };
+    }
+  }
+
+  const fallbackName =
+    target.kind === "google-doc"
+      ? `google-doc-${target.fileId.slice(0, 8)}.docx`
+      : `drive-file-${target.fileId.slice(0, 8)}.docx`;
+  const rawName = parseContentDispositionFilename(upstream.headers.get("Content-Disposition"));
+  const filename = sanitizeFilename(rawName || fallbackName, fallbackName);
+
+  return {
+    ok: true,
+    status: 200,
+    body: upstream.body,
+    contentType: contentType || DOCX_MIME,
+    filename,
+    fileId: target.fileId,
+    sourceKind: target.kind,
+  };
+}

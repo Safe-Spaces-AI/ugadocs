@@ -363,6 +363,7 @@
           </div>
           <span class="ug-hdr-sep" aria-hidden="true"></span>
           <button data-i18n-title="ug.import.title" id="ugImportBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Import document (.docx, .odt, .rtf, .pdf, .md, .html, .txt, .json)"><span class="ms" aria-hidden="true" style="font-size:15px;">upload_file</span><span data-i18n="ug.import.label">Import</span></button>
+          <button data-i18n-title="ug.gdrive.title" id="ugGdriveImportBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Import from Google Drive"><span class="ms" aria-hidden="true" style="font-size:15px;">add_to_drive</span><span data-i18n="ug.gdrive.label">Google Drive</span></button>
           <input id="ugImportFileInput" type="file" accept=".docx,.odt,.rtf,.pdf,.md,.markdown,.html,.htm,.txt,.json,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,text/rtf,application/pdf,text/markdown,text/html,text/plain,application/json" hidden />
           <button data-i18n-title="ug.export.title" id="ugExportBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Export document in multiple formats"><span class="ms" aria-hidden="true" style="font-size:15px;">download</span><span data-i18n="ug.export.label">Export</span></button>
           <button data-i18n-title="ug.cloudSave.title" id="ugCloudSaveBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Save to UgaDocs Cloud (auto-saves every 15s)" hidden><span class="ms" aria-hidden="true" style="font-size:15px;">cloud_done</span><span data-i18n="ug.cloudSave.saved" id="ugCloudSaveLabel">Saved</span></button>
@@ -5299,6 +5300,21 @@
           <button data-i18n="ug.exportDialog.json" type="button" data-ug-export="json" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">OpenDoc JSON (.json)</button>
         </div>
         <div id="ugExportStatus" aria-live="polite" style="margin-top:12px;font-size:12.5px;color:#176b45;min-height:18px;"></div>
+      </div>
+    </dialog>
+    <dialog id="ugGdriveDialog" style="border:1px solid #dfe6e2;border-radius:14px;padding:0;width:min(460px,calc(100% - 28px));box-shadow:0 20px 55px rgba(17,25,21,0.22);font-family:Inter,system-ui,sans-serif;color:#111915;">
+      <div style="padding:18px 22px;border-bottom:1px solid #eef2f0;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <strong data-i18n="ug.gdriveDialog.title" style="font-size:16px;">Import from Google Drive</strong>
+        <button data-i18n-label="ug.gdriveDialog.close" id="ugGdriveClose" type="button" aria-label="Close" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:#5c6b63;line-height:1;">×</button>
+      </div>
+      <div style="padding:18px 22px;">
+        <p data-i18n="ug.gdriveDialog.intro" style="margin:0 0 14px;font-size:13px;color:#5c6b63;">Paste a Google Docs or Google Drive link, or a Drive file ID.</p>
+        <label data-i18n="ug.gdriveDialog.urlLabel" for="ugGdriveUrl" style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">Google Drive URL or File ID</label>
+        <input data-i18n-placeholder="ug.gdriveDialog.urlPlaceholder" id="ugGdriveUrl" type="text" autocomplete="off" placeholder="https://docs.google.com/document/d/..." style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
+        <div id="ugGdriveStatus" aria-live="polite" style="margin-top:12px;font-size:12.5px;color:#176b45;min-height:18px;word-break:break-word;"></div>
+        <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
+          <button data-i18n="ug.gdriveDialog.submit" id="ugGdriveSubmit" type="button" style="padding:8px 16px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Import</button>
+        </div>
       </div>
     </dialog>
     <script type="module" src="./src/ugadocs_editor_shell.js"></script>

@@ -2885,4 +2885,7 @@ export const EN_STRINGS = Object.freeze({
   "reviewCard.showMore": "Show more",
   "reviewCard.draft": "Draft",
   "reviewCard.draftKept": "Comment kept as a draft",
+  "ug.gdriveDialog.empty": "Enter a Google Docs or Google Drive URL or file ID.",
+  "ug.gdriveDialog.importing": "Importing from Google Drive...",
+  "ug.gdriveDialog.failed": "Could not import from Google Drive.",
 });
