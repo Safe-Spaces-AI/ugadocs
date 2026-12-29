@@ -1734,7 +1734,7 @@ const EDITOR_KEYBOARD_PLATFORM = keyboardPlatform(navigator);
 // or a paragraph is the user's text, not our label.
 localizeShortcutGlyphs(document.body, EDITOR_KEYBOARD_PLATFORM);
 
-followVisualViewportKeyboard({ view: window, docEl: document, input: editorTextInputEl, viewport: document.getElementById("viewport"), hasDoc: () => !!doc, modalIsOpen, scrollCaretIntoView, positionEditorTextInput });
+followVisualViewportKeyboard({ view: window, docEl: document, input: editorTextInputEl, viewport: document.getElementById("viewport"), hasDoc: () => !!doc, modalIsOpen: () => modalIsOpen(), scrollCaretIntoView: () => scrollCaretIntoView(), positionEditorTextInput: () => positionEditorTextInput() });
 
 function focusEditorSurface() {
   // Never steal the keyboard from a modal. Repaints and deferred edit results
