@@ -383,6 +383,219 @@ export async function handleGoogleDriveImportRequest(
   });
 }
 
+export type GoogleDriveDocumentFormat = "markdown" | "text" | "html" | "opendoc-json" | "docx";
+
+export interface GoogleDriveSaveWorkspaceGateOk {
+  ok: true;
+  workspaceId: string;
+}
+
+export interface GoogleDriveSaveWorkspaceGateDenied {
+  ok: false;
+  response: Response;
+}
+
+export interface GoogleDriveSavedDocument {
+  id: string;
+  roomId: string;
+  title: string;
+  workspaceId: string;
+  tags: string[];
+  revision: number;
+}
+
+function inferDocumentFormat(filename: string, contentType: string): GoogleDriveDocumentFormat {
+  const lowerName = filename.toLowerCase();
+  const lowerType = contentType.toLowerCase();
+  if (lowerName.endsWith(".md") || lowerName.endsWith(".markdown") || lowerType === "text/markdown") {
+    return "markdown";
+  }
+  if (lowerName.endsWith(".html") || lowerName.endsWith(".htm") || lowerType === "text/html") {
+    return "html";
+  }
+  if (lowerName.endsWith(".txt") || lowerType === "text/plain") {
+    return "text";
+  }
+  if (lowerName.endsWith(".json") || lowerType === "application/json") {
+    return "opendoc-json";
+  }
+  return "docx";
+}
+
+function stripFileExtension(filename: string): string {
+  return (
+    filename.replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "").trim() || filename
+  );
+}
+
+async function readStreamWithLimit(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number,
+): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; code: "file_too_large" }> {
+  if (!body) return { ok: true, bytes: new Uint8Array(0) };
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, code: "file_too_large" };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: merged };
+}
+
+export async function handleGoogleDriveSaveRequest<TPrincipal = unknown>(
+  request: Request,
+  deps: {
+    authorize: () => Promise<
+      | (GoogleDriveAuthorizeResult & { principal?: TPrincipal })
+      | GoogleDriveAuthorizeDenied
+    >;
+    resolveWorkspace: (
+      workspaceId: string,
+      principal: TPrincipal,
+    ) => Promise<GoogleDriveSaveWorkspaceGateOk | GoogleDriveSaveWorkspaceGateDenied>;
+    createDocument: (input: {
+      workspaceId: string;
+      title: string;
+      contentBytes: Uint8Array;
+      format: GoogleDriveDocumentFormat;
+      tags: string[];
+      filename: string;
+      fileId: string;
+      principal: TPrincipal;
+    }) => Promise<GoogleDriveSavedDocument>;
+    fetchFn?: typeof fetch;
+    maxBytes?: number;
+  },
+): Promise<Response> {
+  const gate = await deps.authorize();
+  if (!gate.ok) return gate.response;
+
+  const body = (await request.json().catch(() => ({}))) as {
+    url?: string;
+    fileId?: string;
+    accessToken?: string;
+    workspaceId?: string;
+    folder?: string;
+    title?: string;
+  };
+
+  const requestedWorkspaceId =
+    typeof body.workspaceId === "string" && body.workspaceId.trim()
+      ? body.workspaceId.trim().slice(0, 100)
+      : (request.headers.get("X-Workspace-Id") || "default").trim().slice(0, 100) || "default";
+
+  const wsGate = await deps.resolveWorkspace(requestedWorkspaceId, gate.principal as TPrincipal);
+  if (!wsGate.ok) return wsGate.response;
+
+  const rawInput =
+    typeof body.url === "string" && body.url.trim()
+      ? body.url.trim()
+      : typeof body.fileId === "string"
+        ? body.fileId.trim()
+        : "";
+
+  const target = parseGoogleDriveInput(rawInput);
+  if (!target) {
+    return Response.json(
+      {
+        error: {
+          code: "invalid_gdrive_url",
+          message: "Provide a valid Google Docs or Google Drive URL or file ID.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
+  const accessToken =
+    typeof body.accessToken === "string" && body.accessToken.trim()
+      ? body.accessToken.trim()
+      : undefined;
+  const maxBytes = deps.maxBytes ?? DEFAULT_MAX_IMPORT_BYTES;
+
+  const result = await fetchGoogleDriveDocument(target, {
+    accessToken,
+    fetchFn: deps.fetchFn,
+    maxBytes,
+  });
+  if (!result.ok) {
+    return Response.json(
+      { error: { code: result.code, message: result.message } },
+      { status: result.status },
+    );
+  }
+
+  const read = await readStreamWithLimit(result.body, maxBytes);
+  if (!read.ok) {
+    return Response.json(
+      {
+        error: {
+          code: "file_too_large",
+          message: `Imported file exceeds the ${Math.round(maxBytes / (1024 * 1024))} MB limit.`,
+        },
+      },
+      { status: 413 },
+    );
+  }
+
+  const format = inferDocumentFormat(result.filename, result.contentType);
+  const title =
+    typeof body.title === "string" && body.title.trim()
+      ? body.title.trim().slice(0, 200)
+      : stripFileExtension(result.filename).slice(0, 200);
+  const folder = typeof body.folder === "string" ? body.folder.trim().slice(0, 64) : "";
+  const tags = folder ? [folder] : [];
+
+  const doc = await deps.createDocument({
+    workspaceId: wsGate.workspaceId,
+    title,
+    contentBytes: read.bytes,
+    format,
+    tags,
+    filename: result.filename,
+    fileId: result.fileId,
+    principal: gate.principal as TPrincipal,
+  });
+
+  const headers = new Headers({
+    "Cache-Control": "no-store",
+  });
+  for (const [k, v] of Object.entries(gate.rateHeaders)) headers.set(k, v);
+
+  return Response.json(
+    {
+      ok: true,
+      document: {
+        id: doc.id,
+        roomId: doc.roomId,
+        title: doc.title,
+        workspaceId: doc.workspaceId,
+        tags: doc.tags,
+        revision: doc.revision,
+      },
+    },
+    { status: 201, headers },
+  );
+}
+
 /**
  * Lists non-trashed supported document files from Google Drive API v3 using a
  * user's OAuth 2.0 access token.

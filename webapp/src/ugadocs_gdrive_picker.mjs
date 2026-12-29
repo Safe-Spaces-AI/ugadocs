@@ -11,7 +11,7 @@ import {
 const GSI_SCRIPT_URL = "https://accounts.google.com/gsi/client";
 const DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 const PER_FILE_IMPORT_TIMEOUT_MS = 60_000;
-const BATCH_CONCURRENCY = 2;
+const BATCH_CONCURRENCY = 4;
 const RETRY_BACKOFF_MS = 800;
 
 function isTransientImportError(err) {
@@ -79,27 +79,6 @@ function loadGoogleIdentityServices() {
     document.head.appendChild(script);
   });
   return gsiLoadPromise;
-}
-
-function bytesToBase64(bytes) {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
-function inferFormatFromFilename(filename) {
-  const lower = String(filename || "").toLowerCase();
-  if (lower.endsWith(".pdf")) return "pdf";
-  if (lower.endsWith(".odt")) return "odt";
-  if (lower.endsWith(".rtf")) return "rtf";
-  if (lower.endsWith(".md") || lower.endsWith(".markdown")) return "md";
-  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
-  if (lower.endsWith(".txt")) return "txt";
-  if (lower.endsWith(".json")) return "json";
-  return "docx";
 }
 
 function stripExtension(filename) {
@@ -546,35 +525,38 @@ export function wireGoogleDrivePicker({
     return { bytes, filename };
   };
 
-  const persistAdditionalFile = async ({ bytes, filename, workspaceId, tags }) => {
+  const saveFromDrive = async ({ url, fileId, accessToken, workspaceId, folder, title }) => {
     const wsId = workspaceId || (typeof getWorkspaceId === "function" ? getWorkspaceId() : "default") || "default";
     const res = await fetchWithTimeout(
-      `/api/v1/documents?workspaceId=${encodeURIComponent(wsId)}`,
+      "/api/v1/import/google-drive/save",
       {
         method: "POST",
         headers: buildHeaders(),
         credentials: "include",
         body: JSON.stringify({
-          title: stripExtension(filename),
-          format: inferFormatFromFilename(filename),
-          contentBase64: bytesToBase64(bytes),
-          ...(Array.isArray(tags) && tags.length ? { tags } : {}),
+          ...(url ? { url } : {}),
+          ...(fileId ? { fileId } : {}),
+          ...(accessToken ? { accessToken } : {}),
+          workspaceId: wsId,
+          ...(folder ? { folder } : {}),
+          ...(title ? { title } : {}),
         }),
       },
       PER_FILE_IMPORT_TIMEOUT_MS,
     );
+    const data = await res.json().catch(() => null);
     if (!res.ok) {
-      const errData = await res.json().catch(() => null);
-      const err = new Error(errData?.error?.message || t("ug.gdriveDialog.failed"));
+      const err = new Error(data?.error?.message || t("ug.gdriveDialog.failed"));
       err.status = res.status;
       throw err;
     }
+    return data?.document || null;
   };
 
   const runBatchImport = async () => {
     const selectedTargets = listedFiles.filter((f) => selectedIds.has(f.id));
     if (!selectedTargets.length || !googleAccessToken) return;
-    const { workspaceId, tags } = getSelectedDestination();
+    const { workspaceId, folder } = getSelectedDestination();
     const skipDups = shouldSkipDuplicates();
     const skippedCount = skipDups
       ? selectedTargets.filter((f) => duplicateById.has(String(f.id))).length
@@ -596,8 +578,8 @@ export function wireGoogleDrivePicker({
     let completed = 0;
     let succeeded = 0;
     let failed = 0;
-    let openedFirst = false;
     let lastError = null;
+    const savedDocs = [];
 
     const worker = async () => {
       while (nextIndex < targets.length) {
@@ -612,23 +594,16 @@ export function wireGoogleDrivePicker({
           "#5c6b63",
         );
         try {
-          const { bytes, filename } = await withTransientRetry(() =>
-            downloadFromDrive({
+          const doc = await withTransientRetry(() =>
+            saveFromDrive({
               fileId: item.id,
               accessToken: googleAccessToken,
+              workspaceId,
+              folder,
+              title: stripExtension(item.name),
             }),
           );
-          const resolvedName = filename || item.name;
-          if (!openedFirst) {
-            openedFirst = true;
-            await withTransientRetry(() =>
-              onOpenFirstFile({ bytes, filename: resolvedName, workspaceId, tags }),
-            );
-          } else {
-            await withTransientRetry(() =>
-              persistAdditionalFile({ bytes, filename: resolvedName, workspaceId, tags }),
-            );
-          }
+          if (doc) savedDocs.push(doc);
           succeeded += 1;
         } catch (err) {
           failed += 1;
@@ -669,6 +644,12 @@ export function wireGoogleDrivePicker({
             ? t("ug.gdriveDialog.importedMany", { count: succeeded })
             : t("ug.gdriveDialog.importedOne");
         setStatusWithWorkspaceLink(doneMsg + skippedSuffix, workspaceId);
+        if (succeeded === 1 && savedDocs[0]?.id && savedDocs[0]?.roomId) {
+          const doc = savedDocs[0];
+          const editorUrl = `/editor.html?document=${encodeURIComponent(doc.id)}&room=${encodeURIComponent(doc.roomId)}`;
+          window.location.assign(editorUrl);
+          return;
+        }
       }
       selectedIds = new Set();
       if (succeeded > 0) {

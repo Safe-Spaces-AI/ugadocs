@@ -8,6 +8,7 @@ import {
   handleGoogleDriveConfig,
   handleGoogleDriveImportRequest,
   handleGoogleDriveListRequest,
+  handleGoogleDriveSaveRequest,
   listGoogleDriveFiles,
   parseGoogleDriveInput,
 } from "../src/gdrive.ts";
@@ -335,6 +336,156 @@ describe("Google Drive file listing", () => {
         },
       ],
       nextPageToken: null,
+    });
+  });
+});
+
+describe("Direct edge-to-edge Google Drive save (POST /api/v1/import/google-drive/save)", () => {
+  it("rejects unauthenticated requests with 401", async () => {
+    const res = await handleGoogleDriveSaveRequest(
+      new Request("https://ugadocs.dev/api/v1/import/google-drive/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: "https://docs.google.com/document/d/1PublicDocId_1234567890/edit",
+          workspaceId: "ws_team",
+        }),
+      }),
+      {
+        authorize: async () => ({
+          ok: false,
+          response: Response.json(
+            { error: { code: "unauthorized", message: "Authentication required." } },
+            { status: 401 },
+          ),
+        }),
+        resolveWorkspace: async () => ({ ok: true, workspaceId: "ws_team" }),
+        createDocument: vi.fn(),
+      },
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects unauthorized workspace access with 403", async () => {
+    const createDocument = vi.fn();
+    const res = await handleGoogleDriveSaveRequest(
+      new Request("https://ugadocs.dev/api/v1/import/google-drive/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: "https://docs.google.com/document/d/1PublicDocId_1234567890/edit",
+          workspaceId: "ws_restricted",
+        }),
+      }),
+      {
+        authorize: async () => ({
+          ok: true,
+          rateHeaders: { "X-RateLimit-Remaining": "99" },
+          principal: { id: "user_1", name: "Viewer" },
+        }),
+        resolveWorkspace: async () => ({
+          ok: false,
+          response: Response.json(
+            { error: { code: "workspace_forbidden", message: "Editor role required." } },
+            { status: 403 },
+          ),
+        }),
+        createDocument,
+      },
+    );
+    expect(res.status).toBe(403);
+    expect(createDocument).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid Google Drive URL with 400", async () => {
+    const createDocument = vi.fn();
+    const res = await handleGoogleDriveSaveRequest(
+      new Request("https://ugadocs.dev/api/v1/import/google-drive/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: "https://evil.example.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+          workspaceId: "ws_team",
+        }),
+      }),
+      {
+        authorize: async () => ({
+          ok: true,
+          rateHeaders: { "X-RateLimit-Remaining": "99" },
+          principal: { id: "user_1", name: "Editor" },
+        }),
+        resolveWorkspace: async (wsId) => ({ ok: true, workspaceId: wsId }),
+        createDocument,
+      },
+    );
+    expect(res.status).toBe(400);
+    expect(createDocument).not.toHaveBeenCalled();
+  });
+
+  it("fetches bytes at the edge and persists directly with folder tag, returning 201", async () => {
+    const docxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x10, 0x20]);
+    const fetchMock = vi.fn(async () =>
+      new Response(docxBytes, {
+        status: 200,
+        headers: {
+          "Content-Type": DOCX_MIME,
+          "Content-Disposition": 'attachment; filename="Q4 Strategy.docx"',
+        },
+      }),
+    );
+
+    const createDocument = vi.fn(async (input) => {
+      expect(input.workspaceId).toBe("ws_team_resolved");
+      expect(input.title).toBe("Q4 Strategy");
+      expect(input.format).toBe("docx");
+      expect(input.tags).toEqual(["google-drive"]);
+      expect(Array.from(input.contentBytes)).toEqual(Array.from(docxBytes));
+      return {
+        id: "doc_edge_123",
+        roomId: "room_edge_456",
+        title: input.title,
+        workspaceId: input.workspaceId,
+        tags: input.tags,
+        revision: 1,
+      };
+    });
+
+    const res = await handleGoogleDriveSaveRequest(
+      new Request("https://ugadocs.dev/api/v1/import/google-drive/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileId: "1PrivateFileId_9876543210",
+          accessToken: "ya29.edge-save-token",
+          workspaceId: "ws_team",
+          folder: "google-drive",
+        }),
+      }),
+      {
+        authorize: async () => ({
+          ok: true,
+          rateHeaders: { "X-RateLimit-Remaining": "95" },
+          principal: { id: "user_1", name: "Editor" },
+        }),
+        resolveWorkspace: async () => ({ ok: true, workspaceId: "ws_team_resolved" }),
+        createDocument,
+        fetchFn: fetchMock as unknown as typeof fetch,
+      },
+    );
+
+    expect(res.status).toBe(201);
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("95");
+    expect(createDocument).toHaveBeenCalledTimes(1);
+    expect(await res.json()).toEqual({
+      ok: true,
+      document: {
+        id: "doc_edge_123",
+        roomId: "room_edge_456",
+        title: "Q4 Strategy",
+        workspaceId: "ws_team_resolved",
+        tags: ["google-drive"],
+        revision: 1,
+      },
     });
   });
 });

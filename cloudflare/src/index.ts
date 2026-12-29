@@ -67,6 +67,7 @@ import {
   handleGoogleDriveConfig,
   handleGoogleDriveImportRequest,
   handleGoogleDriveListRequest,
+  handleGoogleDriveSaveRequest,
 } from "./gdrive.ts";
 import { handleMcpRequest } from "./mcp.ts";
 import { buildOpenApiSpec } from "./openapi.ts";
@@ -4732,6 +4733,50 @@ app.get("/api/v1/import/google-drive/config", (c) => {
 app.post("/api/v1/import/google-drive/list", async (c) => {
   return handleGoogleDriveListRequest(c.req.raw, {
     authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
+  });
+});
+
+app.post("/api/v1/import/google-drive/save", async (c) => {
+  return handleGoogleDriveSaveRequest(c.req.raw, {
+    authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
+    resolveWorkspace: async (requestedWorkspaceId, principal) => {
+      const ws = requestedWorkspaceId || workspaceNameFrom(c);
+      const wsGate = await resolveWorkspaceGate(c.env, principal, ws, "editor");
+      if (!wsGate.ok) return wsGate;
+      return { ok: true, workspaceId: wsGate.gate.workspace.id };
+    },
+    createDocument: async ({ workspaceId, title, contentBytes, format, tags, principal }) => {
+      const doc = await documentsService(c.env).createDocument({
+        workspaceId,
+        title,
+        contentBytes,
+        format,
+        publicRole: null,
+        tags,
+        createdBy: principal.id,
+        actor: principal.name,
+      });
+      await broadcastBestEffort(c.env, workspaceId, { type: "document.created", document: doc });
+      await dispatchDocumentSync(
+        c.env,
+        {
+          workspaceId,
+          documentId: doc.id,
+          revision: doc.revision,
+          action: "upsert",
+          enqueuedAt: new Date().toISOString(),
+        },
+        c.executionCtx,
+      );
+      return {
+        id: doc.id,
+        roomId: doc.roomId,
+        title: doc.title,
+        workspaceId: doc.workspaceId,
+        tags: doc.tags,
+        revision: doc.revision,
+      };
+    },
   });
 });
 
