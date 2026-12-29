@@ -663,18 +663,36 @@ Start writing your document here.</textarea>
             <div class="card">
               <div class="card-head">
                 <h2><svg class="icon"><use href="#i-file-text"/></svg> Your Documents</h2>
-                <div class="search-wrap">
-                  <svg class="icon icon-sm"><use href="#i-search"/></svg>
-                  <input id="doc-search" type="search" placeholder="Search documents..." />
+                <div class="row-inline">
+                  <select id="doc-tag-filter" aria-label="Filter by folder or tag" style="width:auto;min-width:155px;">
+                    <option value="">All folders / tags</option>
+                  </select>
+                  <div class="search-wrap">
+                    <svg class="icon icon-sm"><use href="#i-search"/></svg>
+                    <input id="doc-search" type="search" placeholder="Search documents..." />
+                  </div>
                 </div>
+              </div>
+              <div id="organize-bar" hidden style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;background:var(--accent-soft);border:1px solid var(--line);border-radius:var(--radius-sm);">
+                <strong id="organize-count" style="font-size:0.82rem;color:var(--accent);margin-right:4px;">0 selected</strong>
+                <select id="organize-target-ws" aria-label="Target workspace" style="width:auto;min-width:170px;padding:6px 9px;font-size:0.82rem;"></select>
+                <input id="organize-folder" type="text" placeholder="Folder / tag (optional)" aria-label="Folder or tag" style="width:175px;padding:6px 9px;font-size:0.82rem;" />
+                <button class="btn primary sm" id="btn-organize-apply" type="button">Apply</button>
+                <button class="btn sm" id="btn-organize-clear" type="button">Clear</button>
               </div>
               <div class="table-wrap">
                 <table>
                   <thead>
-                    <tr><th>Document Name</th><th>Version</th><th>Last Updated</th><th>Actions</th></tr>
+                    <tr>
+                      <th style="width:36px;"><input type="checkbox" id="docs-select-all" aria-label="Select all documents" style="width:auto;cursor:pointer;" /></th>
+                      <th>Document Name</th>
+                      <th>Version</th>
+                      <th>Last Updated</th>
+                      <th>Actions</th>
+                    </tr>
                   </thead>
                   <tbody id="docs-tbody">
-                    <tr><td colspan="4" class="muted">Loading your documents...</td></tr>
+                    <tr><td colspan="5" class="muted">Loading your documents...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -834,6 +852,7 @@ Start writing your document here.</textarea>
       });
 
       let cachedDocs = [];
+      let selectedDocIds = new Set();
       let cachedInvites = [];
       let cachedActivity = [];
       let generation = 0;
@@ -846,6 +865,7 @@ Start writing your document here.</textarea>
         document.getElementById("team-connection").textContent = "Team workspace is not connected. ";
         generation++;
         cachedDocs = [];
+        selectedDocIds = new Set();
         cachedActivity = [];
         cachedInvites = [];
         isWorkspaceOwner = false;
@@ -1044,22 +1064,80 @@ Start writing your document here.</textarea>
         }
       });
 
+      function updateOrganizeBar() {
+        const bar = document.getElementById("organize-bar");
+        const countEl = document.getElementById("organize-count");
+        const selectAll = document.getElementById("docs-select-all");
+        const targetSelect = document.getElementById("organize-target-ws");
+        const count = selectedDocIds.size;
+        if (bar) bar.hidden = count === 0;
+        if (countEl) countEl.textContent = `${count} selected`;
+        if (targetSelect && currentWorkspaces.length) {
+          const prev = targetSelect.value;
+          targetSelect.replaceChildren();
+          for (const ws of currentWorkspaces) {
+            targetSelect.append(new Option(ws.name, ws.id));
+          }
+          targetSelect.value =
+            prev && currentWorkspaces.some((w) => w.id === prev) ? prev : sdk.workspaceId;
+        }
+        if (selectAll) {
+          const visibleBoxes = Array.from(document.querySelectorAll(".doc-select-cb"));
+          const checkedCount = visibleBoxes.filter((cb) => cb.checked).length;
+          selectAll.checked = visibleBoxes.length > 0 && checkedCount === visibleBoxes.length;
+          selectAll.indeterminate = checkedCount > 0 && checkedCount < visibleBoxes.length;
+        }
+      }
+
+      function populateTagFilter() {
+        const sel = document.getElementById("doc-tag-filter");
+        if (!sel) return;
+        const prev = sel.value;
+        const tags = new Set();
+        for (const d of cachedDocs) {
+          if (Array.isArray(d.tags)) {
+            for (const tag of d.tags) {
+              const clean = String(tag || "").trim();
+              if (clean) tags.add(clean);
+            }
+          }
+        }
+        sel.replaceChildren(new Option("All folders / tags", ""));
+        for (const tag of Array.from(tags).sort()) {
+          sel.append(new Option(tag, tag));
+        }
+        sel.value = prev && tags.has(prev) ? prev : "";
+      }
+
       function renderDocs(filter = "") {
         const tbody = document.getElementById("docs-tbody");
         const q = filter.trim().toLowerCase();
-        const rows = q ? cachedDocs.filter((d) => (d.title || "").toLowerCase().includes(q)) : cachedDocs;
+        const tagFilter = document.getElementById("doc-tag-filter")?.value || "";
+        let rows = cachedDocs;
+        if (tagFilter) {
+          rows = rows.filter((d) => Array.isArray(d.tags) && d.tags.includes(tagFilter));
+        }
+        if (q) {
+          rows = rows.filter((d) => (d.title || "").toLowerCase().includes(q));
+        }
         document.getElementById("kpi-docs").textContent = String(cachedDocs.length);
         document.getElementById("nav-count-docs").textContent = String(cachedDocs.length);
         if (!rows.length) {
           tbody.innerHTML = signedIn
-            ? '<tr><td colspan="4" class="muted">No documents here yet. Click "New Document" to start writing.</td></tr>'
-            : '<tr><td colspan="4" class="muted">Sign in to see your saved documents.</td></tr>';
+            ? '<tr><td colspan="5" class="muted">No documents match this filter. Click "New Document" to start writing.</td></tr>'
+            : '<tr><td colspan="5" class="muted">Sign in to see your saved documents.</td></tr>';
+          updateOrganizeBar();
           return;
         }
         tbody.innerHTML = rows
-          .map(
-            (d) => `<tr>
-              <td><strong>${esc(d.title)}</strong></td>
+          .map((d) => {
+            const tagPills = Array.isArray(d.tags) && d.tags.length
+              ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">${d.tags.map((tag) => `<span class="pill neutral">${esc(tag)}</span>`).join("")}</div>`
+              : "";
+            const checked = selectedDocIds.has(d.id) ? " checked" : "";
+            return `<tr>
+              <td><input type="checkbox" class="doc-select-cb" data-doc-id="${esc(d.id)}" aria-label="Select ${esc(d.title)}" style="width:auto;cursor:pointer;"${checked} /></td>
+              <td><strong>${esc(d.title)}</strong>${tagPills}</td>
               <td>Version ${esc(d.revision ?? 1)}</td>
               <td class="muted">${esc(fmtTime(d.updatedAt || d.createdAt))}</td>
               <td>
@@ -1073,9 +1151,19 @@ Start writing your document here.</textarea>
                   </button>
                 </div>
               </td>
-            </tr>`,
-          )
+            </tr>`;
+          })
           .join("");
+
+        tbody.querySelectorAll(".doc-select-cb").forEach((cb) => {
+          cb.addEventListener("change", () => {
+            const id = cb.dataset.docId;
+            if (!id) return;
+            if (cb.checked) selectedDocIds.add(id);
+            else selectedDocIds.delete(id);
+            updateOrganizeBar();
+          });
+        });
 
         tbody.querySelectorAll("[data-views-doc]").forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -1091,6 +1179,7 @@ Start writing your document here.</textarea>
             if (!confirm("Delete this document?")) return;
             try {
               await sdk.documents.delete(btn.dataset.delDoc);
+              selectedDocIds.delete(btn.dataset.delDoc);
               toast("Document deleted.", "ok");
               loadWorkspaceData();
             } catch (err) {
@@ -1098,8 +1187,74 @@ Start writing your document here.</textarea>
             }
           });
         });
+        updateOrganizeBar();
       }
       document.getElementById("doc-search").addEventListener("input", (e) => renderDocs(e.target.value));
+      document.getElementById("doc-tag-filter")?.addEventListener("change", () => {
+        renderDocs(document.getElementById("doc-search").value);
+      });
+      document.getElementById("docs-select-all")?.addEventListener("change", (e) => {
+        const checked = e.target.checked;
+        document.querySelectorAll(".doc-select-cb").forEach((cb) => {
+          cb.checked = checked;
+          const id = cb.dataset.docId;
+          if (!id) return;
+          if (checked) selectedDocIds.add(id);
+          else selectedDocIds.delete(id);
+        });
+        updateOrganizeBar();
+      });
+      document.getElementById("btn-organize-clear")?.addEventListener("click", () => {
+        selectedDocIds.clear();
+        renderDocs(document.getElementById("doc-search").value);
+      });
+      document.getElementById("btn-organize-apply")?.addEventListener("click", async () => {
+        const documentIds = Array.from(selectedDocIds);
+        if (!documentIds.length) return;
+        const targetWorkspaceId = document.getElementById("organize-target-ws")?.value || "";
+        const folder = document.getElementById("organize-folder")?.value.trim() || "";
+        if (!targetWorkspaceId && !folder) {
+          toast("Choose a target workspace or enter a folder/tag.", "error");
+          return;
+        }
+        const applyBtn = document.getElementById("btn-organize-apply");
+        if (applyBtn) applyBtn.disabled = true;
+        try {
+          const headers = { "Content-Type": "application/json" };
+          if (sdk.apiKey) headers.Authorization = "Bearer " + sdk.apiKey;
+          const res = await fetch("/api/v1/documents/organize", {
+            method: "POST",
+            credentials: "same-origin",
+            headers,
+            body: JSON.stringify({
+              documentIds,
+              ...(targetWorkspaceId ? { targetWorkspaceId } : {}),
+              ...(folder ? { folder } : {}),
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data?.error?.message || "Could not organize selected documents.");
+          }
+          const okCount = Array.isArray(data.updated) ? data.updated.length : 0;
+          const failCount = Array.isArray(data.failed) ? data.failed.length : 0;
+          selectedDocIds.clear();
+          const folderEl = document.getElementById("organize-folder");
+          if (folderEl) folderEl.value = "";
+          if (failCount > 0 && okCount === 0) {
+            toast(data.failed[0]?.error || "Could not organize selected documents.", "error");
+          } else if (failCount > 0) {
+            toast(`Organized ${okCount} document(s); ${failCount} failed.`, "error");
+          } else {
+            toast(`Organized ${okCount} document(s).`, "ok");
+          }
+          await loadDocs();
+        } catch (err) {
+          toast(err.message || "Could not organize selected documents.", "error");
+        } finally {
+          if (applyBtn) applyBtn.disabled = false;
+        }
+      });
 
       function renderInvites() {
         const filter = document.getElementById("invite-status-filter").value;
@@ -1222,6 +1377,7 @@ Start writing your document here.</textarea>
           const res = await sdk.documents.list();
           if (epoch !== generation) return;
           cachedDocs = res.documents || [];
+          populateTagFilter();
           renderDocs(document.getElementById("doc-search").value);
         } catch {
           if (epoch !== generation) return;
@@ -1388,11 +1544,12 @@ Start writing your document here.</textarea>
             } catch { /* Storage may be disabled. */ }
             const url = new URL(location.href);
             const joined = url.searchParams.get("joined");
+            const wsParam = url.searchParams.get("workspace");
             if (joined) {
               url.searchParams.delete("joined");
               history.replaceState(null, "", url);
             }
-            const preferred = requested || joined || recentIds[0];
+            const preferred = requested || wsParam || joined || recentIds[0];
             const active = allowed.find(ws => ws.id === preferred) || allowed.find(ws => ws.kind === "personal") || allowed[0];
             if (preferred && preferred !== active.id) toast("Workspace unavailable. Showing " + active.name, "error");
             sdk.workspaceId = active.id;

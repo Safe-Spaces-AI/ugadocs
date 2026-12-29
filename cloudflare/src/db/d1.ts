@@ -1461,6 +1461,7 @@ export class D1Store {
   async updateDocument(
     id: string,
     patch: {
+      workspaceId?: string;
       title?: string;
       format?: string;
       revision?: number;
@@ -1483,10 +1484,11 @@ export class D1Store {
     const nextRevision = patch.revision ?? existing.revision;
     const res = await this.stmt(
       `UPDATE documents
-          SET title = ?, format = ?, revision = ?, r2_key = ?, content_type = ?, size_bytes = ?,
+          SET workspace_id = ?, title = ?, format = ?, revision = ?, r2_key = ?, content_type = ?, size_bytes = ?,
               public_role = ?, tags_json = ?, fields_json = ?, metadata_json = ?, checksum_sha256 = ?,
               metadata_revision = metadata_revision + 1, updated_at = ?
         WHERE id = ? AND revision = ? AND deleted_at IS NULL`,
+      patch.workspaceId ?? existing.workspace_id,
       patch.title ?? existing.title,
       patch.format ?? existing.format,
       nextRevision,

@@ -3158,6 +3158,167 @@ app.post("/api/v1/documents", async (c) => {
   );
 });
 
+app.post("/api/v1/documents/organize", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    documentIds?: unknown;
+    targetWorkspaceId?: unknown;
+    folder?: unknown;
+  };
+  if (!Array.isArray(body.documentIds) || body.documentIds.length === 0) {
+    return c.json(
+      { error: { code: "invalid_payload", message: "documentIds must be a non-empty array." } },
+      400,
+    );
+  }
+  const uniqueIds = Array.from(
+    new Set(
+      body.documentIds
+        .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+        .map((id) => id.trim()),
+    ),
+  );
+  if (uniqueIds.length === 0) {
+    return c.json(
+      { error: { code: "invalid_payload", message: "documentIds must contain at least one valid ID." } },
+      400,
+    );
+  }
+  if (uniqueIds.length > 50) {
+    return c.json(
+      { error: { code: "batch_limit_exceeded", message: "Maximum 50 documents per organize batch." } },
+      400,
+    );
+  }
+
+  const rawTargetWs =
+    typeof body.targetWorkspaceId === "string" && body.targetWorkspaceId.trim()
+      ? body.targetWorkspaceId.trim()
+      : null;
+  const hasFolder = typeof body.folder === "string";
+  const cleanFolder = hasFolder ? body.folder.trim().slice(0, 64) : null;
+
+  if (!rawTargetWs && !cleanFolder) {
+    return c.json(
+      { error: { code: "invalid_payload", message: "Specify targetWorkspaceId or folder." } },
+      400,
+    );
+  }
+
+  let resolvedTargetWsId: string | null = null;
+  if (rawTargetWs) {
+    const wsGate = await resolveWorkspaceGate(c.env, gate.principal, rawTargetWs, "editor");
+    if (!wsGate.ok) return wsGate.response;
+    resolvedTargetWsId = wsGate.gate.workspace.id;
+  }
+
+  const db = store(c.env);
+  const updated: Array<{ id: string; workspaceId: string; tags: string[] }> = [];
+  const failed: Array<{ id: string; status: number; error: string }> = [];
+
+  for (const docId of uniqueIds) {
+    const docGate = await resolveDocumentGate(c.env, gate.principal, docId, "editor");
+    if (!docGate.ok) {
+      failed.push({
+        id: docId,
+        status: docGate.response.status,
+        error: docGate.response.status === 403 ? "Forbidden" : "Document not found",
+      });
+      continue;
+    }
+    const existing = docGate.document;
+    let existingTags: string[] = [];
+    try {
+      const parsed = JSON.parse(existing.tags_json);
+      if (Array.isArray(parsed)) {
+        existingTags = parsed.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
+      }
+    } catch {
+      existingTags = [];
+    }
+    const nextTags = cleanFolder
+      ? [...existingTags.filter((t) => t !== cleanFolder), cleanFolder]
+      : existingTags;
+
+    const movingWorkspace = Boolean(resolvedTargetWsId && resolvedTargetWsId !== existing.workspace_id);
+    let nextR2Key = existing.r2_key;
+
+    if (movingWorkspace && existing.r2_key && existing.r2_key.startsWith("sealed/v1/")) {
+      const keyring = documentKeyring(c.env);
+      if (!keyring || !c.env.UGADOCS_R2) {
+        failed.push({
+          id: docId,
+          status: 409,
+          error: "Cannot move sealed document without active document keyring and storage.",
+        });
+        continue;
+      }
+      try {
+        const obj = await c.env.UGADOCS_R2.get(existing.r2_key);
+        if (!obj) {
+          failed.push({
+            id: docId,
+            status: 409,
+            error: "Sealed document body not found in storage.",
+          });
+          continue;
+        }
+        const plaintext = await openBody(
+          keyring,
+          existing.workspace_id,
+          existing.r2_key,
+          new Uint8Array(await obj.arrayBuffer()),
+        );
+        const logicalPath = `${resolvedTargetWsId}/${docId}/r${existing.revision}`;
+        const resealed = await sealBody(keyring, resolvedTargetWsId!, logicalPath, plaintext);
+        await c.env.UGADOCS_R2.put(resealed.objectKey, resealed.bytes, {
+          httpMetadata: { contentType: "application/octet-stream" },
+        });
+        nextR2Key = resealed.objectKey;
+      } catch {
+        failed.push({
+          id: docId,
+          status: 409,
+          error: "Failed to re-seal document for target workspace.",
+        });
+        continue;
+      }
+    }
+
+    const row = await db.updateDocument(docId, {
+      workspaceId: movingWorkspace ? resolvedTargetWsId! : undefined,
+      r2Key: nextR2Key,
+      tags: nextTags,
+    });
+    if (!row) {
+      failed.push({ id: docId, status: 409, error: "Document update conflict." });
+      continue;
+    }
+
+    await db
+      .recordAudit({
+        workspaceId: row.workspace_id,
+        documentId: row.id,
+        actorUserId: gate.principal.kind === "user" ? gate.principal.id : null,
+        actorLabel: gate.principal.name,
+        action: "document.organized",
+        detail: {
+          movedFromWorkspaceId: movingWorkspace ? existing.workspace_id : null,
+          targetWorkspaceId: row.workspace_id,
+          folder: cleanFolder,
+        },
+        ip: clientIp(c.req.raw),
+      })
+      .catch(() => undefined);
+
+    updated.push({ id: row.id, workspaceId: row.workspace_id, tags: nextTags });
+  }
+
+  const allConflict = updated.length === 0 && failed.length > 0 && failed.every((f) => f.status === 409);
+  return c.json({ updated, failed }, allConflict ? 409 : 200);
+});
+
 app.get("/api/v1/documents/:id", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;

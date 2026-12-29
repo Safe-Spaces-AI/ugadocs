@@ -9,14 +9,14 @@ import { wireGoogleDrivePicker } from "./ugadocs_gdrive_picker.mjs";
 
 let activeCloudAuth = null;
 
-async function persistUgadocsDocument({ authHeaders, meData, force = false } = {}) {
+async function persistUgadocsDocument({ authHeaders, meData, force = false, workspaceId = "", tags = undefined } = {}) {
   const api = window.__ugadocsEditorApi;
   if (!api || !api.isLoaded()) throw new Error("Document is still loading.");
   const titleEl = document.getElementById("docTitle");
   const title = (titleEl && titleEl.value && titleEl.value.trim()) || "Untitled Document";
   const params = new URLSearchParams(window.location.search);
   const docId = params.get("document") || "";
-  const wsId = meData?.workspaces?.[0]?.id || "default";
+  const wsId = workspaceId || meData?.workspaces?.[0]?.id || "default";
 
   const result = await saveDocumentToCloud({
     api,
@@ -25,6 +25,7 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
     baseRevision: window.__ugadocsCloudRevision,
     authHeaders,
     workspaceId: wsId,
+    tags,
   });
 
   if (!result.ok) return result;
@@ -550,7 +551,8 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
       return {};
     },
     getWorkspaceId: () => activeCloudAuth?.meData?.workspaces?.[0]?.id || "default",
-    onOpenFirstFile: async ({ bytes, filename }) => {
+    getWorkspaces: () => activeCloudAuth?.meData?.workspaces || [],
+    onOpenFirstFile: async ({ bytes, filename, workspaceId, tags }) => {
       const saveLbl = document.getElementById("ugCloudSaveLabel");
       await runWhenReady(async (api) => {
         await importDocumentAsDocx({
@@ -569,6 +571,8 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
                   authHeaders: activeCloudAuth.authHeaders,
                   meData: activeCloudAuth.meData,
                   force: true,
+                  workspaceId,
+                  tags,
                 });
                 if (saveLbl && saved?.ok) saveLbl.textContent = t("ug.cloudSave.saved");
                 return saved;

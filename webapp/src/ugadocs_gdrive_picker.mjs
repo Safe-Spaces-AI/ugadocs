@@ -69,6 +69,7 @@ export function wireGoogleDrivePicker({
   fetchWithTimeout,
   getAuthHeaders,
   getWorkspaceId,
+  getWorkspaces,
   onOpenFirstFile,
 }) {
   const openBtn = document.getElementById("ugGdriveImportBtn");
@@ -77,6 +78,8 @@ export function wireGoogleDrivePicker({
   const urlInput = document.getElementById("ugGdriveUrl");
   const submitBtn = document.getElementById("ugGdriveSubmit");
   const statusEl = document.getElementById("ugGdriveStatus");
+  const workspaceSelect = document.getElementById("ugGdriveWorkspace");
+  const folderInput = document.getElementById("ugGdriveFolder");
 
   const accountBtn = document.getElementById("ugGdriveAccountBtn");
   const accountHint = document.getElementById("ugGdriveAccountHint");
@@ -100,6 +103,64 @@ export function wireGoogleDrivePicker({
     if (!statusEl) return;
     statusEl.style.color = color;
     statusEl.textContent = text;
+  };
+
+  const setStatusWithWorkspaceLink = (text, workspaceId) => {
+    if (!statusEl) return;
+    statusEl.style.color = "#176b45";
+    statusEl.textContent = "";
+    const msg = document.createElement("span");
+    msg.textContent = text + " ";
+    const link = document.createElement("a");
+    link.href = `/workspace.html?workspace=${encodeURIComponent(workspaceId || "default")}`;
+    link.textContent = t("ug.gdriveDialog.openInWorkspace");
+    link.style.color = "#176b45";
+    link.style.fontWeight = "600";
+    link.style.textDecoration = "underline";
+    statusEl.appendChild(msg);
+    statusEl.appendChild(link);
+  };
+
+  const getSelectedDestination = () => {
+    const wsId =
+      (workspaceSelect && workspaceSelect.value) ||
+      (typeof getWorkspaceId === "function" ? getWorkspaceId() : "default") ||
+      "default";
+    const folder = folderInput ? folderInput.value.trim().slice(0, 64) : "";
+    const tags = folder ? [folder] : [];
+    return { workspaceId: wsId, folder, tags };
+  };
+
+  const populateWorkspaces = async () => {
+    if (!workspaceSelect) return;
+    let list = typeof getWorkspaces === "function" ? getWorkspaces() : [];
+    if (!Array.isArray(list) || !list.length) {
+      try {
+        const res = await fetchWithTimeout(
+          "/api/auth/me",
+          { method: "GET", headers: buildHeaders(), credentials: "include" },
+          8000,
+        );
+        if (res.ok) {
+          const me = await res.json().catch(() => null);
+          if (Array.isArray(me?.workspaces)) list = me.workspaces;
+        }
+      } catch {
+        // Keep default fallback option.
+      }
+    }
+    if (!Array.isArray(list) || !list.length) return;
+    const prev = workspaceSelect.value;
+    workspaceSelect.replaceChildren();
+    for (const ws of list) {
+      const opt = document.createElement("option");
+      opt.value = ws.id;
+      opt.textContent = ws.name || ws.id;
+      workspaceSelect.appendChild(opt);
+    }
+    if (prev && list.some((w) => w.id === prev)) {
+      workspaceSelect.value = prev;
+    }
   };
 
   const buildHeaders = () => {
@@ -294,10 +355,10 @@ export function wireGoogleDrivePicker({
     return { bytes, filename };
   };
 
-  const persistAdditionalFile = async ({ bytes, filename }) => {
-    const wsId = typeof getWorkspaceId === "function" ? getWorkspaceId() : "default";
+  const persistAdditionalFile = async ({ bytes, filename, workspaceId, tags }) => {
+    const wsId = workspaceId || (typeof getWorkspaceId === "function" ? getWorkspaceId() : "default") || "default";
     const res = await fetchWithTimeout(
-      `/api/v1/documents?workspaceId=${encodeURIComponent(wsId || "default")}`,
+      `/api/v1/documents?workspaceId=${encodeURIComponent(wsId)}`,
       {
         method: "POST",
         headers: buildHeaders(),
@@ -306,6 +367,7 @@ export function wireGoogleDrivePicker({
           title: stripExtension(filename),
           format: inferFormatFromFilename(filename),
           contentBase64: bytesToBase64(bytes),
+          ...(Array.isArray(tags) && tags.length ? { tags } : {}),
         }),
       },
       25000,
@@ -319,6 +381,7 @@ export function wireGoogleDrivePicker({
   const runBatchImport = async () => {
     const targets = listedFiles.filter((f) => selectedIds.has(f.id));
     if (!targets.length || !googleAccessToken) return;
+    const { workspaceId, tags } = getSelectedDestination();
     if (importSelectedBtn) importSelectedBtn.disabled = true;
     submitBtn.disabled = true;
     try {
@@ -338,17 +401,18 @@ export function wireGoogleDrivePicker({
         });
         const resolvedName = filename || item.name;
         if (i === 0) {
-          await onOpenFirstFile({ bytes, filename: resolvedName });
+          await onOpenFirstFile({ bytes, filename: resolvedName, workspaceId, tags });
         } else {
-          await persistAdditionalFile({ bytes, filename: resolvedName });
+          await persistAdditionalFile({ bytes, filename: resolvedName, workspaceId, tags });
         }
       }
-      if (targets.length > 1) {
-        setStatus(t("ug.gdriveDialog.importedMany", { count: targets.length }), "#176b45");
-      }
+      const doneMsg =
+        targets.length > 1
+          ? t("ug.gdriveDialog.importedMany", { count: targets.length })
+          : t("ug.gdriveDialog.importedOne");
+      setStatusWithWorkspaceLink(doneMsg, workspaceId);
       selectedIds = new Set();
       updateSelectionUi();
-      dlg.close();
     } catch (err) {
       setStatus(err?.message || t("ug.gdriveDialog.failed"), "#c73532");
     } finally {
@@ -363,6 +427,7 @@ export function wireGoogleDrivePicker({
       setStatus(t("ug.gdriveDialog.empty"), "#c73532");
       return;
     }
+    const { workspaceId, tags } = getSelectedDestination();
     submitBtn.disabled = true;
     setStatus(t("ug.gdriveDialog.importing"), "#5c6b63");
     try {
@@ -370,9 +435,9 @@ export function wireGoogleDrivePicker({
         url: rawUrl,
         accessToken: googleAccessToken || undefined,
       });
-      await onOpenFirstFile({ bytes, filename });
+      await onOpenFirstFile({ bytes, filename, workspaceId, tags });
       urlInput.value = "";
-      dlg.close();
+      setStatusWithWorkspaceLink(t("ug.gdriveDialog.importedOne"), workspaceId);
     } catch (err) {
       setStatus(err?.message || t("ug.gdriveDialog.failed"), "#c73532");
     } finally {
@@ -384,6 +449,7 @@ export function wireGoogleDrivePicker({
     setStatus("", "#176b45");
     dlg.showModal();
     void ensureConfig();
+    void populateWorkspaces();
     urlInput.focus();
   });
   closeBtn?.addEventListener("click", () => dlg.close());

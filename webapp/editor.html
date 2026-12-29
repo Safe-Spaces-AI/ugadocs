@@ -5308,6 +5308,18 @@
         <button data-i18n-label="ug.gdriveDialog.close" id="ugGdriveClose" type="button" aria-label="Close" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:#5c6b63;line-height:1;">×</button>
       </div>
       <div style="padding:18px 22px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;padding:10px 12px;background:#f7faf8;border:1px solid #dfe6e2;border-radius:10px;">
+          <div>
+            <label data-i18n="ug.gdriveDialog.workspaceLabel" for="ugGdriveWorkspace" style="display:block;font-size:11.5px;font-weight:600;margin-bottom:4px;color:#3c4a42;">Destination Workspace</label>
+            <select id="ugGdriveWorkspace" class="dialog-select" style="width:100%;padding:7px 9px;border:1px solid #dfe6e2;border-radius:7px;font:inherit;font-size:12.5px;background:#fff;color:#111915;">
+              <option value="default" data-i18n="ug.gdriveDialog.personalWorkspace">Personal Workspace</option>
+            </select>
+          </div>
+          <div>
+            <label data-i18n="ug.gdriveDialog.folderLabel" for="ugGdriveFolder" style="display:block;font-size:11.5px;font-weight:600;margin-bottom:4px;color:#3c4a42;">Folder / Tag</label>
+            <input data-i18n-placeholder="ug.gdriveDialog.folderPlaceholder" id="ugGdriveFolder" type="text" value="google-drive" autocomplete="off" placeholder="e.g. google-drive, reports" style="width:100%;padding:7px 9px;border:1px solid #dfe6e2;border-radius:7px;font:inherit;font-size:12.5px;box-sizing:border-box;background:#fff;color:#111915;" />
+          </div>
+        </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
           <p id="ugGdriveAccountHint" data-i18n="ug.gdriveDialog.accountHint" style="margin:0;font-size:12.5px;color:#5c6b63;flex:1;min-width:200px;">Sign in with Google to browse and select one or more documents from your Drive.</p>
           <button data-i18n="ug.gdriveDialog.chooseAccount" id="ugGdriveAccountBtn" type="button" style="display:none;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Choose Google Account</button>

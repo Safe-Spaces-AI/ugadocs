@@ -2903,6 +2903,12 @@ export const EN_STRINGS = Object.freeze({
   "ug.gdriveDialog.orPaste": "Or paste a public or shared link",
   "ug.gdriveDialog.importingOne": "Importing {current}/{total}: {name}...",
   "ug.gdriveDialog.importedMany": "Imported {count} documents from Google Drive.",
+  "ug.gdriveDialog.importedOne": "Imported document from Google Drive.",
+  "ug.gdriveDialog.workspaceLabel": "Destination Workspace",
+  "ug.gdriveDialog.personalWorkspace": "Personal Workspace",
+  "ug.gdriveDialog.folderLabel": "Folder / Tag",
+  "ug.gdriveDialog.folderPlaceholder": "e.g. google-drive, reports",
+  "ug.gdriveDialog.openInWorkspace": "Open in Workspace",
   "ug.gdriveDialog.authFailed": "Could not sign in to Google Drive.",
   "ug.gdriveDialog.listFailed": "Could not load Google Drive files.",
 });
