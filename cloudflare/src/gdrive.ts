@@ -140,7 +140,7 @@ export async function fetchGoogleDriveDocument(
   } else if (target.kind === "google-doc") {
     upstreamUrl = `https://docs.google.com/document/d/${encodedId}/export?format=docx`;
   } else {
-    upstreamUrl = `https://drive.google.com/uc?export=download&id=${encodedId}`;
+    upstreamUrl = `https://drive.google.com/uc?export=download&confirm=t&id=${encodedId}`;
   }
 
   let upstream: Response;

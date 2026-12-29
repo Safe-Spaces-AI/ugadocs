@@ -1,9 +1,30 @@
 {
   "name": "ugadocs",
   "version": "0.1.0",
-  "description": "Official UgaDocs CLI, MCP stdio bridge, and Code Mode runner",
+  "description": "Official UgaDocs CLI, MCP stdio bridge, and Cloudflare Code Mode runner for AI agents, IDEs, and terminal workflows.",
   "type": "module",
   "license": "Apache-2.0",
+  "homepage": "https://ugadocs.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Safe-Spaces-AI/ugadocs.git",
+    "directory": "packages/ugadocs-cli"
+  },
+  "bugs": {
+    "url": "https://github.com/Safe-Spaces-AI/ugadocs/issues"
+  },
+  "keywords": [
+    "ugadocs",
+    "opendoc",
+    "mcp",
+    "model-context-protocol",
+    "codemode",
+    "docx",
+    "documents",
+    "ai-agents",
+    "cli",
+    "sovereign"
+  ],
   "bin": {
     "ugadocs": "./bin/ugadocs.mjs"
   },
