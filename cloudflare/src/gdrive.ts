@@ -7,6 +7,47 @@ export const DOCX_MIME =
 export const GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
 export const DEFAULT_MAX_IMPORT_BYTES = 25 * 1024 * 1024; // 25 MiB
 
+export const SUPPORTED_GDRIVE_MIME_TYPES = [
+  GOOGLE_DOC_MIME,
+  DOCX_MIME,
+  "application/pdf",
+  "application/vnd.oasis.opendocument.text",
+  "application/rtf",
+  "text/rtf",
+  "text/markdown",
+  "text/html",
+  "text/plain",
+] as const;
+
+export interface GoogleDriveListedFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  modifiedTime?: string;
+  size?: string;
+}
+
+export interface GoogleDriveListOptions {
+  query?: string;
+  pageToken?: string;
+  pageSize?: number;
+  fetchFn?: typeof fetch;
+}
+
+export type GoogleDriveListResult =
+  | {
+      ok: true;
+      status: 200;
+      files: GoogleDriveListedFile[];
+      nextPageToken: string | null;
+    }
+  | {
+      ok: false;
+      status: 400 | 403 | 502;
+      code: string;
+      message: string;
+    };
+
 const DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,128}$/;
 const DOCS_PATH_RE = /^\/document\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,128})(?:\/|$)/;
 const DRIVE_FILE_PATH_RE = /^\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,128})(?:\/|$)/;
@@ -340,4 +381,165 @@ export async function handleGoogleDriveImportRequest(
     status: 200,
     headers,
   });
+}
+
+/**
+ * Lists non-trashed supported document files from Google Drive API v3 using a
+ * user's OAuth 2.0 access token.
+ */
+export async function listGoogleDriveFiles(
+  accessToken: string,
+  options: GoogleDriveListOptions = {},
+): Promise<GoogleDriveListResult> {
+  const token = typeof accessToken === "string" ? accessToken.trim() : "";
+  if (!token) {
+    return {
+      ok: false,
+      status: 400,
+      code: "missing_access_token",
+      message: "Provide a Google OAuth access token.",
+    };
+  }
+
+  const fetchFn = options.fetchFn ?? fetch;
+  const rawPageSize = Number(options.pageSize);
+  const pageSize = Number.isInteger(rawPageSize)
+    ? Math.max(1, Math.min(100, rawPageSize))
+    : 50;
+
+  const mimeClause = SUPPORTED_GDRIVE_MIME_TYPES.map((m) => `mimeType = '${m}'`).join(" or ");
+  let q = `trashed = false and (${mimeClause})`;
+
+  const search = typeof options.query === "string" ? options.query.trim() : "";
+  if (search) {
+    const escaped = search.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    q += ` and name contains '${escaped}'`;
+  }
+
+  const url = new URL("https://www.googleapis.com/drive/v3/files");
+  url.searchParams.set("q", q);
+  url.searchParams.set("fields", "nextPageToken,files(id,name,mimeType,modifiedTime,size)");
+  url.searchParams.set("pageSize", String(pageSize));
+  url.searchParams.set("orderBy", "modifiedTime desc");
+  if (typeof options.pageToken === "string" && options.pageToken.trim()) {
+    url.searchParams.set("pageToken", options.pageToken.trim());
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetchFn(url.toString(), {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      code: "gdrive_list_failed",
+      message: "Could not reach Google Drive.",
+    };
+  }
+
+  if (!upstream.ok) {
+    if (upstream.status === 401 || upstream.status === 403) {
+      return {
+        ok: false,
+        status: 403,
+        code: "gdrive_access_denied",
+        message: "Google Drive denied access. Re-authorize your Google account.",
+      };
+    }
+    return {
+      ok: false,
+      status: 502,
+      code: "gdrive_upstream_error",
+      message: `Google Drive returned HTTP ${upstream.status}.`,
+    };
+  }
+
+  const data = (await upstream.json().catch(() => null)) as {
+    files?: Array<{
+      id?: string;
+      name?: string;
+      mimeType?: string;
+      modifiedTime?: string;
+      size?: string;
+    }>;
+    nextPageToken?: string;
+  } | null;
+
+  if (!data || !Array.isArray(data.files)) {
+    return {
+      ok: false,
+      status: 502,
+      code: "gdrive_invalid_response",
+      message: "Google Drive returned an unexpected file list.",
+    };
+  }
+
+  const files: GoogleDriveListedFile[] = data.files
+    .filter((f) => typeof f?.id === "string" && typeof f?.name === "string")
+    .map((f) => ({
+      id: f.id!,
+      name: f.name!,
+      mimeType: typeof f.mimeType === "string" ? f.mimeType : "",
+      ...(typeof f.modifiedTime === "string" ? { modifiedTime: f.modifiedTime } : {}),
+      ...(typeof f.size === "string" ? { size: f.size } : {}),
+    }));
+
+  return {
+    ok: true,
+    status: 200,
+    files,
+    nextPageToken: typeof data.nextPageToken === "string" && data.nextPageToken ? data.nextPageToken : null,
+  };
+}
+
+export async function handleGoogleDriveListRequest(
+  request: Request,
+  deps: {
+    authorize: () => Promise<GoogleDriveAuthorizeResult | GoogleDriveAuthorizeDenied>;
+    fetchFn?: typeof fetch;
+  },
+): Promise<Response> {
+  const gate = await deps.authorize();
+  if (!gate.ok) return gate.response;
+
+  const body = (await request.json().catch(() => ({}))) as {
+    accessToken?: string;
+    query?: string;
+    pageToken?: string;
+    pageSize?: number;
+  };
+
+  const accessToken = typeof body.accessToken === "string" ? body.accessToken : "";
+  const result = await listGoogleDriveFiles(accessToken, {
+    query: body.query,
+    pageToken: body.pageToken,
+    pageSize: body.pageSize,
+    fetchFn: deps.fetchFn,
+  });
+
+  if (!result.ok) {
+    return Response.json(
+      { error: { code: result.code, message: result.message } },
+      { status: result.status },
+    );
+  }
+
+  const headers = new Headers({
+    "Cache-Control": "no-store",
+  });
+  for (const [k, v] of Object.entries(gate.rateHeaders)) headers.set(k, v);
+
+  return Response.json(
+    {
+      files: result.files,
+      nextPageToken: result.nextPageToken,
+    },
+    { status: 200, headers },
+  );
 }

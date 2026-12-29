@@ -3,9 +3,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DOCX_MIME,
+  GOOGLE_DOC_MIME,
   fetchGoogleDriveDocument,
   handleGoogleDriveConfig,
   handleGoogleDriveImportRequest,
+  handleGoogleDriveListRequest,
+  listGoogleDriveFiles,
   parseGoogleDriveInput,
 } from "../src/gdrive.ts";
 
@@ -214,5 +217,124 @@ describe("Google Drive HTTP route handlers", () => {
     expect(res.headers.get("X-Ugadocs-Import-Source")).toBe("google-drive");
     expect(res.headers.get("X-RateLimit-Remaining")).toBe("99");
     expect(Array.from(new Uint8Array(await res.arrayBuffer()))).toEqual(Array.from(docxBytes));
+  });
+});
+
+describe("Google Drive file listing", () => {
+  it("lists non-trashed supported document files with query and pagination", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      expect(url.origin + url.pathname).toBe("https://www.googleapis.com/drive/v3/files");
+      const q = url.searchParams.get("q") || "";
+      expect(q).toContain("trashed = false");
+      expect(q).toContain(GOOGLE_DOC_MIME);
+      expect(q).toContain(DOCX_MIME);
+      expect(q).toContain("application/pdf");
+      expect(q).toContain("name contains 'Q4\\'s Plan'");
+      expect(url.searchParams.get("fields")).toBe(
+        "nextPageToken,files(id,name,mimeType,modifiedTime,size)",
+      );
+      expect(url.searchParams.get("pageSize")).toBe("50");
+      expect(url.searchParams.get("pageToken")).toBe("tok_page_2");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe("Bearer ya29.list-token");
+      return Response.json({
+        files: [
+          {
+            id: "1DocA_1234567890",
+            name: "Q4's Plan",
+            mimeType: GOOGLE_DOC_MIME,
+            modifiedTime: "2026-12-28T10:00:00Z",
+          },
+          {
+            id: "1DocB_1234567890",
+            name: "Budget.docx",
+            mimeType: DOCX_MIME,
+            modifiedTime: "2026-12-27T09:00:00Z",
+            size: "42000",
+          },
+        ],
+        nextPageToken: "tok_page_3",
+      });
+    });
+
+    const result = await listGoogleDriveFiles("ya29.list-token", {
+      query: "Q4's Plan",
+      pageToken: "tok_page_2",
+      fetchFn: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.files).toHaveLength(2);
+      expect(result.files[0].id).toBe("1DocA_1234567890");
+      expect(result.files[1].size).toBe("42000");
+      expect(result.nextPageToken).toBe("tok_page_3");
+    }
+  });
+
+  it("rejects missing accessToken with 400", async () => {
+    const result = await listGoogleDriveFiles("   ");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(400);
+      expect(result.code).toBe("missing_access_token");
+    }
+  });
+
+  it("handles POST /api/v1/import/google-drive/list auth and response", async () => {
+    const unauthRes = await handleGoogleDriveListRequest(
+      new Request("https://ugadocs.dev/api/v1/import/google-drive/list", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken: "ya29.test" }),
+      }),
+      {
+        authorize: async () => ({
+          ok: false,
+          response: Response.json(
+            { error: { code: "unauthorized", message: "Authentication required." } },
+            { status: 401 },
+          ),
+        }),
+      },
+    );
+    expect(unauthRes.status).toBe(401);
+
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        files: [
+          {
+            id: "1ListDoc_1234567890",
+            name: "Report.pdf",
+            mimeType: "application/pdf",
+          },
+        ],
+      }),
+    );
+
+    const okRes = await handleGoogleDriveListRequest(
+      new Request("https://ugadocs.dev/api/v1/import/google-drive/list", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken: "ya29.valid" }),
+      }),
+      {
+        authorize: async () => ({ ok: true, rateHeaders: { "X-RateLimit-Remaining": "98" } }),
+        fetchFn: fetchMock as unknown as typeof fetch,
+      },
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("X-RateLimit-Remaining")).toBe("98");
+    expect(await okRes.json()).toEqual({
+      files: [
+        {
+          id: "1ListDoc_1234567890",
+          name: "Report.pdf",
+          mimeType: "application/pdf",
+        },
+      ],
+      nextPageToken: null,
+    });
   });
 });

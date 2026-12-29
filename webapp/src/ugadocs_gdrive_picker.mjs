@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: Apache-2.0
+// Google Drive account selector, file browser, and multi-select batch importer.
+
+import { t } from "./i18n.mjs";
+
+const GSI_SCRIPT_URL = "https://accounts.google.com/gsi/client";
+const DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+
+let gsiLoadPromise = null;
+
+function loadGoogleIdentityServices() {
+  if (window.google?.accounts?.oauth2) {
+    return Promise.resolve(window.google.accounts.oauth2);
+  }
+  if (gsiLoadPromise) return gsiLoadPromise;
+  gsiLoadPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${GSI_SCRIPT_URL}"]`);
+    if (existing) {
+      existing.addEventListener("load", () => {
+        if (window.google?.accounts?.oauth2) resolve(window.google.accounts.oauth2);
+        else reject(new Error(t("ug.gdriveDialog.authFailed")));
+      });
+      existing.addEventListener("error", () => reject(new Error(t("ug.gdriveDialog.authFailed"))));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = GSI_SCRIPT_URL;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      if (window.google?.accounts?.oauth2) resolve(window.google.accounts.oauth2);
+      else reject(new Error(t("ug.gdriveDialog.authFailed")));
+    };
+    script.onerror = () => {
+      gsiLoadPromise = null;
+      reject(new Error(t("ug.gdriveDialog.authFailed")));
+    };
+    document.head.appendChild(script);
+  });
+  return gsiLoadPromise;
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function inferFormatFromFilename(filename) {
+  const lower = String(filename || "").toLowerCase();
+  if (lower.endsWith(".pdf")) return "pdf";
+  if (lower.endsWith(".odt")) return "odt";
+  if (lower.endsWith(".rtf")) return "rtf";
+  if (lower.endsWith(".md") || lower.endsWith(".markdown")) return "md";
+  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
+  if (lower.endsWith(".txt")) return "txt";
+  if (lower.endsWith(".json")) return "json";
+  return "docx";
+}
+
+function stripExtension(filename) {
+  return String(filename || "").replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "") || filename;
+}
+
+export function wireGoogleDrivePicker({
+  fetchWithTimeout,
+  getAuthHeaders,
+  getWorkspaceId,
+  onOpenFirstFile,
+}) {
+  const openBtn = document.getElementById("ugGdriveImportBtn");
+  const dlg = document.getElementById("ugGdriveDialog");
+  const closeBtn = document.getElementById("ugGdriveClose");
+  const urlInput = document.getElementById("ugGdriveUrl");
+  const submitBtn = document.getElementById("ugGdriveSubmit");
+  const statusEl = document.getElementById("ugGdriveStatus");
+
+  const accountBtn = document.getElementById("ugGdriveAccountBtn");
+  const accountHint = document.getElementById("ugGdriveAccountHint");
+  const browserSection = document.getElementById("ugGdriveBrowser");
+  const searchInput = document.getElementById("ugGdriveSearch");
+  const selectAllInput = document.getElementById("ugGdriveSelectAll");
+  const fileListEl = document.getElementById("ugGdriveFileList");
+  const loadMoreBtn = document.getElementById("ugGdriveLoadMore");
+  const importSelectedBtn = document.getElementById("ugGdriveImportSelected");
+
+  if (!openBtn || !dlg || !urlInput || !submitBtn) return;
+
+  let gdriveConfig = null;
+  let googleAccessToken = "";
+  let listedFiles = [];
+  let nextPageToken = null;
+  let selectedIds = new Set();
+  let searchTimer = null;
+
+  const setStatus = (text, color = "#176b45") => {
+    if (!statusEl) return;
+    statusEl.style.color = color;
+    statusEl.textContent = text;
+  };
+
+  const buildHeaders = () => {
+    const headers = { "Content-Type": "application/json" };
+    const auth = typeof getAuthHeaders === "function" ? getAuthHeaders() : {};
+    if (auth?.Authorization) headers.Authorization = auth.Authorization;
+    return headers;
+  };
+
+  const updateSelectionUi = () => {
+    const count = selectedIds.size;
+    if (importSelectedBtn) {
+      importSelectedBtn.disabled = count === 0;
+      importSelectedBtn.textContent = t("ug.gdriveDialog.importSelected", { count });
+    }
+    if (selectAllInput) {
+      selectAllInput.checked = listedFiles.length > 0 && count === listedFiles.length;
+      selectAllInput.indeterminate = count > 0 && count < listedFiles.length;
+    }
+  };
+
+  const renderFileList = () => {
+    if (!fileListEl) return;
+    fileListEl.textContent = "";
+    if (!listedFiles.length) {
+      const empty = document.createElement("div");
+      empty.style.padding = "12px";
+      empty.style.fontSize = "12.5px";
+      empty.style.color = "#5c6b63";
+      empty.textContent = t("ug.gdriveDialog.noFiles");
+      fileListEl.appendChild(empty);
+      updateSelectionUi();
+      return;
+    }
+
+    for (const file of listedFiles) {
+      const row = document.createElement("label");
+      row.style.display = "flex";
+      row.style.alignItems = "center";
+      row.style.gap = "8px";
+      row.style.padding = "7px 10px";
+      row.style.borderBottom = "1px solid #eef2f0";
+      row.style.cursor = "pointer";
+      row.style.fontSize = "13px";
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = selectedIds.has(file.id);
+      cb.addEventListener("change", () => {
+        if (cb.checked) selectedIds.add(file.id);
+        else selectedIds.delete(file.id);
+        updateSelectionUi();
+      });
+
+      const nameSpan = document.createElement("span");
+      nameSpan.style.flex = "1";
+      nameSpan.style.overflow = "hidden";
+      nameSpan.style.textOverflow = "ellipsis";
+      nameSpan.style.whiteSpace = "nowrap";
+      nameSpan.textContent = file.name;
+
+      row.appendChild(cb);
+      row.appendChild(nameSpan);
+      fileListEl.appendChild(row);
+    }
+
+    if (loadMoreBtn) {
+      loadMoreBtn.style.display = nextPageToken ? "inline-block" : "none";
+    }
+    updateSelectionUi();
+  };
+
+  const fetchDriveFiles = async ({ append = false } = {}) => {
+    if (!googleAccessToken) return;
+    setStatus(t("ug.gdriveDialog.loadingFiles"), "#5c6b63");
+    try {
+      const res = await fetchWithTimeout(
+        "/api/v1/import/google-drive/list",
+        {
+          method: "POST",
+          headers: buildHeaders(),
+          credentials: "include",
+          body: JSON.stringify({
+            accessToken: googleAccessToken,
+            query: searchInput?.value?.trim() || undefined,
+            pageToken: append ? nextPageToken || undefined : undefined,
+          }),
+        },
+        20000,
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error?.message || t("ug.gdriveDialog.listFailed"));
+      }
+      const incoming = Array.isArray(data?.files) ? data.files : [];
+      listedFiles = append ? [...listedFiles, ...incoming] : incoming;
+      nextPageToken = data?.nextPageToken || null;
+      if (!append) selectedIds = new Set();
+      if (browserSection) browserSection.style.display = "block";
+      renderFileList();
+      setStatus("", "#176b45");
+    } catch (err) {
+      setStatus(err?.message || t("ug.gdriveDialog.listFailed"), "#c73532");
+    }
+  };
+
+  const ensureConfig = async () => {
+    if (gdriveConfig) return gdriveConfig;
+    try {
+      const res = await fetchWithTimeout(
+        "/api/v1/import/google-drive/config",
+        { method: "GET", credentials: "include" },
+        10000,
+      );
+      const data = await res.json().catch(() => null);
+      gdriveConfig = {
+        configured: Boolean(data?.configured && data?.clientId),
+        clientId: data?.clientId || null,
+      };
+    } catch {
+      gdriveConfig = { configured: false, clientId: null };
+    }
+    if (accountBtn) {
+      accountBtn.style.display = gdriveConfig.configured ? "inline-flex" : "none";
+    }
+    if (accountHint) {
+      accountHint.textContent = gdriveConfig.configured
+        ? t("ug.gdriveDialog.accountHint")
+        : t("ug.gdriveDialog.notConfigured");
+    }
+    if (gdriveConfig.configured) {
+      void loadGoogleIdentityServices().catch(() => {});
+    }
+    return gdriveConfig;
+  };
+
+  const chooseGoogleAccount = async () => {
+    const cfg = await ensureConfig();
+    if (!cfg.configured || !cfg.clientId) {
+      setStatus(t("ug.gdriveDialog.notConfigured"), "#c73532");
+      return;
+    }
+    if (accountBtn) accountBtn.disabled = true;
+    try {
+      const oauth2 = await loadGoogleIdentityServices();
+      const token = await new Promise((resolve, reject) => {
+        const client = oauth2.initTokenClient({
+          client_id: cfg.clientId,
+          scope: DRIVE_READONLY_SCOPE,
+          callback: (resp) => {
+            if (resp?.error || !resp?.access_token) {
+              reject(new Error(resp?.error_description || t("ug.gdriveDialog.authFailed")));
+              return;
+            }
+            resolve(resp.access_token);
+          },
+          error_callback: () => reject(new Error(t("ug.gdriveDialog.authFailed"))),
+        });
+        client.requestAccessToken({ prompt: "select_account" });
+      });
+      googleAccessToken = token;
+      if (accountBtn) accountBtn.textContent = t("ug.gdriveDialog.switchAccount");
+      await fetchDriveFiles({ append: false });
+    } catch (err) {
+      setStatus(err?.message || t("ug.gdriveDialog.authFailed"), "#c73532");
+    } finally {
+      if (accountBtn) accountBtn.disabled = false;
+    }
+  };
+
+  const downloadFromDrive = async ({ url, fileId, accessToken }) => {
+    const res = await fetchWithTimeout(
+      "/api/v1/import/google-drive",
+      {
+        method: "POST",
+        headers: buildHeaders(),
+        credentials: "include",
+        body: JSON.stringify({
+          ...(url ? { url } : {}),
+          ...(fileId ? { fileId } : {}),
+          ...(accessToken ? { accessToken } : {}),
+        }),
+      },
+      30000,
+    );
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(errData?.error?.message || t("ug.gdriveDialog.failed"));
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const filename = res.headers.get("X-Ugadocs-Import-Filename") || "google-drive-import.docx";
+    return { bytes, filename };
+  };
+
+  const persistAdditionalFile = async ({ bytes, filename }) => {
+    const wsId = typeof getWorkspaceId === "function" ? getWorkspaceId() : "default";
+    const res = await fetchWithTimeout(
+      `/api/v1/documents?workspaceId=${encodeURIComponent(wsId || "default")}`,
+      {
+        method: "POST",
+        headers: buildHeaders(),
+        credentials: "include",
+        body: JSON.stringify({
+          title: stripExtension(filename),
+          format: inferFormatFromFilename(filename),
+          contentBase64: bytesToBase64(bytes),
+        }),
+      },
+      25000,
+    );
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(errData?.error?.message || t("ug.gdriveDialog.failed"));
+    }
+  };
+
+  const runBatchImport = async () => {
+    const targets = listedFiles.filter((f) => selectedIds.has(f.id));
+    if (!targets.length || !googleAccessToken) return;
+    if (importSelectedBtn) importSelectedBtn.disabled = true;
+    submitBtn.disabled = true;
+    try {
+      for (let i = 0; i < targets.length; i += 1) {
+        const item = targets[i];
+        setStatus(
+          t("ug.gdriveDialog.importingOne", {
+            current: i + 1,
+            total: targets.length,
+            name: item.name,
+          }),
+          "#5c6b63",
+        );
+        const { bytes, filename } = await downloadFromDrive({
+          fileId: item.id,
+          accessToken: googleAccessToken,
+        });
+        const resolvedName = filename || item.name;
+        if (i === 0) {
+          await onOpenFirstFile({ bytes, filename: resolvedName });
+        } else {
+          await persistAdditionalFile({ bytes, filename: resolvedName });
+        }
+      }
+      if (targets.length > 1) {
+        setStatus(t("ug.gdriveDialog.importedMany", { count: targets.length }), "#176b45");
+      }
+      selectedIds = new Set();
+      updateSelectionUi();
+      dlg.close();
+    } catch (err) {
+      setStatus(err?.message || t("ug.gdriveDialog.failed"), "#c73532");
+    } finally {
+      submitBtn.disabled = false;
+      updateSelectionUi();
+    }
+  };
+
+  const runUrlImport = async () => {
+    const rawUrl = urlInput.value.trim();
+    if (!rawUrl) {
+      setStatus(t("ug.gdriveDialog.empty"), "#c73532");
+      return;
+    }
+    submitBtn.disabled = true;
+    setStatus(t("ug.gdriveDialog.importing"), "#5c6b63");
+    try {
+      const { bytes, filename } = await downloadFromDrive({
+        url: rawUrl,
+        accessToken: googleAccessToken || undefined,
+      });
+      await onOpenFirstFile({ bytes, filename });
+      urlInput.value = "";
+      dlg.close();
+    } catch (err) {
+      setStatus(err?.message || t("ug.gdriveDialog.failed"), "#c73532");
+    } finally {
+      submitBtn.disabled = false;
+    }
+  };
+
+  openBtn.addEventListener("click", () => {
+    setStatus("", "#176b45");
+    dlg.showModal();
+    void ensureConfig();
+    urlInput.focus();
+  });
+  closeBtn?.addEventListener("click", () => dlg.close());
+  accountBtn?.addEventListener("click", () => void chooseGoogleAccount());
+  importSelectedBtn?.addEventListener("click", () => void runBatchImport());
+  loadMoreBtn?.addEventListener("click", () => void fetchDriveFiles({ append: true }));
+  selectAllInput?.addEventListener("change", () => {
+    if (selectAllInput.checked) {
+      selectedIds = new Set(listedFiles.map((f) => f.id));
+    } else {
+      selectedIds = new Set();
+    }
+    renderFileList();
+  });
+  searchInput?.addEventListener("input", () => {
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      void fetchDriveFiles({ append: false });
+    }, 300);
+  });
+  submitBtn.addEventListener("click", () => void runUrlImport());
+  urlInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void runUrlImport();
+    }
+  });
+}

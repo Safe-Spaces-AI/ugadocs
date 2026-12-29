@@ -5,6 +5,7 @@ import {
 } from "./ugadocs_cloud.mjs";
 import { downloadBytes } from "./save_formats.mjs";
 import { t } from "./i18n.mjs";
+import { wireGoogleDrivePicker } from "./ugadocs_gdrive_picker.mjs";
 
 let activeCloudAuth = null;
 
@@ -170,7 +171,8 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
           credentials: "include",
           body: JSON.stringify({ role, enableLink: true }),
         }, 20000);
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
+        if (res.status === 403) throw new Error(t("ug.share.ownerOnly"));
         if (!res.ok) throw new Error(data?.error?.message || "Could not create share link.");
         lastShareUrl = data.documentUrl || window.location.href;
       }
@@ -209,7 +211,8 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
         credentials: "include",
         body: JSON.stringify({ emails, days, role, message: message || undefined }),
       }, 20000);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (res.status === 403) throw new Error(t("ug.share.ownerOnly"));
       if (!res.ok) throw new Error(data?.error?.message || "Could not share document.");
       const failed = data.emailed.filter((item) => !item.delivered);
       statusEl.style.color = failed.length ? "#a33725" : "#176b45";
@@ -534,109 +537,46 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
     });
   })();
 
-  (function wireUgadocsGoogleDriveImport() {
-    const openBtn = document.getElementById("ugGdriveImportBtn");
-    const dlg = document.getElementById("ugGdriveDialog");
-    const closeBtn = document.getElementById("ugGdriveClose");
-    const urlInput = document.getElementById("ugGdriveUrl");
-    const submitBtn = document.getElementById("ugGdriveSubmit");
-    const statusEl = document.getElementById("ugGdriveStatus");
-    if (!openBtn || !dlg || !urlInput || !submitBtn) return;
-
-    openBtn.addEventListener("click", () => {
-      if (statusEl) {
-        statusEl.textContent = "";
-        statusEl.style.color = "#176b45";
+  wireGoogleDrivePicker({
+    fetchWithTimeout,
+    getAuthHeaders: () => {
+      if (activeCloudAuth?.authHeaders?.Authorization) {
+        return { Authorization: activeCloudAuth.authHeaders.Authorization };
       }
-      dlg.showModal();
-      urlInput.focus();
-    });
-    closeBtn?.addEventListener("click", () => dlg.close());
-
-    const runImport = async () => {
-      const rawUrl = urlInput.value.trim();
-      if (!rawUrl) {
-        if (statusEl) {
-          statusEl.style.color = "#c73532";
-          statusEl.textContent = t("ug.gdriveDialog.empty");
-        }
-        return;
-      }
-      submitBtn.disabled = true;
-      if (statusEl) {
-        statusEl.style.color = "#5c6b63";
-        statusEl.textContent = t("ug.gdriveDialog.importing");
-      }
-      const saveLbl = document.getElementById("ugCloudSaveLabel");
       try {
-        const headers = { "Content-Type": "application/json" };
-        if (activeCloudAuth?.authHeaders?.Authorization) {
-          headers.Authorization = activeCloudAuth.authHeaders.Authorization;
-        } else {
-          try {
-            const tok = localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || "";
-            if (tok) headers.Authorization = "Bearer " + tok;
-          } catch {}
-        }
-        const res = await fetchWithTimeout(
-          "/api/v1/import/google-drive",
-          {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify({ url: rawUrl }),
-          },
-          30000,
-        );
-        if (!res.ok) {
-          const errData = await res.json().catch(() => null);
-          throw new Error(errData?.error?.message || t("ug.gdriveDialog.failed"));
-        }
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        const filename = res.headers.get("X-Ugadocs-Import-Filename") || "google-drive-import.docx";
-        await runWhenReady(async (api) => {
-          await importDocumentAsDocx({
-            api,
-            bytes,
-            filename,
-            persistToCloud: activeCloudAuth
-              ? async () => {
-                  const titleEl = document.getElementById("docTitle");
-                  if (titleEl) {
-                    titleEl.value =
-                      filename.replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "") || filename;
-                  }
-                  if (saveLbl) saveLbl.textContent = t("ug.cloudSave.saving");
-                  const saved = await persistUgadocsDocument({
-                    authHeaders: activeCloudAuth.authHeaders,
-                    meData: activeCloudAuth.meData,
-                    force: true,
-                  });
-                  if (saveLbl && saved?.ok) saveLbl.textContent = t("ug.cloudSave.saved");
-                  return saved;
+        const tok = localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || "";
+        if (tok) return { Authorization: "Bearer " + tok };
+      } catch {}
+      return {};
+    },
+    getWorkspaceId: () => activeCloudAuth?.meData?.workspaces?.[0]?.id || "default",
+    onOpenFirstFile: async ({ bytes, filename }) => {
+      const saveLbl = document.getElementById("ugCloudSaveLabel");
+      await runWhenReady(async (api) => {
+        await importDocumentAsDocx({
+          api,
+          bytes,
+          filename,
+          persistToCloud: activeCloudAuth
+            ? async () => {
+                const titleEl = document.getElementById("docTitle");
+                if (titleEl) {
+                  titleEl.value =
+                    filename.replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "") || filename;
                 }
-              : null,
-          });
+                if (saveLbl) saveLbl.textContent = t("ug.cloudSave.saving");
+                const saved = await persistUgadocsDocument({
+                  authHeaders: activeCloudAuth.authHeaders,
+                  meData: activeCloudAuth.meData,
+                  force: true,
+                });
+                if (saveLbl && saved?.ok) saveLbl.textContent = t("ug.cloudSave.saved");
+                return saved;
+              }
+            : null,
         });
-        urlInput.value = "";
-        dlg.close();
-      } catch (err) {
-        if (statusEl) {
-          statusEl.style.color = "#c73532";
-          statusEl.textContent = err?.message || t("ug.gdriveDialog.failed");
-        }
-      } finally {
-        submitBtn.disabled = false;
-      }
-    };
-
-    submitBtn.addEventListener("click", runImport);
-    urlInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        void runImport();
-      }
-    });
-  })();
+      });
+    },
+  });
 })();
     

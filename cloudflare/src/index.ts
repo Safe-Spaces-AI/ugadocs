@@ -62,7 +62,11 @@ import {
   type MailProviderKind,
 } from "./mail.ts";
 import { dispatchDocumentSync, processSyncJob, type SyncJobMessage } from "./sync.ts";
-import { handleGoogleDriveConfig, handleGoogleDriveImportRequest } from "./gdrive.ts";
+import {
+  handleGoogleDriveConfig,
+  handleGoogleDriveImportRequest,
+  handleGoogleDriveListRequest,
+} from "./gdrive.ts";
 import { handleMcpRequest } from "./mcp.ts";
 import { buildOpenApiSpec } from "./openapi.ts";
 import {
@@ -4701,6 +4705,12 @@ app.get("/pkg-pdf/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env
 
 app.get("/api/v1/import/google-drive/config", (c) => {
   return handleGoogleDriveConfig(c.env);
+});
+
+app.post("/api/v1/import/google-drive/list", async (c) => {
+  return handleGoogleDriveListRequest(c.req.raw, {
+    authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
+  });
 });
 
 app.post("/api/v1/import/google-drive", async (c) => {
