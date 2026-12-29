@@ -600,7 +600,7 @@ export function wireGoogleDrivePicker({
               accessToken: googleAccessToken,
               workspaceId,
               folder,
-              title: stripExtension(item.name),
+              title: String(item.name || "").trim() || stripExtension(item.name),
             }),
           );
           if (doc) savedDocs.push(doc);

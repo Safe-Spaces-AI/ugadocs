@@ -569,16 +569,22 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false, work
           file.arrayBuffer().then((buf) => new Uint8Array(buf)),
           checkLocalImportDuplicate(file.name),
         ]);
+        const importedName = String(file.name || "").trim() || "Untitled Document";
+        const titleEl = document.getElementById("docTitle");
+        if (titleEl) {
+          titleEl.value = importedName;
+          titleEl.dispatchEvent(new Event("input", { bubbles: true }));
+        }
         await runWhenReady(async (api) => {
           await importDocumentAsDocx({
             api,
             bytes,
-            filename: file.name,
+            filename: importedName,
             persistToCloud: activeCloudAuth
               ? async () => {
-                  const titleEl = document.getElementById("docTitle");
-                  if (titleEl) {
-                    titleEl.value = file.name.replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "") || file.name;
+                  const currentTitleEl = document.getElementById("docTitle");
+                  if (currentTitleEl && !currentTitleEl.value.trim()) {
+                    currentTitleEl.value = importedName;
                   }
                   if (saveLbl) saveLbl.textContent = t("ug.cloudSave.saving");
                   const saved = await persistUgadocsDocument({
@@ -617,17 +623,22 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false, work
     getWorkspaces: () => activeCloudAuth?.meData?.workspaces || [],
     onOpenFirstFile: async ({ bytes, filename, workspaceId, tags }) => {
       const saveLbl = document.getElementById("ugCloudSaveLabel");
+      const importedName = String(filename || "").trim() || "Untitled Document";
+      const titleEl = document.getElementById("docTitle");
+      if (titleEl) {
+        titleEl.value = importedName;
+        titleEl.dispatchEvent(new Event("input", { bubbles: true }));
+      }
       await runWhenReady(async (api) => {
         await importDocumentAsDocx({
           api,
           bytes,
-          filename,
+          filename: importedName,
           persistToCloud: activeCloudAuth
             ? async () => {
-                const titleEl = document.getElementById("docTitle");
-                if (titleEl) {
-                  titleEl.value =
-                    filename.replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "") || filename;
+                const currentTitleEl = document.getElementById("docTitle");
+                if (currentTitleEl && !currentTitleEl.value.trim()) {
+                  currentTitleEl.value = importedName;
                 }
                 if (saveLbl) saveLbl.textContent = t("ug.cloudSave.saving");
                 const saved = await persistUgadocsDocument({
