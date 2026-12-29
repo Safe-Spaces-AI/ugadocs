@@ -2,6 +2,11 @@
 // Google Drive account selector, file browser, and multi-select batch importer.
 
 import { t } from "./i18n.mjs";
+import {
+  buildExistingDocUrl,
+  detectDuplicateImports,
+  extractDocumentList,
+} from "./ugadocs_import_dedup.mjs";
 
 const GSI_SCRIPT_URL = "https://accounts.google.com/gsi/client";
 const DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
@@ -121,6 +126,7 @@ export function wireGoogleDrivePicker({
   const accountHint = document.getElementById("ugGdriveAccountHint");
   const browserSection = document.getElementById("ugGdriveBrowser");
   const searchInput = document.getElementById("ugGdriveSearch");
+  const skipDuplicatesInput = document.getElementById("ugGdriveSkipDuplicates");
   const selectAllInput = document.getElementById("ugGdriveSelectAll");
   const fileListEl = document.getElementById("ugGdriveFileList");
   const loadMoreBtn = document.getElementById("ugGdriveLoadMore");
@@ -131,9 +137,13 @@ export function wireGoogleDrivePicker({
   let gdriveConfig = null;
   let googleAccessToken = "";
   let listedFiles = [];
+  let existingDocs = [];
+  let duplicateById = new Map();
   let nextPageToken = null;
   let selectedIds = new Set();
   let searchTimer = null;
+
+  const shouldSkipDuplicates = () => Boolean(skipDuplicatesInput && skipDuplicatesInput.checked);
 
   const setStatus = (text, color = "#176b45") => {
     if (!statusEl) return;
@@ -206,6 +216,27 @@ export function wireGoogleDrivePicker({
     return headers;
   };
 
+  const fetchExistingWorkspaceDocs = async (workspaceId) => {
+    const wsId = workspaceId || getSelectedDestination().workspaceId || "default";
+    try {
+      const res = await fetchWithTimeout(
+        `/api/v1/documents?workspaceId=${encodeURIComponent(wsId)}`,
+        { method: "GET", headers: buildHeaders(), credentials: "include" },
+        10000,
+      );
+      if (!res.ok) {
+        existingDocs = [];
+      } else {
+        const payload = await res.json().catch(() => null);
+        existingDocs = extractDocumentList(payload);
+      }
+    } catch {
+      existingDocs = [];
+    }
+    duplicateById = detectDuplicateImports(listedFiles, existingDocs).byId;
+    return existingDocs;
+  };
+
   const updateSelectionUi = () => {
     const count = selectedIds.size;
     if (importSelectedBtn) {
@@ -213,13 +244,18 @@ export function wireGoogleDrivePicker({
       importSelectedBtn.textContent = t("ug.gdriveDialog.importSelected", { count });
     }
     if (selectAllInput) {
-      selectAllInput.checked = listedFiles.length > 0 && count === listedFiles.length;
-      selectAllInput.indeterminate = count > 0 && count < listedFiles.length;
+      const selectable = shouldSkipDuplicates()
+        ? listedFiles.filter((f) => !duplicateById.has(String(f.id)))
+        : listedFiles;
+      const selectedSelectable = selectable.filter((f) => selectedIds.has(f.id)).length;
+      selectAllInput.checked = selectable.length > 0 && selectedSelectable === selectable.length;
+      selectAllInput.indeterminate = selectedSelectable > 0 && selectedSelectable < selectable.length;
     }
   };
 
   const renderFileList = () => {
     if (!fileListEl) return;
+    duplicateById = detectDuplicateImports(listedFiles, existingDocs).byId;
     fileListEl.textContent = "";
     if (!listedFiles.length) {
       const empty = document.createElement("div");
@@ -233,6 +269,7 @@ export function wireGoogleDrivePicker({
     }
 
     for (const file of listedFiles) {
+      const existingDoc = duplicateById.get(String(file.id)) || null;
       const row = document.createElement("label");
       row.style.display = "flex";
       row.style.alignItems = "center";
@@ -260,6 +297,34 @@ export function wireGoogleDrivePicker({
 
       row.appendChild(cb);
       row.appendChild(nameSpan);
+
+      if (existingDoc) {
+        const badge = document.createElement("span");
+        badge.style.fontSize = "11px";
+        badge.style.fontWeight = "600";
+        badge.style.padding = "2px 6px";
+        badge.style.borderRadius = "999px";
+        badge.style.background = "#eef6f1";
+        badge.style.color = "#176b45";
+        badge.style.whiteSpace = "nowrap";
+        badge.textContent = t("ug.gdriveDialog.alreadyImported");
+
+        const openLink = document.createElement("a");
+        openLink.href = buildExistingDocUrl(existingDoc);
+        openLink.target = "_blank";
+        openLink.rel = "noopener noreferrer";
+        openLink.textContent = t("ug.gdriveDialog.openExisting");
+        openLink.style.fontSize = "11.5px";
+        openLink.style.fontWeight = "600";
+        openLink.style.color = "#176b45";
+        openLink.style.textDecoration = "underline";
+        openLink.style.whiteSpace = "nowrap";
+        openLink.addEventListener("click", (e) => e.stopPropagation());
+
+        row.appendChild(badge);
+        row.appendChild(openLink);
+      }
+
       fileListEl.appendChild(row);
     }
 
@@ -273,20 +338,24 @@ export function wireGoogleDrivePicker({
     if (!googleAccessToken) return;
     setStatus(t("ug.gdriveDialog.loadingFiles"), "#5c6b63");
     try {
-      const res = await fetchWithTimeout(
-        "/api/v1/import/google-drive/list",
-        {
-          method: "POST",
-          headers: buildHeaders(),
-          credentials: "include",
-          body: JSON.stringify({
-            accessToken: googleAccessToken,
-            query: searchInput?.value?.trim() || undefined,
-            pageToken: append ? nextPageToken || undefined : undefined,
-          }),
-        },
-        20000,
-      );
+      const { workspaceId } = getSelectedDestination();
+      const [res] = await Promise.all([
+        fetchWithTimeout(
+          "/api/v1/import/google-drive/list",
+          {
+            method: "POST",
+            headers: buildHeaders(),
+            credentials: "include",
+            body: JSON.stringify({
+              accessToken: googleAccessToken,
+              query: searchInput?.value?.trim() || undefined,
+              pageToken: append ? nextPageToken || undefined : undefined,
+            }),
+          },
+          20000,
+        ),
+        fetchExistingWorkspaceDocs(workspaceId),
+      ]);
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         const err = new Error(data?.error?.message || t("ug.gdriveDialog.listFailed"));
@@ -421,9 +490,24 @@ export function wireGoogleDrivePicker({
   };
 
   const runBatchImport = async () => {
-    const targets = listedFiles.filter((f) => selectedIds.has(f.id));
-    if (!targets.length || !googleAccessToken) return;
+    const selectedTargets = listedFiles.filter((f) => selectedIds.has(f.id));
+    if (!selectedTargets.length || !googleAccessToken) return;
     const { workspaceId, tags } = getSelectedDestination();
+    const skipDups = shouldSkipDuplicates();
+    const skippedCount = skipDups
+      ? selectedTargets.filter((f) => duplicateById.has(String(f.id))).length
+      : 0;
+    const targets = skipDups
+      ? selectedTargets.filter((f) => !duplicateById.has(String(f.id)))
+      : selectedTargets;
+
+    if (!targets.length) {
+      setStatus(t("ug.gdriveDialog.skippedCount", { count: skippedCount }), "#5c6b63");
+      selectedIds = new Set();
+      renderFileList();
+      return;
+    }
+
     if (importSelectedBtn) importSelectedBtn.disabled = true;
     submitBtn.disabled = true;
     let nextIndex = 0;
@@ -480,15 +564,21 @@ export function wireGoogleDrivePicker({
       );
       await Promise.all(workers);
 
+      const skippedSuffix =
+        skippedCount > 0 ? " " + t("ug.gdriveDialog.skippedCount", { count: skippedCount }) : "";
+
       if (succeeded === 0) {
-        setStatus(friendlyImportError(lastError, "ug.gdriveDialog.failed"), "#c73532");
+        setStatus(
+          friendlyImportError(lastError, "ug.gdriveDialog.failed") + skippedSuffix,
+          "#c73532",
+        );
       } else if (failed > 0) {
         setStatusWithWorkspaceLink(
           t("ug.gdriveDialog.importedPartial", {
             succeeded,
             total: targets.length,
             failed,
-          }),
+          }) + skippedSuffix,
           workspaceId,
         );
       } else {
@@ -496,10 +586,13 @@ export function wireGoogleDrivePicker({
           succeeded > 1
             ? t("ug.gdriveDialog.importedMany", { count: succeeded })
             : t("ug.gdriveDialog.importedOne");
-        setStatusWithWorkspaceLink(doneMsg, workspaceId);
+        setStatusWithWorkspaceLink(doneMsg + skippedSuffix, workspaceId);
       }
       selectedIds = new Set();
-      updateSelectionUi();
+      if (succeeded > 0) {
+        await fetchExistingWorkspaceDocs(workspaceId);
+      }
+      renderFileList();
     } finally {
       submitBtn.disabled = false;
       updateSelectionUi();
@@ -543,9 +636,23 @@ export function wireGoogleDrivePicker({
   accountBtn?.addEventListener("click", () => void chooseGoogleAccount());
   importSelectedBtn?.addEventListener("click", () => void runBatchImport());
   loadMoreBtn?.addEventListener("click", () => void fetchDriveFiles({ append: true }));
+  workspaceSelect?.addEventListener("change", () => {
+    void (async () => {
+      await fetchExistingWorkspaceDocs(workspaceSelect.value);
+      if (listedFiles.length) renderFileList();
+    })();
+  });
+  skipDuplicatesInput?.addEventListener("change", () => {
+    updateSelectionUi();
+  });
   selectAllInput?.addEventListener("change", () => {
     if (selectAllInput.checked) {
-      selectedIds = new Set(listedFiles.map((f) => f.id));
+      const skipDups = shouldSkipDuplicates();
+      selectedIds = new Set(
+        listedFiles
+          .filter((f) => !skipDups || !duplicateById.has(String(f.id)))
+          .map((f) => f.id),
+      );
     } else {
       selectedIds = new Set();
     }

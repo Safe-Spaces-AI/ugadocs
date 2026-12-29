@@ -5325,8 +5325,12 @@
           <button data-i18n="ug.gdriveDialog.chooseAccount" id="ugGdriveAccountBtn" type="button" style="display:none;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Choose Google Account</button>
         </div>
         <div id="ugGdriveBrowser" style="display:none;margin-bottom:14px;border:1px solid #dfe6e2;border-radius:10px;overflow:hidden;">
-          <div style="padding:8px 10px;border-bottom:1px solid #eef2f0;display:flex;align-items:center;gap:8px;background:#f7faf8;">
-            <input data-i18n-placeholder="ug.gdriveDialog.searchPlaceholder" data-i18n-label="ug.gdriveDialog.searchLabel" id="ugGdriveSearch" type="search" autocomplete="off" aria-label="Search Google Drive files" placeholder="Search Google Drive files..." style="flex:1;padding:6px 9px;border:1px solid #dfe6e2;border-radius:6px;font:inherit;font-size:12.5px;" />
+          <div style="padding:8px 10px;border-bottom:1px solid #eef2f0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f7faf8;">
+            <input data-i18n-placeholder="ug.gdriveDialog.searchPlaceholder" data-i18n-label="ug.gdriveDialog.searchLabel" id="ugGdriveSearch" type="search" autocomplete="off" aria-label="Search Google Drive files" placeholder="Search Google Drive files..." style="flex:1;min-width:140px;padding:6px 9px;border:1px solid #dfe6e2;border-radius:6px;font:inherit;font-size:12.5px;" />
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#3c4a42;cursor:pointer;white-space:nowrap;">
+              <input id="ugGdriveSkipDuplicates" type="checkbox" checked />
+              <span data-i18n="ug.gdriveDialog.skipDuplicates">Skip already imported</span>
+            </label>
             <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#3c4a42;cursor:pointer;white-space:nowrap;">
               <input id="ugGdriveSelectAll" type="checkbox" />
               <span data-i18n="ug.gdriveDialog.selectAll">Select all</span>

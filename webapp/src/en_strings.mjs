@@ -2913,4 +2913,10 @@ export const EN_STRINGS = Object.freeze({
   "ug.gdriveDialog.openInWorkspace": "Open in Workspace",
   "ug.gdriveDialog.authFailed": "Could not sign in to Google Drive.",
   "ug.gdriveDialog.listFailed": "Could not load Google Drive files.",
+  "ug.gdriveDialog.alreadyImported": "Already imported",
+  "ug.gdriveDialog.openExisting": "Open existing",
+  "ug.gdriveDialog.skipDuplicates": "Skip already imported",
+  "ug.gdriveDialog.skippedCount": "Skipped {count} already-imported file(s).",
+  "ug.import.duplicateNotice": "A document with this name already exists in this workspace. Imported as new copy.",
+  "ug.import.openExisting": "Open existing",
 });
