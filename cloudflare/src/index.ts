@@ -4695,6 +4695,20 @@ app.post("/api/ai/chat/completions", (c) => handleAiCompletion(c as never));
 app.get("/pkg/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env, `pkg/${c.req.param("file")}`));
 app.get("/pkg-pdf/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env, `pkg-pdf/${c.req.param("file")}`));
 
+// ---------------------------------------------------------------------------
+// Google Drive Import
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/import/google-drive/config", (c) => {
+  return handleGoogleDriveConfig(c.env);
+});
+
+app.post("/api/v1/import/google-drive", async (c) => {
+  return handleGoogleDriveImportRequest(c.req.raw, {
+    authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
+  });
+});
+
 app.all("*", async (c) => {
   const resp = await c.env.ASSETS.fetch(c.req.raw);
   if (resp.status === 404 && c.req.method === "GET") {
@@ -4716,20 +4730,6 @@ app.all("*", async (c) => {
     }
   }
   return resp;
-});
-
-// ---------------------------------------------------------------------------
-// Google Drive Import
-// ---------------------------------------------------------------------------
-
-app.get("/api/v1/import/google-drive/config", (c) => {
-  return handleGoogleDriveConfig(c.env);
-});
-
-app.post("/api/v1/import/google-drive", async (c) => {
-  return handleGoogleDriveImportRequest(c.req.raw, {
-    authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
-  });
 });
 
 // ---------------------------------------------------------------------------
