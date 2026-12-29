@@ -2,14 +2,26 @@
 // Peak usage, concurrency, and resilience stress tests for Google Drive batch
 // imports, concurrent organize batches, and burst request handling.
 
-import { describe, expect, it, vi } from "vitest";
-vi.mock("cloudflare:workers", () => ({ DurableObject: class {} }));
-import worker from "../src/index.ts";
+import { describe, expect, it } from "vitest";
+import type { Principal } from "../src/auth/service.ts";
 import { D1Store } from "../src/db/d1.ts";
+import { handleOrganizeDocuments } from "../src/documents/organize.ts";
 import { DocumentsService } from "../src/documents/service.ts";
 import { handleGoogleDriveImportRequest } from "../src/gdrive.ts";
 import { SqliteD1 } from "./helpers/d1-sqlite.ts";
 import { FakeR2 } from "./helpers/fake-r2.ts";
+
+function userPrincipal(id: string, name: string): Principal {
+  return {
+    kind: "user",
+    id,
+    name,
+    role: "owner",
+    scopes: ["documents:read", "documents:write"],
+    workspaceId: null,
+    platformRole: "user",
+  };
+}
 
 async function seedPeakEnv() {
   const db = new SqliteD1();
@@ -42,14 +54,17 @@ async function seedPeakEnv() {
   });
   await store.addWorkspaceMember({ workspaceId: wsArchive.id, userId: alice.id, role: "owner" });
 
-  const session = await store.createSession(alice.id, "stress-test", "127.0.0.1", 3600);
   const docs = new DocumentsService(store, r2 as unknown as R2Bucket, null);
-  const env = {
-    UGADOCS_DB: db as unknown as D1Database,
-    UGADOCS_R2: r2 as unknown as R2Bucket,
-  } as unknown as Env;
 
-  return { store, docs, env, alice, wsPersonal, wsArchive, token: session.token };
+  return {
+    store,
+    r2,
+    docs,
+    alice,
+    principal: userPrincipal(alice.id, alice.name),
+    wsPersonal,
+    wsArchive,
+  };
 }
 
 describe("Peak usage, concurrency, and resilience stress tests", () => {
@@ -145,8 +160,8 @@ describe("Peak usage, concurrency, and resilience stress tests", () => {
     expect(attempts.get(fileIds[7])).toBeGreaterThanOrEqual(2);
   });
 
-  it("handles concurrent POST /api/v1/documents/organize batches without data loss", async () => {
-    const { store, docs, env, alice, wsPersonal, wsArchive, token } = await seedPeakEnv();
+  it("handles concurrent organize batches without data loss", async () => {
+    const { store, r2, docs, alice, principal, wsPersonal, wsArchive } = await seedPeakEnv();
     const createdIds: string[] = [];
     for (let i = 0; i < 16; i += 1) {
       const doc = await docs.createDocument({
@@ -159,33 +174,19 @@ describe("Peak usage, concurrency, and resilience stress tests", () => {
       createdIds.push(doc.id);
     }
 
-    // Split into 4 concurrent batches of 4 documents each
     const batches = [0, 4, 8, 12].map((start, batchIdx) => {
       const slice = createdIds.slice(start, start + 4);
-      const req = new Request("https://ugadocs.dev/api/v1/documents/organize", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          documentIds: slice,
-          targetWorkspaceId: wsArchive.id,
-          folder: `batch-${batchIdx}`,
-        }),
-      });
-      return worker.fetch(req, env, {
-        waitUntil: () => {},
-        passThroughOnException: () => {},
-      } as unknown as ExecutionContext);
+      return handleOrganizeDocuments(
+        { db: store, r2: r2 as unknown as R2Bucket, principal, ip: "127.0.0.1" },
+        { documentIds: slice, targetWorkspaceId: wsArchive.id, folder: `batch-${batchIdx}` },
+      );
     });
 
     const responses = await Promise.all(batches);
     for (const res of responses) {
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { updated: unknown[]; failed: unknown[] };
-      expect(body.updated.length).toBe(4);
-      expect(body.failed.length).toBe(0);
+      expect((res.body.updated as unknown[]).length).toBe(4);
+      expect((res.body.failed as unknown[]).length).toBe(0);
     }
 
     for (let i = 0; i < createdIds.length; i += 1) {
@@ -196,8 +197,8 @@ describe("Peak usage, concurrency, and resilience stress tests", () => {
     }
   });
 
-  it("handles burst peak-usage requests cleanly with zero 500 errors and enforces batch size limit", async () => {
-    const { docs, env, alice, wsPersonal, token } = await seedPeakEnv();
+  it("handles burst peak-usage requests cleanly and enforces batch size limit", async () => {
+    const { store, r2, docs, alice, principal, wsPersonal } = await seedPeakEnv();
     const doc = await docs.createDocument({
       workspaceId: wsPersonal.id,
       title: "Burst Target",
@@ -206,46 +207,25 @@ describe("Peak usage, concurrency, and resilience stress tests", () => {
       actor: alice.name,
     });
 
-    // 1. Oversized batch (> 50 docs) must be rejected cleanly with 400
-    const oversizedReq = new Request("https://ugadocs.dev/api/v1/documents/organize", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
+    const oversizedRes = await handleOrganizeDocuments(
+      { db: store, r2: r2 as unknown as R2Bucket, principal, ip: "127.0.0.1" },
+      {
         documentIds: Array.from({ length: 51 }, (_, i) => `doc_overflow_${i}`),
         folder: "overflow",
-      }),
-    });
-    const oversizedRes = await worker.fetch(oversizedReq, env, {
-      waitUntil: () => {},
-      passThroughOnException: () => {},
-    } as unknown as ExecutionContext);
+      },
+    );
     expect(oversizedRes.status).toBe(400);
 
-    // 2. Burst of 25 concurrent valid requests must return 200 or 429 (never 500)
-    const burst = Array.from({ length: 25 }, (_, i) => {
-      const req = new Request("https://ugadocs.dev/api/v1/documents/organize", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          documentIds: [doc.id],
-          folder: `burst-${i % 3}`,
-        }),
-      });
-      return worker.fetch(req, env, {
-        waitUntil: () => {},
-        passThroughOnException: () => {},
-      } as unknown as ExecutionContext);
-    });
+    const burst = Array.from({ length: 25 }, (_, i) =>
+      handleOrganizeDocuments(
+        { db: store, r2: r2 as unknown as R2Bucket, principal, ip: "127.0.0.1" },
+        { documentIds: [doc.id], folder: `burst-${i % 3}` },
+      ),
+    );
 
     const results = await Promise.all(burst);
     for (const res of results) {
-      expect([200, 409, 429]).toContain(res.status);
+      expect([200, 409]).toContain(res.status);
     }
     expect(results.some((r) => r.status === 200)).toBe(true);
   });
