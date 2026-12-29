@@ -60,7 +60,7 @@ async function seed(options: { keyring?: string } = {}) {
     kind: "personal",
     ownerUserId: alice.id,
   });
-  await store.addWorkspaceMember({ workspaceId: wsAlice.id, userId: alice.id, role: "owner" });
+  await store.upsertMember(wsAlice.id, alice.id, "owner");
 
   const wsTeam = await store.createWorkspace({
     id: "ws_team",
@@ -68,8 +68,8 @@ async function seed(options: { keyring?: string } = {}) {
     kind: "team",
     ownerUserId: alice.id,
   });
-  await store.addWorkspaceMember({ workspaceId: wsTeam.id, userId: alice.id, role: "owner" });
-  await store.addWorkspaceMember({ workspaceId: wsTeam.id, userId: bob.id, role: "viewer" });
+  await store.upsertMember(wsTeam.id, alice.id, "owner");
+  await store.upsertMember(wsTeam.id, bob.id, "viewer");
 
   const wsBob = await store.createWorkspace({
     id: "ws_bob",
@@ -77,7 +77,7 @@ async function seed(options: { keyring?: string } = {}) {
     kind: "personal",
     ownerUserId: bob.id,
   });
-  await store.addWorkspaceMember({ workspaceId: wsBob.id, userId: bob.id, role: "owner" });
+  await store.upsertMember(wsBob.id, bob.id, "owner");
 
   const docs = new DocumentsService(store, r2 as unknown as R2Bucket, null, options.keyring);
 

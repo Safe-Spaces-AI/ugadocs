@@ -5,7 +5,6 @@
 import type { Principal } from "../auth/service.ts";
 import {
   effectiveDocumentRole,
-  effectiveWorkspaceRole,
   resolveWorkspaceByName,
 } from "../authorization.ts";
 import type { D1Store } from "../db/d1.ts";
@@ -89,21 +88,20 @@ export async function handleOrganizeDocuments(
 
   let resolvedTargetWsId: string | null = null;
   if (rawTargetWs) {
-    const ws = await resolveWorkspaceByName(ctx.db, ctx.principal, rawTargetWs);
-    if (!ws) {
+    const wsRes = await resolveWorkspaceByName(ctx.db, ctx.principal, rawTargetWs, "editor");
+    if (!wsRes.ok) {
+      const status = wsRes.status === 403 ? 403 : 404;
       return {
-        status: 404,
-        body: { error: { code: "not_found", message: "Target workspace not found." } },
+        status,
+        body: {
+          error: {
+            code: status === 403 ? "forbidden" : "not_found",
+            message: wsRes.message,
+          },
+        },
       };
     }
-    const wsRole = await effectiveWorkspaceRole(ctx.db, ctx.principal, ws.id);
-    if (!hasAtLeastRole(wsRole, "editor")) {
-      return {
-        status: 403,
-        body: { error: { code: "forbidden", message: 'Requires "editor" on target workspace.' } },
-      };
-    }
-    resolvedTargetWsId = ws.id;
+    resolvedTargetWsId = wsRes.context.workspaceId;
   }
 
   const updated: Array<{ id: string; workspaceId: string; tags: string[] }> = [];

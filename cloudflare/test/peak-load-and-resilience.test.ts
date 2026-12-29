@@ -44,7 +44,7 @@ async function seedPeakEnv() {
     kind: "personal",
     ownerUserId: alice.id,
   });
-  await store.addWorkspaceMember({ workspaceId: wsPersonal.id, userId: alice.id, role: "owner" });
+  await store.upsertMember(wsPersonal.id, alice.id, "owner");
 
   const wsArchive = await store.createWorkspace({
     id: "ws_archive",
@@ -52,7 +52,7 @@ async function seedPeakEnv() {
     kind: "team",
     ownerUserId: alice.id,
   });
-  await store.addWorkspaceMember({ workspaceId: wsArchive.id, userId: alice.id, role: "owner" });
+  await store.upsertMember(wsArchive.id, alice.id, "owner");
 
   const docs = new DocumentsService(store, r2 as unknown as R2Bucket, null);
 
@@ -121,7 +121,10 @@ describe("Peak usage, concurrency, and resilience stress tests", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fileId, accessToken: "ya29.test-token" }),
       });
-      const res = await handleGoogleDriveImportRequest(req, mockFetch);
+      const res = await handleGoogleDriveImportRequest(req, {
+        authorize: async () => ({ ok: true }),
+        fetchFn: mockFetch,
+      });
       if (!res.ok) {
         const err = new Error(`HTTP ${res.status}`) as Error & { status?: number };
         err.status = res.status;
