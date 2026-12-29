@@ -2,7 +2,8 @@
 // Peak usage, concurrency, and resilience stress tests for Google Drive batch
 // imports, concurrent organize batches, and burst request handling.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("cloudflare:workers", () => ({ DurableObject: class {} }));
 import worker from "../src/index.ts";
 import { D1Store } from "../src/db/d1.ts";
 import { DocumentsService } from "../src/documents/service.ts";

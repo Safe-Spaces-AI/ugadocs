@@ -2,7 +2,8 @@
 // Tests for POST /api/v1/documents/organize: authorization, folder/tag updates,
 // workspace moves, and sealed R2 body re-sealing (fail-closed without keyring).
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("cloudflare:workers", () => ({ DurableObject: class {} }));
 import worker from "../src/index.ts";
 import { D1Store } from "../src/db/d1.ts";
 import { DocumentsService } from "../src/documents/service.ts";

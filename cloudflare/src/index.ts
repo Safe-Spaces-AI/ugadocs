@@ -3196,8 +3196,7 @@ app.post("/api/v1/documents/organize", async (c) => {
     typeof body.targetWorkspaceId === "string" && body.targetWorkspaceId.trim()
       ? body.targetWorkspaceId.trim()
       : null;
-  const hasFolder = typeof body.folder === "string";
-  const cleanFolder = hasFolder ? body.folder.trim().slice(0, 64) : null;
+  const cleanFolder = typeof body.folder === "string" ? body.folder.trim().slice(0, 64) : null;
 
   if (!rawTargetWs && !cleanFolder) {
     return c.json(
