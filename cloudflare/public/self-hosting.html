@@ -187,12 +187,9 @@ npm run deploy</pre>
                 </div>
                 <pre id="cmd-docker">git clone https://github.com/Safe-Spaces-AI/ugadocs.git
 cd ugadocs
-umask 077
-cp -n deploy/.env.example .env
-# Edit UGADOCS_ADMIN_EMAIL and UGADOCS_ADMIN_PASSWORD (strong random secret)
-
-docker compose -f docker-compose.ugadocs.yml up --build -d
-docker compose -f docker-compose.ugadocs.yml ps
+python3 deploy/setup_hub.py --admin-email you@example.org
+# Replace the example address above. Initial credentials are in .env.ugadocs.
+docker compose --env-file .env.ugadocs -f docker-compose.ugadocs.yml ps
 curl -fsS http://127.0.0.1:8787/healthz
 # Hub: http://127.0.0.1:8787/hub | Editor: http://127.0.0.1:8787/editor.html</pre>
               </div>

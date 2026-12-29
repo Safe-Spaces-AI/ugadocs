@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Agent, callable } from "agents";
-import { hasOrgAiConfig, orgAiConfigFromEnv, runAiCompletion } from "../ai.ts";
+import { isSafeHttpsEndpoint } from "../ai.ts";
 import { inferFieldDefinitions, renderWithFields, validateFieldValues } from "../fields.ts";
 import { randomId } from "../security.ts";
 import type {
@@ -450,29 +450,12 @@ export class OpenDocAgent extends Agent<Env, DocAgentState> {
     const doc = await this.getDocument(documentId);
     if (!doc) throw new Error(`Document ${documentId} not found.`);
 
+    if (sourceText?.trim()) {
+      throw new Error("Use authenticated document field extraction for governed AI suggestions.");
+    }
     const discovered = inferFieldDefinitions(doc.content, doc.fields);
     await this.upsertFields(documentId, discovered, "field-extractor");
-
-    let aiSuggestions: string | undefined;
-    if (sourceText && sourceText.trim() && hasOrgAiConfig(this.env)) {
-      const completion = await runAiCompletion(orgAiConfigFromEnv(this.env), {
-        purpose: "extract_fields",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
-          },
-          {
-            role: "user",
-            content: `Field keys: ${discovered.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${sourceText}`,
-          },
-        ],
-      });
-      aiSuggestions = completion.choices[0]?.message.content;
-    }
-
-    return { fields: discovered, aiSuggestions };
+    return { fields: discovered };
   }
 
   @callable()
@@ -534,10 +517,10 @@ export class OpenDocAgent extends Agent<Env, DocAgentState> {
 
   @callable()
   async registerWebhook(input: { url: string; events?: string[]; secret?: string }): Promise<WebhookRecord> {
-    const parsed = new URL(input.url);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error("Webhook URL must use http or https.");
+    if (!isSafeHttpsEndpoint(input.url)) {
+      throw new Error("Webhook URL must be a public HTTPS URL (SSRF private/loopback addresses are blocked).");
     }
+    const parsed = new URL(input.url);
     const record: WebhookRecord = {
       id: randomId("whk"),
       url: parsed.toString(),

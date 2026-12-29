@@ -714,9 +714,23 @@ test("a room is a ws or wss URL, and its absence is the standalone mode", () => 
     "javascript:alert(1)",
     "data:text/plain,hello",
     "relay.example/doc/1",
+    "room_abc123",
     "file:///etc/passwd",
   ]) {
     assert.equal(roomUrl(refused), null, `${refused} must not reach a socket constructor`);
+  }
+  const prevLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    value: { protocol: "https:", host: "ugadocs.dev" },
+    configurable: true,
+    writable: true,
+  });
+  try {
+    assert.equal(roomUrl("room_abc123"), null, "bare room IDs must not be rewritten into unauthenticated sockets");
+    assert.equal(roomUrl("javascript:alert(1)"), null, "unsafe schemes stay refused when location is defined");
+  } finally {
+    if (prevLocation) Object.defineProperty(globalThis, "location", prevLocation);
+    else delete globalThis.location;
   }
   assert.equal(roomUrl("wss://relay.example/doc/1"), "wss://relay.example/doc/1");
   assert.equal(roomUrl("  ws://localhost:8090/doc/1  "), "ws://localhost:8090/doc/1");
@@ -929,4 +943,36 @@ test('recovery pauses local chunks until checked resync, and presence never queu
   wire.last().drop();assert.equal(pipe.awareness(new Uint8Array([3])),false);
   assert.equal(pipe.state().queued,0);
   assert.ok(before > 0);
+});
+
+test("network restoration preempts backoff once and never revives a deliberate stop", () => {
+  const { pipe, wire, time } = transport();
+  pipe.start();
+  wire.last().accept();
+  wire.last().drop();
+  assert.equal(time.pending(), 1);
+  pipe.networkRestored();
+  pipe.networkRestored();
+  time.tick();
+  assert.equal(wire.sockets.length, 2);
+  assert.equal(time.pending(), 0);
+  pipe.stop();
+  pipe.networkRestored();
+  assert.equal(wire.sockets.length, 2);
+});
+
+test("returning online revives an exhausted connection without losing queued frames", () => {
+  const { pipe, wire, time } = transport({ attemptCeiling: 1 });
+  pipe.start();
+  wire.last().accept();
+  wire.last().drop();
+  const retained = new Uint8Array([19, 2]);
+  assert.equal(pipe.request(retained), true);
+  time.tick();
+  wire.last().drop();
+  assert.equal(pipe.state().name, "stopped");
+  pipe.networkRestored();
+  wire.last().accept();
+  assert.deepEqual(wire.last().sent.at(-1), retained);
+  assert.equal(pipe.state().name, "connected");
 });

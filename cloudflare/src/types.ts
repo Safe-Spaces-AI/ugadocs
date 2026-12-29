@@ -51,7 +51,7 @@ export interface DocumentRecord {
   roomId: string;
   title: string;
   content: string;
-  format: "markdown" | "text" | "html" | "opendoc-json";
+  format: "markdown" | "text" | "html" | "opendoc-json" | "docx";
   revision: number;
   publicRole: EmbedRole | null;
   tags: string[];
@@ -102,8 +102,11 @@ export interface DocAgentState {
 }
 
 export interface AiChatMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | null | Array<{ type: string; text?: string }>;
+  tool_call_id?: string;
+  tool_calls?: unknown[];
+  name?: string;
 }
 
 export interface AiCompletionRequest {
@@ -111,6 +114,13 @@ export interface AiCompletionRequest {
   messages: AiChatMessage[];
   temperature?: number;
   max_tokens?: number;
+  max_completion_tokens?: number;
+  stop?: string | string[];
+  stream?: boolean;
+  stream_options?: { include_usage?: boolean };
+  tools?: unknown[];
+  tool_choice?: unknown;
+  response_format?: unknown;
   purpose?: string;
 }
 
@@ -123,7 +133,7 @@ export interface AiCompletionResponse {
   choices: Array<{
     index: number;
     message: { role: "assistant"; content: string };
-    finish_reason: "stop";
+    finish_reason: "stop" | "length" | "content_filter" | "tool_calls" | string;
   }>;
   usage: {
     prompt_tokens: number;

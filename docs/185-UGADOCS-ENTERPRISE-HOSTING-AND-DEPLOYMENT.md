@@ -227,3 +227,14 @@ To restore a UgaDocs instance on a fresh server from an immutable vault backup (
    ```
 All documents, users, permissions, and security configurations will be fully restored.
 
+
+## Automated Linux VPS bootstrap
+
+Use a clean checkout with Python 3.10+, Docker Engine and Docker Compose v2 with support for --wait. Run this from the repository root with your own administrator email.
+
+    python3 deploy/setup_hub.py --admin-email you@example.org --check
+    python3 deploy/setup_hub.py --admin-email you@example.org
+
+The first command creates private credentials in .env.ugadocs and validates the Compose configuration. The second builds the bundled editor and Hub, starts the service and waits for container health. Reruns preserve credentials. Secure the file and back up the ugadocs-data volume. Existing installations must keep their original project name, volume and credentials. Bootstrap credentials only initialize a new data directory.
+
+The Hub listens on loopback port 8787. Configure HTTPS and WebSocket forwarding through your domain's reverse proxy before inviting users. Check the process with docker compose --env-file .env.ugadocs -f docker-compose.ugadocs.yml ps and test /healthz and /editor.html through the proxy.

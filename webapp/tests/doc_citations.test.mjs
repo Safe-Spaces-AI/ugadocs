@@ -247,7 +247,7 @@ test("a document's heading states its own number", () => {
     const name = basename(path);
     const file = /^(\d+)-.*\.md$/.exec(name);
     if (!file) continue;
-    const first = readFileSync(path, "utf8").split("\n", 1)[0];
+    const first = readFileSync(path, "utf8").split("\n", 1)[0].trimEnd();
     const heading = /^#\s+(\d+)\s*[—–-]\s*(.*)$/.exec(first);
     if (!heading) continue; // A document that does not number its heading is fine.
     checked += 1;

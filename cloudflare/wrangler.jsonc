@@ -101,9 +101,6 @@
       "migrations_dir": "migrations"
     }
   ],
-  "ai": {
-    "binding": "AI"
-  },
   "send_email": [
     {
       "name": "EMAIL"
@@ -112,7 +109,6 @@
   "vars": {
     "ECOSYSTEM_NAME": "Ugadocs Agentic Ecosystem",
     "ECOSYSTEM_VERSION": "2.0.0",
-    "AI_DEFAULT_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
     "ALLOWED_ORIGINS": "https://ugadocs.dev,https://www.ugadocs.dev,https://docs.ugadocs.dev,https://blog.ugadocs.dev",
     "REQUIRE_AUTH": "true",
     "EMAIL_FROM": "amanya@ugadocs.dev",

@@ -33,7 +33,7 @@
 
 use std::borrow::Cow;
 
-use casual_doc_model::v1::Alignment;
+use casual_doc_model::v1::{Alignment, RgbColor};
 
 use crate::flow_builder::{
     BlockKind, FlowBuilder, Imported, Link, UrlKind, classify_url, decode_data_uri, is_remote,
@@ -390,7 +390,7 @@ fn named_entity(name: &str) -> Option<&'static str> {
 enum Action {
     Transparent,
     Block,
-    Heading,
+    Heading(Option<Option<Alignment>>),
     Format,
     Link(bool),
     List,
@@ -474,6 +474,78 @@ fn declarations(style: &str) -> impl Iterator<Item = (String, String)> + '_ {
             value.trim().to_ascii_lowercase(),
         ))
     })
+}
+
+fn parse_css_color(raw: &str) -> Option<RgbColor> {
+    let val = raw.trim_end_matches("!important").trim();
+    if let Some(hex) = val.strip_prefix('#') {
+        if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            return Some(RgbColor { r, g, b });
+        }
+        if hex.len() == 3 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+            return Some(RgbColor { r, g, b });
+        }
+    }
+    if let Some(inner) = val.strip_prefix("rgb(").and_then(|s| s.strip_suffix(')')) {
+        let mut parts = inner.split(',').map(|p| p.trim().parse::<u8>().ok());
+        let r = parts.next()??;
+        let g = parts.next()??;
+        let b = parts.next()??;
+        if parts.next().is_none() {
+            return Some(RgbColor { r, g, b });
+        }
+    }
+    None
+}
+
+fn parse_css_font_size_half_points(raw: &str) -> Option<u32> {
+    let val = raw.trim_end_matches("!important").trim();
+    let pt = if let Some(num) = val.strip_suffix("pt") {
+        num.trim().parse::<f64>().ok()?
+    } else if let Some(num) = val.strip_suffix("px") {
+        num.trim().parse::<f64>().ok()? * 0.75
+    } else {
+        return None;
+    };
+    if !pt.is_finite() || pt <= 0.0 {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped positive finite point size"
+    )]
+    let half_points = (pt * 2.0).round().clamp(2.0, 3276.0) as u32;
+    Some(half_points)
+}
+
+fn parse_css_letter_spacing_twips(raw: &str, size_half_points: Option<u32>) -> Option<i32> {
+    let val = raw.trim_end_matches("!important").trim();
+    let twips = if let Some(num) = val.strip_suffix("em") {
+        let em = num.trim().parse::<f64>().ok()?;
+        let base_pt = f64::from(size_half_points.unwrap_or(22)) / 2.0;
+        em * base_pt * 20.0
+    } else if let Some(num) = val.strip_suffix("pt") {
+        num.trim().parse::<f64>().ok()? * 20.0
+    } else if let Some(num) = val.strip_suffix("px") {
+        num.trim().parse::<f64>().ok()? * 15.0
+    } else {
+        return None;
+    };
+    if !twips.is_finite() {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "clamped finite twip range"
+    )]
+    Some(twips.round().clamp(-15_840.0, 15_840.0) as i32)
 }
 
 fn alignment_of(attributes: &[(String, String)]) -> Option<Alignment> {
@@ -660,7 +732,15 @@ impl Mapper {
                 self.boundary()?;
                 let level = tag.as_bytes()[1] - b'0';
                 self.builder.begin_block(BlockKind::Heading(level))?;
-                Action::Heading
+                let alignment = alignment_of(attributes);
+                let restored = if alignment.is_some() && !self.builder.in_cell() {
+                    let previous = self.builder.alignment();
+                    self.builder.set_alignment(alignment);
+                    Some(previous)
+                } else {
+                    None
+                };
+                Action::Heading(restored)
             }
             "ul" | "ol" => {
                 self.boundary()?;
@@ -788,16 +868,31 @@ impl Mapper {
     fn styled(&mut self, attributes: &[(String, String)]) -> Result<(), AdapterError> {
         let style = attribute(attributes, "style").unwrap_or("");
         let mut bold = false;
+        let mut normal_weight = false;
         let mut italic = false;
         let mut underline = false;
         let mut strike = false;
         let mut superscript = false;
         let mut subscript = false;
+        let mut color: Option<RgbColor> = None;
+        let mut size_half_points: Option<u32> = None;
+        let mut all_caps = false;
+        let mut raw_letter_spacing: Option<String> = None;
         for (property, value) in declarations(style) {
             match property.as_str() {
                 "font-weight" => {
-                    bold = value.starts_with("bold")
-                        || value.parse::<u32>().is_ok_and(|weight| weight >= 600);
+                    let clean = value.trim_end_matches("!important").trim();
+                    if clean.starts_with("bold")
+                        || clean.parse::<u32>().is_ok_and(|weight| weight >= 600)
+                    {
+                        bold = true;
+                        normal_weight = false;
+                    } else if clean == "normal"
+                        || clean.parse::<u32>().is_ok_and(|weight| weight <= 400)
+                    {
+                        normal_weight = true;
+                        bold = false;
+                    }
                 }
                 "font-style" => {
                     italic = value.starts_with("italic") || value.starts_with("oblique")
@@ -810,16 +905,54 @@ impl Mapper {
                     superscript |= value.starts_with("super");
                     subscript |= value.starts_with("sub");
                 }
+                "color" => {
+                    if let Some(parsed) = parse_css_color(&value) {
+                        color = Some(parsed);
+                    }
+                }
+                "font-size" => {
+                    if let Some(parsed) = parse_css_font_size_half_points(&value) {
+                        size_half_points = Some(parsed);
+                    }
+                }
+                "text-transform" => {
+                    let clean = value.trim_end_matches("!important").trim();
+                    if clean == "uppercase" {
+                        all_caps = true;
+                    }
+                }
+                "letter-spacing" => {
+                    raw_letter_spacing = Some(value);
+                }
                 _ => {}
             }
         }
+        let character_spacing_twips = raw_letter_spacing
+            .as_deref()
+            .and_then(|raw| parse_css_letter_spacing_twips(raw, size_half_points));
         self.builder.push_format(|format| {
-            format.bold |= bold;
+            if bold {
+                format.bold = true;
+                format.normal_weight = false;
+            } else if normal_weight {
+                format.bold = false;
+                format.normal_weight = true;
+            }
             format.italic |= italic;
             format.underline |= underline;
             format.strike |= strike;
             format.superscript |= superscript;
             format.subscript |= subscript;
+            if let Some(c) = color {
+                format.color = Some(c);
+            }
+            if let Some(sz) = size_half_points {
+                format.size_half_points = Some(sz);
+            }
+            format.all_caps |= all_caps;
+            if let Some(sp) = character_spacing_twips {
+                format.character_spacing_twips = Some(sp);
+            }
         });
         Ok(())
     }
@@ -861,10 +994,13 @@ impl Mapper {
                 self.boundary()?;
                 self.builder.set_alignment(previous);
             }
-            Action::Heading => {
+            Action::Heading(previous) => {
                 self.pending_space = false;
                 self.line_has_text = false;
                 self.builder.end_block()?;
+                if let Some(prev_alignment) = previous {
+                    self.builder.set_alignment(prev_alignment);
+                }
             }
             Action::Format => {
                 // The element's own tag format and its style scope.

@@ -256,3 +256,30 @@ export function createPhoneChrome({ view, body, root, header = null }) {
     },
   };
 }
+
+/** Keeps the insertion point visible when a mobile keyboard resizes only the
+ *  visual viewport, without scrolling a reader who is browsing or in a dialog. */
+export function followVisualViewportKeyboard({
+  view,
+  docEl,
+  input,
+  viewport,
+  hasDoc,
+  modalIsOpen,
+  scrollCaretIntoView,
+  positionEditorTextInput,
+}) {
+  let frame = 0;
+  view?.visualViewport?.addEventListener?.("resize", () => {
+    if (frame || docEl?.activeElement !== input) return;
+    frame = view.requestAnimationFrame(() => {
+      frame = 0;
+      if (!hasDoc() || docEl?.activeElement !== input || modalIsOpen()) return;
+      scrollCaretIntoView();
+      positionEditorTextInput();
+      const keyboardTop = view.visualViewport.offsetTop + view.visualViewport.height;
+      const overlap = input.getBoundingClientRect().bottom + 16 - keyboardTop;
+      if (overlap > 0 && viewport) viewport.scrollTop += Math.ceil(overlap);
+    });
+  });
+}

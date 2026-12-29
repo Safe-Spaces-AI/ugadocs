@@ -108,6 +108,15 @@ describe("Cloudflare Queue external storage/DB sync worker", () => {
     expect(capturedMethod).toBe("PUT");
     expect(capturedUrl).toBe(`https://s3.acme.ug/acme-vault/docs/${doc.id}/r${doc.revision}.json`);
     expect(capturedAuth).toBe("Bearer s3-bearer-token-xyz");
+    await store.db.prepare("INSERT INTO transfer_policy(workspace_id,document_id) VALUES(?,?)")
+      .bind(reg.workspace.id, doc.id).run();
+    let attempts = 0;
+    const blocked = await processSyncJob(env, {
+      workspaceId:reg.workspace.id, documentId:doc.id, revision:doc.revision,
+      action:"upsert", enqueuedAt:new Date().toISOString(),
+    }, async () => { attempts++; return new Response(); });
+    expect(blocked.reason).toBe("document_export_disabled");
+    expect(attempts).toBe(0);
 
     const updatedTarget = await store.getWorkspaceStorageTarget(reg.workspace.id);
     expect(updatedTarget?.last_sync_status).toMatch(/^ok: r/);

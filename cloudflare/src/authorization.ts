@@ -15,12 +15,13 @@
 import { D1Store, type DocumentRow } from "./db/d1.ts";
 import { roleRank, type Principal } from "./auth/service.ts";
 import type { EmbedRole } from "./types.ts";
+import { grantRole } from "./documents/grants.ts";
 
 export interface RoomAccess {
   ok: true;
   document: DocumentRow;
   role: EmbedRole;
-  via: "owner" | "member" | "public" | "admin" | "api-key" | "agent";
+  via: "owner" | "member" | "public" | "admin" | "api-key" | "agent" | "grant";
 }
 
 export interface AccessDenied {
@@ -75,10 +76,13 @@ export async function effectiveDocumentRole(
   // anonymous caller has no scopes at all and must not inherit a public role.
   if (principal.kind === "anonymous") return null;
   const workspaceRole = await effectiveWorkspaceRole(store, principal, document.workspace_id);
-  const publicRole = (document.public_role as EmbedRole | null) ?? null;
-  const candidates = [workspaceRole, publicRole].filter(Boolean) as EmbedRole[];
-  if (candidates.length === 0) return null;
-  return candidates.reduce((best, role) => (roleRank(role) > roleRank(best) ? role : best));
+  if (workspaceRole || principal.kind !== "user") return workspaceRole;
+  const direct = await grantRole(store, document, principal.id);
+  if (direct) return direct;
+  const role = document.public_role;
+  if (role !== "viewer" && role !== "commenter" && role !== "suggester" && role !== "editor") return null;
+  const policy = await store.getWorkspacePolicy(document.workspace_id);
+  return policy && !policy.allow_public_links ? null : role;
 }
 
 export async function resolveRoomAccess(
@@ -112,7 +116,7 @@ export async function resolveRoomAccess(
           : (await store.getWorkspaceById(document.workspace_id))?.owner_user_id === principal.id
             ? "owner"
             : "member"
-    : "public";
+    : await grantRole(store, document, principal.id) ? "grant" : "public";
   return { ok: true, document, role, via };
 }
 

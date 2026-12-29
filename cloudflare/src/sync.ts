@@ -6,8 +6,10 @@
 // Supports `s3-compatible`, `r2-external`, `postgres-http`, and `webhook-sync` targets.
 
 import { isSafeHttpsEndpoint } from "./ai.ts";
+import { permitsTransfer } from "./transfer-policy.ts";
 import { decryptSecret } from "./crypto.ts";
 import { D1Store } from "./db/d1.ts";
+import { documentKeyring } from "./documents/envelope.ts";
 import { DocumentsService } from "./documents/service.ts";
 
 export interface SyncJobMessage {
@@ -74,15 +76,31 @@ export async function processSyncJob(
     return { synced: false, reason, targetKind: target.kind };
   }
 
+  const row = await db.getDocumentById(job.documentId, true);
+  if (!row || row.workspace_id !== job.workspaceId || row.revision !== job.revision ||
+      (job.action !== "delete" && job.action !== "upsert") ||
+      Boolean(row.deleted_at) !== (job.action === "delete")) {
+    return { synced: false, skipped: true, reason: "stale_or_unauthorized_job" };
+  }
+  const policy = await db.getWorkspacePolicy(job.workspaceId);
+  if (!(await permitsTransfer(db, job.workspaceId, job.documentId, "storage"))) {
+    return { synced:false, skipped:true, reason:"document_export_disabled" };
+  }
+  if (policy?.require_encryption) {
+    return { synced: false, skipped: true, reason: "encrypted_workspace_export_disabled" };
+  }
   const credentials = await decryptSecret(
     target.credentials_enc,
     env.GRANT_SIGNING_SECRET,
     "storage-target",
   ).catch(() => null);
 
-  const service = new DocumentsService(db, env.UGADOCS_R2 ?? null, () => null);
+  const service = new DocumentsService(db, env.UGADOCS_R2 ?? null, () => null, documentKeyring(env));
   const doc = job.action === "upsert" ? await service.getDocument(job.documentId) : null;
-  const row = await db.getDocumentById(job.documentId, true);
+  if ((target.credentials_enc && !credentials) || (job.action === "upsert" &&
+      (!doc || doc.workspaceId !== job.workspaceId || doc.revision !== job.revision))) {
+    return { synced: false, reason: "unavailable_credentials_or_revision" };
+  }
 
   let resp: Response;
   try {
@@ -99,6 +117,7 @@ export async function processSyncJob(
         ...(credentials ? { Authorization: credentials.startsWith("AWS") || credentials.startsWith("Bearer ") ? credentials : `Bearer ${credentials}` } : {}),
       };
       resp = await fetchImpl(objectUrl, {
+        redirect: "error",
         method: job.action === "delete" ? "DELETE" : "PUT",
         headers,
         body:
@@ -124,6 +143,7 @@ export async function processSyncJob(
         ...(credentials ? { Authorization: credentials.startsWith("Bearer ") ? credentials : `Bearer ${credentials}` } : {}),
       };
       resp = await fetchImpl(target.endpoint_url, {
+        redirect: "error",
         method: "POST",
         headers,
         body: JSON.stringify({

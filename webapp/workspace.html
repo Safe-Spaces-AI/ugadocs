@@ -1,7 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-private-page="true">
   <head>
     <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <script src="./src/analytics.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f4f6f5" />
     <title>Ugadocs: Your Workspace</title>
@@ -498,6 +500,7 @@
 
         <div class="ws-switcher">
           <label for="workspace-select">Current Workspace</label>
+          <input type="search" id="workspace-search" aria-label="Search workspaces" placeholder="Search workspaces" hidden>
           <select id="workspace-select">
             <option value="default">Personal Workspace</option>
           </select>
@@ -597,26 +600,28 @@
               <a class="quick-card" href="/editor.html?blank=1">
                 <div class="quick-icon"><svg class="icon icon-lg"><use href="#i-file-plus"/></svg></div>
                 <div>
-                  <strong>Start a Blank Document</strong>
+                  <strong>Create a document</strong>
                   <span>Open a clean page and start writing right away.</span>
                 </div>
               </a>
               <a class="quick-card" href="/editor.html?blank=1">
                 <div class="quick-icon blue"><svg class="icon icon-lg"><use href="#i-upload"/></svg></div>
                 <div>
-                  <strong>Open a File from Your Device</strong>
-                  <span>Edit Word (.docx), PDF, or text files directly in your browser.</span>
+                  <strong>Open a file</strong>
+                  <span>Choose File → Open in the editor to load a Word, PDF or text file.</span>
                 </div>
               </a>
               <button class="quick-card" type="button" id="btn-toggle-new-template">
                 <div class="quick-icon"><svg class="icon icon-lg"><use href="#i-file-text"/></svg></div>
                 <div>
-                  <strong>Create a Shared Document</strong>
+                  <strong>Work with your team</strong>
                   <span>Save a new document straight into this workspace for your team.</span>
                 </div>
               </button>
             </div>
 
+            <p class="muted"><span id="team-connection" role="status">Checking workspace access…</span>
+              <a href="/hub">Open Hub</a></p>
             <div class="kpis">
               <div class="kpi">
                 <div><div class="kpi-label">Documents</div><div class="kpi-value" id="kpi-docs">0</div></div>
@@ -831,6 +836,60 @@ Start writing your document here.</textarea>
       let cachedDocs = [];
       let cachedInvites = [];
       let cachedActivity = [];
+      let generation = 0;
+      let historyKey = "";
+      let recentIds = [];
+      const workspaceSearch = document.getElementById("workspace-search");
+      const workspaceSelect = document.getElementById("workspace-select");
+
+      function resetWorkspace() {
+        document.getElementById("team-connection").textContent = "Team workspace is not connected. ";
+        generation++;
+        cachedDocs = [];
+        cachedActivity = [];
+        cachedInvites = [];
+        isWorkspaceOwner = false;
+        for (const id of ["members-tbody","invites-tbody","activity-tbody","docs-tbody","profile-teams-tbody"]) {
+          document.getElementById(id).replaceChildren();
+        }
+        for (const id of ["owner-invites-card","owner-send-invite-card","nav-activity-btn","kpi-views-card","kpi-invites-card"]) {
+          document.getElementById(id).hidden = true;
+        }
+        for (const id of ["kpi-members","nav-count-members","kpi-views","nav-count-activity","kpi-docs","nav-count-docs"]) {
+          document.getElementById(id).textContent = "0";
+        }
+        for (const id of ["doc-search","activity-search","new-doc-title","invite-email"]) {
+          const field = document.getElementById(id);
+          if (field) field.value = "";
+        }
+      }
+
+      function drawWorkspaces(active) {
+        const query = workspaceSearch.value.trim().toLowerCase();
+        workspaceSearch.hidden = currentWorkspaces.length < 4;
+        workspaceSelect.replaceChildren();
+        for (const kind of ["personal","team"]) {
+          const group = document.createElement("optgroup");
+          group.label = kind === "team" ? "Organisations" : "Personal";
+          for (const ws of currentWorkspaces) {
+            if ((ws.kind === "team") !== (kind === "team")) continue;
+            if (ws.id !== active && !ws.name.toLowerCase().includes(query)) continue;
+            const recent = recentIds.includes(ws.id) && ws.id !== active;
+            group.append(new Option(ws.name + (recent ? " (recent)" : ""), ws.id));
+          }
+          if (group.children.length) workspaceSelect.append(group);
+        }
+        workspaceSelect.value = active;
+      }
+      workspaceSearch.addEventListener("input", () => drawWorkspaces(sdk.workspaceId));
+
+      function selectWorkspace(id) {
+        if (!currentWorkspaces.some(ws => ws.id === id)) return;
+        workspaceSearch.value = "";
+        switchTab("docs");
+        void boot(false, id);
+      }
+
       let currentWorkspaces = [];
       let signedIn = false;
       let isWorkspaceOwner = false;
@@ -923,12 +982,7 @@ Start writing your document here.</textarea>
           .join("");
         tbody.querySelectorAll("[data-open-ws]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const id = btn.dataset.openWs;
-            document.getElementById("workspace-select").value = id;
-            sdk.workspaceId = id;
-            renderProfileTeams();
-            loadWorkspaceData();
-            switchTab("docs");
+            selectWorkspace(btn.dataset.openWs);
           });
         });
       }
@@ -940,7 +994,7 @@ Start writing your document here.</textarea>
       async function checkHealth() {
         const pill = document.getElementById("health-pill");
         try {
-          const r = await fetch("/health", { cache: "no-store" });
+          const r = await fetch("/healthz", { cache: "no-store" });
           const h = await r.json();
           if (r.ok && h.status === "ok") {
             pill.className = "pill";
@@ -962,8 +1016,7 @@ Start writing your document here.</textarea>
       });
 
       document.getElementById("workspace-select").addEventListener("change", (ev) => {
-        sdk.workspaceId = ev.target.value;
-        loadWorkspaceData();
+        selectWorkspace(ev.target.value);
       });
 
       document.getElementById("btn-refresh").addEventListener("click", () => boot(true));
@@ -1159,6 +1212,7 @@ Start writing your document here.</textarea>
       document.getElementById("activity-filter").addEventListener("change", renderActivity);
 
       async function loadDocs() {
+        const epoch = generation;
         if (!signedIn) {
           cachedDocs = [];
           renderDocs();
@@ -1166,18 +1220,22 @@ Start writing your document here.</textarea>
         }
         try {
           const res = await sdk.documents.list();
+          if (epoch !== generation) return;
           cachedDocs = res.documents || [];
           renderDocs(document.getElementById("doc-search").value);
         } catch {
+          if (epoch !== generation) return;
           cachedDocs = [];
           renderDocs();
         }
       }
 
       async function loadTeam() {
+        const epoch = generation;
         if (!signedIn) return;
         try {
           const res = await sdk.workspaces.members(sdk.workspaceId);
+          if (epoch !== generation) return;
           const members = res.members || [];
           isWorkspaceOwner = Boolean(res.isOwner);
           cachedInvites = isWorkspaceOwner ? (res.invites || []) : [];
@@ -1224,19 +1282,22 @@ Start writing your document here.</textarea>
             await loadActivity();
           }
           renderDocs(document.getElementById("doc-search").value);
-        } catch {}
+        } catch { if (epoch === generation) toast("Could not refresh workspace members.", "error"); }
       }
 
       async function loadActivity() {
+        const epoch = generation;
         if (!signedIn || !isWorkspaceOwner) return;
         try {
           const res = await sdk.workspaces.activity(sdk.workspaceId, 100);
+          if (epoch !== generation) return;
           cachedActivity = res.events || [];
           const viewCount = cachedActivity.filter((e) => e.action === "document.viewed").length;
           document.getElementById("kpi-views").textContent = String(viewCount);
           document.getElementById("nav-count-activity").textContent = String(cachedActivity.length);
           renderActivity();
         } catch {
+          if (epoch !== generation) return;
           cachedActivity = [];
         }
       }
@@ -1252,10 +1313,7 @@ Start writing your document here.</textarea>
           const res = await sdk.workspaces.create({ name });
           document.getElementById("new-team-name").value = "";
           toast(`Team "${res.workspace.name}" is ready.`, "ok");
-          await boot();
-          document.getElementById("workspace-select").value = res.workspace.id;
-          sdk.workspaceId = res.workspace.id;
-          loadWorkspaceData();
+          await boot(false, res.workspace.id);
         } catch (err) {
           toast(err.message, "error");
         }
@@ -1279,10 +1337,32 @@ Start writing your document here.</textarea>
         }
       });
 
-      async function boot(notify = false) {
+      async function boot(notify = false, requested = "") {
+        resetWorkspace();
+        const epoch = generation;
+        currentWorkspaces = [];
+        workspaceSelect.replaceChildren();
+        workspaceSelect.disabled = true;
+        signedIn = false;
         checkHealth();
         try {
-          const me = await sdk.auth.me();
+          const response = await fetch("/api/auth/me", {
+            credentials: "same-origin", cache: "no-store", redirect: "error",
+            headers: sdk.apiKey ? {Authorization: "Bearer " + sdk.apiKey} : {},
+          });
+          if (!response.ok && response.status !== 401) throw new Error("Team workspace is not connected");
+          const me = response.ok ? await response.json() : {};
+          if (epoch !== generation) return;
+          // The independent Hub exposes its own dashboard and user payload.
+          if (me.user && !me.principal) {
+            document.getElementById("team-connection").textContent = "Signed in to the private Hub. ";
+            document.getElementById("user-name").textContent = me.user.name || me.user.display_name || "Hub user";
+            document.getElementById("signed-out-banner").hidden = true;
+            document.getElementById("btn-signin-link").hidden = true;
+            document.getElementById("btn-toggle-new-template").hidden = true;
+            return;
+          }
+          document.getElementById("btn-toggle-new-template").hidden = false;
           const p = me?.principal;
           signedIn = Boolean(p && p.kind !== "anonymous");
           if (signedIn) {
@@ -1293,27 +1373,34 @@ Start writing your document here.</textarea>
             document.getElementById("user-role").textContent = p.role === "owner" ? "Workspace Owner" : "Member";
             document.getElementById("user-avatar").textContent = (p.name || "UG").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "UG";
 
-            currentWorkspaces = me.workspaces || (await sdk.workspaces.list().then((r) => r.workspaces).catch(() => []));
-            const sel = document.getElementById("workspace-select");
-            if (currentWorkspaces.length) {
-              const joinedId = new URLSearchParams(window.location.search).get("joined") || "";
-              const prev = sel.value;
-              sel.innerHTML = "";
-              for (const ws of currentWorkspaces) {
-                const opt = document.createElement("option");
-                opt.value = ws.id;
-                opt.textContent = ws.kind === "team" ? `${ws.name} (Team)` : `${ws.name} (Personal)`;
-                sel.appendChild(opt);
-              }
-              if (joinedId && currentWorkspaces.some((w) => w.id === joinedId)) {
-                sel.value = joinedId;
-                const joinedWs = currentWorkspaces.find((w) => w.id === joinedId);
-                toast(`Welcome to ${joinedWs?.name || "your team"}!`, "ok");
-              } else {
-                sel.value = currentWorkspaces.some((w) => w.id === prev) ? prev : currentWorkspaces[0].id;
-              }
-              sdk.workspaceId = sel.value;
+            const allowed = me.workspaces || (await sdk.workspaces.list()).workspaces || [];
+            if (epoch !== generation) return;
+            currentWorkspaces = allowed;
+            if (!allowed.length) {
+              toast("No accessible workspace.", "error");
+              return;
             }
+            historyKey = "ugadocs.workspaces." + p.id;
+            recentIds = [];
+            try {
+              const saved = JSON.parse(localStorage.getItem(historyKey) || "[]");
+              if (Array.isArray(saved)) recentIds = saved.filter(id => allowed.some(ws => ws.id === id)).slice(0,5);
+            } catch { /* Storage may be disabled. */ }
+            const url = new URL(location.href);
+            const joined = url.searchParams.get("joined");
+            if (joined) {
+              url.searchParams.delete("joined");
+              history.replaceState(null, "", url);
+            }
+            const preferred = requested || joined || recentIds[0];
+            const active = allowed.find(ws => ws.id === preferred) || allowed.find(ws => ws.kind === "personal") || allowed[0];
+            if (preferred && preferred !== active.id) toast("Workspace unavailable. Showing " + active.name, "error");
+            sdk.workspaceId = active.id;
+            document.getElementById("team-connection").textContent = "Connected to " + active.name + ".";
+            recentIds = [active.id, ...recentIds.filter(id => id !== active.id)].slice(0,5);
+            try { localStorage.setItem(historyKey, JSON.stringify(recentIds)); } catch { /* Session only. */ }
+            drawWorkspaces(active.id);
+            workspaceSelect.disabled = false;
             renderProfileTeams({ ...p, email: me?.user?.email || "" });
             await loadWorkspaceData();
           } else {
@@ -1324,6 +1411,7 @@ Start writing your document here.</textarea>
           }
           if (notify) toast("Workspace updated.", "ok");
         } catch {
+          if (epoch !== generation) return;
           signedIn = false;
           document.getElementById("signed-out-banner").hidden = false;
           renderDocs();

@@ -2837,12 +2837,25 @@ impl HubStore {
         &self.ai_config
     }
 
-    /// Updates the server-wide AI provider configuration.
+    /// Updates the server-wide AI provider configuration, preserving an existing key when
+    /// `next.api_key` is empty for the same provider.
     pub fn update_ai_config(
         &mut self,
-        mut next: AiServerConfig,
+        next: AiServerConfig,
     ) -> Result<AiServerConfig, StoreError> {
-        if next.api_key.is_empty()
+        self.update_ai_config_with_clear(next, false)
+    }
+
+    /// Updates the server-wide AI provider configuration, honouring an explicit `clear_api_key`
+    /// request even when `next.provider` is unchanged.
+    pub fn update_ai_config_with_clear(
+        &mut self,
+        mut next: AiServerConfig,
+        clear_api_key: bool,
+    ) -> Result<AiServerConfig, StoreError> {
+        if clear_api_key {
+            next.api_key.clear();
+        } else if next.api_key.is_empty()
             && !self.ai_config.api_key.is_empty()
             && next.provider == self.ai_config.provider
         {

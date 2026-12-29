@@ -1,0 +1,1920 @@
+path	candidate boundary lines at 0a31a5c5
+.github/ISSUE_TEMPLATE/bug.yml
+.github/ISSUE_TEMPLATE/config.yml	4
+.github/ISSUE_TEMPLATE/feature.yml
+.github/actions/install-binaryen/action.yml	36
+.github/dependabot.yml
+.github/workflows/ci.yml
+.github/workflows/cloudflare.yml	194,195,196,197,198,199,200,201,202,203,204
+.github/workflows/hub-install.yml	24,25,27,30
+.github/workflows/npm-publish.yml	114
+.github/workflows/oracle-geometry.yml
+.github/workflows/pages.yml
+.github/workflows/repair-ci-lockfiles.yml
+.github/workflows/runner-health.yml
+.github/workflows/security.yml
+.qa/accounts.js
+.qa/accounts_section.html	6
+.qa/adjust_seed_vendor.py
+.qa/ai.mjs	1,2,4,6,8,9,12,14
+.qa/ai_section.html	14,35
+.qa/append_dash_tests.py
+.qa/audit_stage1.mjs	4,12,30,50,58,231,239
+.qa/audit_stage2.mjs	4,9,27,30,42,49,53
+.qa/auditcheck.mjs	1,2,5,6,7
+.qa/backlog_detail.py
+.qa/check_ids.py
+.qa/check_pitch.mjs	1,2,3,4,5,6
+.qa/check_triggers.py
+.qa/checkedit.mjs	2,3,5,6,8,9,10
+.qa/ci_cost_model.py	24,50
+.qa/ci_cost_model2.py	30,42
+.qa/clean_new_lints.py
+.qa/clean_new_lints2.py
+.qa/completed.py
+.qa/count_script.py
+.qa/dash_test.mjs	1,2,4,5,8,9,10,11,12,13,14,16,17,19,20
+.qa/dir_loc.py
+.qa/e2e_dashboard_block.js	54,69,81,97
+.qa/extract_ui.py
+.qa/extract_ui2.py
+.qa/find_backlog_tail.py
+.qa/hdrs.mjs	2,3,5,6,7,9
+.qa/hello.rs
+.qa/insert_e2e_block.py
+.qa/largest.py
+.qa/lock_docs.mjs	1,2,3,6,7
+.qa/make_fmt_patch.py
+.qa/mk_member.mjs	1,2,4,5
+.qa/mkdoc.mjs	2,3,5,8,10,12
+.qa/mkurl.mjs	2,3,8
+.qa/orgs_check.mjs	1,2,3,4
+.qa/patch_admin_assert.py
+.qa/patch_admin_tabs.py
+.qa/patch_audit_escape.py
+.qa/patch_audit_filter.py
+.qa/patch_chart_html.py
+.qa/patch_charts.py
+.qa/patch_ci.py
+.qa/patch_docs.py
+.qa/patch_docs_184.py	9
+.qa/patch_docs_dash.py	5
+.qa/patch_e2e_regex.py
+.qa/patch_e2e_sample.py
+.qa/patch_e2e_sample2.py
+.qa/patch_e2e_sample3.py
+.qa/patch_kpi_users.py
+.qa/patch_metric_test.py
+.qa/patch_modal_visibility.py
+.qa/patch_quarantine_test.py	13,21
+.qa/patch_quarantine_test2.py	13
+.qa/patch_quickxml_docs.py
+.qa/patch_quickxml_docs2.py
+.qa/patch_reshare_metric.py
+.qa/patch_usage_assert.py	4,8
+.qa/peek.mjs	2,3,5,7
+.qa/pitch_smtp.py
+.qa/print_stats.py
+.qa/probe.mjs	2,3,5,6,7,8
+.qa/probe2.mjs	2,3,5,9
+.qa/project_stats.py
+.qa/recount_backlog.py
+.qa/renumber.py
+.qa/replace_accounts.py
+.qa/replace_accounts_js.py
+.qa/replace_ai.py
+.qa/replace_ai_js.py
+.qa/replace_storage_form.py
+.qa/replace_storage_js.py
+.qa/revert_quickxml.py
+.qa/s3_sink.py
+.qa/seed_ai.mjs	1,2,3,4
+.qa/seed_pitch.mjs	3,7,25,35,250,251,267
+.qa/smtp_sink.py
+.qa/smtp_test.mjs	1,2,5,12
+.qa/storage_form.html	17,58
+.qa/tests_by_crate.py
+.qa/ui_script.js	15,743,788,1560
+.qa/validate_workflows.py
+.qa/verify_backup_a.mjs	2,3,13
+.qa/verify_backup_b.mjs	2,3,6,8,11,12,13,14
+.qa/verify_pins.py	40
+Cargo.toml	50
+benchmarks/render-wasm/Cargo.toml
+benchmarks/render-wasm/bench.mjs	28
+benchmarks/render-wasm/blit.mjs	42
+benchmarks/render-wasm/run.sh
+benchmarks/render-wasm/src/lib.rs
+benchmarks/sdk/python_docx_roundtrip.py
+benchmarks/sdk/python_task.py
+benchmarks/sdk/report.mjs	103,106,109
+benchmarks/sdk/run.mjs
+benchmarks/sdk/task.mjs
+bindings/java/build.sh
+bindings/python/Cargo.toml	8
+bindings/python/examples/quickstart.py
+bindings/python/pyproject.toml	23
+bindings/python/python/opendoc/__init__.py
+bindings/python/src/lib.rs
+bindings/python/tests/test_objects.py
+bindings/python/tests/test_opendoc.py
+cloudflare/admin-worker/public/index.html	571,654,658,662,666,1086,1091,1238,1271,1354,1372,1378,1459,1460,1759,1769,1792
+cloudflare/admin-worker/src/access.ts	3,66,137
+cloudflare/admin-worker/src/index.ts	31,72,81,90
+cloudflare/admin-worker/wrangler.jsonc	17
+cloudflare/migrations/0001_metadata.sql	6,18,27,35,44,65,78,92,108
+cloudflare/migrations/0002_identity_and_isolation.sql	133,150
+cloudflare/migrations/0003_workspaces_teams_org_ai.sql	39
+cloudflare/migrations/0004_enterprise_team_controls.sql	11,23,34,49
+cloudflare/migrations/0005_cms_blog_and_changelog.sql	6
+cloudflare/migrations/0006_cloudflare_email_provider.sql	6
+cloudflare/migrations/0007_invite_reject_and_views.sql
+cloudflare/migrations/0008_cms_reads_and_comments.sql	8
+cloudflare/migrations/0009_orgs_security_and_rate_limits.sql	9,21,34
+cloudflare/migrations/0010_email_verification_and_password_reset.sql	10
+cloudflare/migrations/0011_first_party_metrics.sql	8
+cloudflare/migrations/0012_reviews_and_newsletter.sql	8,21
+cloudflare/migrations/0013_review_avatars_and_site_content.sql	6
+cloudflare/package.json
+cloudflare/public/404.html
+cloudflare/public/contact.html	11,14,15,90,136,176
+cloudflare/public/demo.html	11,14,15,136,201
+cloudflare/public/ecosystem.html	8,11,426,435,437,442,465,518,525,529,567,595,626,640,690,717
+cloudflare/public/features.html	11,14,15,43,150,226
+cloudflare/public/landing.html	11,19,20,27,34,39,40,59,60,61,62,63,68,208,209,244,245,246,370,371,381,382,383,384,391,392,444,520,574,610
+cloudflare/public/mcp-docs.html	11,14,15,43,80,173,191,213,235,248
+cloudflare/public/reader.html	231,236
+cloudflare/public/self-hosting.html	11,14,15,43,102,148,168,188,193,194,230,278,283
+cloudflare/public/site.js	18,31,139
+cloudflare/public/solutions.html	11,14,15,69
+cloudflare/public/studio.html	354,557,584,644,692,844,1216,1298,1302,1315
+cloudflare/scripts/migrate-do-to-d1.mjs	22,23,36,56,59,74,75,79,90,136,161,168,171,175,176,180,183,195,207,209,213,216,217,219,220,226,230,235,239,240,247,248
+cloudflare/scripts/mobile_edit.py	24,48
+cloudflare/scripts/mobile_layout.py	25
+cloudflare/scripts/smoke-live.mjs	3,5,9,14,22,30,38,46,53,62,89,101,115,116,120,122
+cloudflare/scripts/stage-assets.mjs	42,43,45,47,48,49,50,51,183,185,187
+cloudflare/scripts/upload-wasm-r2.mjs	22,26,34
+cloudflare/sdk/opendoc-ecosystem.mjs	102,130
+cloudflare/sdk/ugadocs.mjs	2,11,199,216
+cloudflare/src/ai.ts	66,74,82,90,98,296,350,440,451,462,473,561
+cloudflare/src/auth/service.ts
+cloudflare/src/authorization.ts
+cloudflare/src/cms.ts	164,169,170,171,172,173,177,178,188,281,331,360,363,371,403
+cloudflare/src/codemode-types.ts	8
+cloudflare/src/codemode.ts
+cloudflare/src/collab-protocol.ts
+cloudflare/src/crypto.ts
+cloudflare/src/db/d1.ts	336,2348
+cloudflare/src/documents/service.ts	219,321,344,736
+cloudflare/src/durable-objects/collab-room.ts	291,306,312,320,327,332,338,347,352,363,382,391,393,405,407,420,430,442,444,447,497,505,548,561,630,749,758,761,795,817,879,1002
+cloudflare/src/durable-objects/opendoc-agent.ts	77,95,107,118
+cloudflare/src/durable-objects/ugadocs-auth.ts	86,97,103
+cloudflare/src/env-secrets.d.ts	9
+cloudflare/src/errors.ts
+cloudflare/src/fields.ts
+cloudflare/src/index.ts	2,10,93,466,467,468,494,564,567,580,582,583,584,585,588,590,593,595,598,600,603,607,610,612,613,614,615,617,672,688,698,701,804,814,836,851,903,939,976,984,997,1008,1015,1023,1029,1035,1052,1078,1092,1116,1175,1181,1225,1228,1238,1243,1263,1316,1457,1492,1511,1547,1592,1619,1635,1642,1671,1682,1751,1780,1809,1862,1909,1968,1982,2000,2037,2142,2209,2223,2241,2291,2318,2379,2414,2446,2484,2514,2584,2670,2806,2818,2825,2860,2871,2877,2899,2927,2976,2987,2998,3018,3031,3095,3121,3143,3205,3226,3239,3257,3280,3318,3343,3370,3379,3402,3417,3427,3452,3476,3512,3534,3549,3598,3629,3647,3657,3695,3794,3815,3833,3873,3912,3938,3978,4041,4059,4068,4129,4170,4181,4194,4206,4232,4256,4294,4305,4327,4335,4358,4498,4522,4617,4618,4624,4625,4628,4638,4684,4692,4719,4737
+cloudflare/src/mail.ts	112,135,230,247
+cloudflare/src/mcp.ts
+cloudflare/src/openapi.ts
+cloudflare/src/security.ts	192,195,203
+cloudflare/src/storage/r2.ts	140
+cloudflare/src/sync.ts
+cloudflare/src/templates.ts
+cloudflare/src/types.ts
+cloudflare/test/ai-and-docx-fidelity.test.ts	24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,47,48,57,77,108,134,141
+cloudflare/test/auth.test.ts	48
+cloudflare/test/authorization.test.ts
+cloudflare/test/collab-odc-v7.test.ts
+cloudflare/test/documents-d1.test.ts
+cloudflare/test/enterprise-controls.test.ts	64,113,140,145
+cloudflare/test/fields.test.ts	84,115,116,117,118
+cloudflare/test/helpers/d1-sqlite.ts	33,38,43
+cloudflare/test/helpers/fake-r2.ts
+cloudflare/test/public-platform.test.ts	103,109,114,115,116,117,118,145,152,187,198,209,211,219,221,309,310,312
+cloudflare/test/r2-storage.test.ts
+cloudflare/test/security.test.ts	157,221,222,226,227,231,232,234,235,240,332,338,345,354,362
+cloudflare/test/sync-and-admin.test.ts	73,109
+cloudflare/test/teams-and-codemode.test.ts	39,43
+cloudflare/test/wasm-and-staging.test.ts	32,33,37,38,41,46,50,54
+cloudflare/test/zero-trust-access.test.ts	53,63,79,85,99,106,120,127,138
+cloudflare/vitest.config.ts
+cloudflare/wrangler.jsonc	112
+crates/casual-doc-ai/Cargo.toml
+crates/casual-doc-ai/src/anchor.rs
+crates/casual-doc-ai/src/compare.rs
+crates/casual-doc-ai/src/editor.rs
+crates/casual-doc-ai/src/error.rs
+crates/casual-doc-ai/src/layout_facts.rs
+crates/casual-doc-ai/src/lib.rs
+crates/casual-doc-ai/src/limits.rs
+crates/casual-doc-ai/src/plan.rs
+crates/casual-doc-ai/src/profile.rs
+crates/casual-doc-ai/src/project.rs
+crates/casual-doc-ai/src/read.rs
+crates/casual-doc-ai/src/session.rs
+crates/casual-doc-ai/src/structure.rs
+crates/casual-doc-ai/src/surface.rs
+crates/casual-doc-ai/src/text.rs
+crates/casual-doc-ai/tests/editor_compile.rs
+crates/casual-doc-ai/tests/edits.rs
+crates/casual-doc-ai/tests/inline_objects.rs	79,176
+crates/casual-doc-ai/tests/pdf.rs	14
+crates/casual-doc-ai/tests/references.rs	18,28,39,40,47,48
+crates/casual-doc-ai/tests/registry.rs	25,217,222
+crates/casual-doc-ai/tests/rewrite.rs
+crates/casual-doc-ai/tests/suggest_roundtrip.rs	116,121,132,133,140,141,203
+crates/casual-doc-ai/tests/surfaces.rs	18,20,21,22,23,24,25,26,28,48,65,68,71,265,327
+crates/casual-doc-ai/tests/table_tools.rs	21
+crates/casual-doc-command/Cargo.toml
+crates/casual-doc-command/src/bin/opendoc-command-gen.rs	32,34,42,47
+crates/casual-doc-command/src/breaks.rs
+crates/casual-doc-command/src/charts.rs	97
+crates/casual-doc-command/src/coverage.rs
+crates/casual-doc-command/src/edit.rs
+crates/casual-doc-command/src/fields.rs
+crates/casual-doc-command/src/format.rs
+crates/casual-doc-command/src/lib.rs
+crates/casual-doc-command/src/links.rs	61
+crates/casual-doc-command/src/lists.rs
+crates/casual-doc-command/src/notes.rs
+crates/casual-doc-command/src/objects.rs
+crates/casual-doc-command/src/paragraph.rs
+crates/casual-doc-command/src/references.rs
+crates/casual-doc-command/src/references/contents.rs
+crates/casual-doc-command/src/registry.rs	604
+crates/casual-doc-command/src/rewrite.rs
+crates/casual-doc-command/src/schema.rs
+crates/casual-doc-command/src/schema/artifacts.rs	302,312
+crates/casual-doc-command/src/schema/typescript.rs
+crates/casual-doc-command/src/sections.rs
+crates/casual-doc-command/src/table.rs
+crates/casual-doc-command/src/table_tools.rs
+crates/casual-doc-command/tests/coverage.rs	100,111
+crates/casual-doc-command/tests/generated.rs
+crates/casual-doc-diff/Cargo.toml
+crates/casual-doc-diff/src/align.rs
+crates/casual-doc-diff/src/compare.rs
+crates/casual-doc-diff/src/hash.rs
+crates/casual-doc-diff/src/identity.rs
+crates/casual-doc-diff/src/inline.rs
+crates/casual-doc-diff/src/job.rs
+crates/casual-doc-diff/src/lib.rs
+crates/casual-doc-diff/src/projection.rs
+crates/casual-doc-diff/src/record.rs
+crates/casual-doc-diff/src/tests.rs	30,881
+crates/casual-doc-edit/Cargo.toml
+crates/casual-doc-edit/src/access.rs
+crates/casual-doc-edit/src/access_tests.rs
+crates/casual-doc-edit/src/authorship.rs
+crates/casual-doc-edit/src/authorship_tests.rs
+crates/casual-doc-edit/src/breaks.rs
+crates/casual-doc-edit/src/character.rs
+crates/casual-doc-edit/src/clone.rs
+crates/casual-doc-edit/src/containers.rs
+crates/casual-doc-edit/src/lib.rs	9358,9603,9614,9624,9634,9673,9690,10152,12152,12730,15056,15245
+crates/casual-doc-edit/src/mint.rs
+crates/casual-doc-edit/src/protection.rs
+crates/casual-doc-edit/src/references.rs
+crates/casual-doc-edit/src/refusal.rs
+crates/casual-doc-edit/src/table_structure.rs
+crates/casual-doc-edit/tests/field_result_editing.rs
+crates/casual-doc-export/Cargo.toml
+crates/casual-doc-export/examples/corpus_attribute_axis.rs	206,222
+crates/casual-doc-export/examples/gen_big_docx.rs	40
+crates/casual-doc-export/src/chart.rs	86,88,90,639
+crates/casual-doc-export/src/chart/format.rs
+crates/casual-doc-export/src/chart_workbook.rs	62,67,68,69,70,437,446,451
+crates/casual-doc-export/src/font_programs.rs
+crates/casual-doc-export/src/legacy_vml.rs
+crates/casual-doc-export/src/lib.rs	112,113,718,753,756,891,964,1043,1153,1248,1290,1366,1440,1505,1565,2026,2064,3155,3190,3619,3623,3645,3714,3775,3776,3778,3826,3827,3829,3830,3835,3864,3865,3867,3892,3893,3895,3949,3950,3955,4001,4002,4003,4548,4549,4551,4633,4634,4636,4682,4683,4688,4734,4735,4740,4791,4792,4797,4858,4859,4864,4920,4921,4926,5001,5002,5003,5110,5111,5113,5177,5178,5180,5254,5255,5257,5258,5259,5273,5274,5275,5330,5331,5332,5333,5334,5386,5387,5388,5389,5390,5441,5442,5444,5445,5450,5459,5555,5646,5649,5650,5695,5764,5781,5782,5784,5918,5984,5985,5987,6124,6125,6126,6127,6128,6187,6188,6253,6254,6255,6340,6341,6343,6404,6405,6407,6408,6607,6608,6615,6663,6664,6669,6699,6700,6705,6768,6769,6773,6798,6799,6808,6852,6853,6857,6858,6859,6882,6883,6884,6890,6982,6983,6986,6987,6997,7045,7046,7047,7051,7054,7058,7117,7118,7121,7125,7127,7169,7170,7171,7182,7580,7581,7582,7592,7630,7631,7632,7641,7718,7719,7721,8035,8038,8085,8086,8088,8090,8091,8136,8167,8214,8215,8217,8290,8291,8292,8293,8294,8295,8374,8375,8376,8377,8452,8453,8454,8455,8519,8520,8522,8524,8525,8616,8617,8618,8619,8620,8621,8622,8623,8906,8938,8960,8994,8995,8996,8997,9114,9115,9420,9422,9478,9481,9488,9491,9769,9772,9774,9780
+crates/casual-doc-export/src/report.rs
+crates/casual-doc-export/src/semantic.rs	105,106,107,109,122,124,126,130,133,136,140,144,148,152,153,156,157,159,163,166,169,172,176,180,183,184,185,186,187,188,194,196,198,200,202,204,207,210,213,216,217,218,219,220,222,224,225,9914,9918,10128,10132
+crates/casual-doc-export/tests/border_theme_color.rs	97,106,107,111,112,113,119,138,152
+crates/casual-doc-export/tests/chart_part_writer.rs	50,52,790,791,792,796,799,1935,1936,1937,1938,1939,1943,2074,2329,2330,2331,2334
+crates/casual-doc-export/tests/chart_retention.rs	251,252,253,254,277
+crates/casual-doc-export/tests/chart_running_part_relationships.rs	70,601,662
+crates/casual-doc-export/tests/collapsed_heading_state.rs
+crates/casual-doc-export/tests/drawing_frame_schema.rs
+crates/casual-doc-export/tests/emoji_round_trip.rs
+crates/casual-doc-export/tests/export_report.rs	287,288,290,291,292,462
+crates/casual-doc-export/tests/field_and_running_part_fidelity.rs	56,58,60,137,140,142,144
+crates/casual-doc-export/tests/pdf_model_gaps.rs
+crates/casual-doc-export/tests/running_part_embedded_objects.rs	40,41,42,44,60,73,80,86,89,151,153,158
+crates/casual-doc-export/tests/shape_shadow_and_overlap_round_trip.rs	22
+crates/casual-doc-export/tests/source_element_coverage.rs	197,198,199,202,219,220,407,432,484
+crates/casual-doc-export/tests/style_and_hyperlink_flags.rs	73,81,82,86,87,88,95,103,104
+crates/casual-doc-export/tests/text_no_fill_round_trip.rs	23,30,31,37
+crates/casual-doc-export/tests/toggle_cancellation_round_trip.rs	26,34,35,39,40,46,56
+crates/casual-doc-export/tests/turned_text_box_round_trip.rs	24
+crates/casual-doc-export/tests/vml_round_trip.rs
+crates/casual-doc-export/tests/wrap_text_sides.rs
+crates/casual-doc-import/Cargo.toml
+crates/casual-doc-import/examples/corpus_report.rs	58,74
+crates/casual-doc-import/examples/generate_preset_shapes.rs	261
+crates/casual-doc-import/src/body.rs	634,636,859,860,861,862,863,864,865,875,876,877,878,879,880,881,882,883,884
+crates/casual-doc-import/src/chart.rs	80,81,83
+crates/casual-doc-import/src/chart_format.rs
+crates/casual-doc-import/src/chart_format_tests.rs	35
+crates/casual-doc-import/src/chart_tests.rs	15,27,262,268,430
+crates/casual-doc-import/src/comments_ext.rs
+crates/casual-doc-import/src/config.rs
+crates/casual-doc-import/src/coverage.rs
+crates/casual-doc-import/src/error.rs
+crates/casual-doc-import/src/font_table.rs
+crates/casual-doc-import/src/lib.rs	144
+crates/casual-doc-import/src/math.rs
+crates/casual-doc-import/src/media.rs
+crates/casual-doc-import/src/metadata.rs
+crates/casual-doc-import/src/noop.rs
+crates/casual-doc-import/src/numbering.rs
+crates/casual-doc-import/src/opaque.rs	386,387,388,389,390
+crates/casual-doc-import/src/picture_bullets.rs
+crates/casual-doc-import/src/properties.rs
+crates/casual-doc-import/src/recovery.rs
+crates/casual-doc-import/src/report.rs
+crates/casual-doc-import/src/retain.rs
+crates/casual-doc-import/src/settings.rs	204,208,216,217
+crates/casual-doc-import/src/styles.rs
+crates/casual-doc-import/src/styles/duplicates.rs
+crates/casual-doc-import/src/tables.rs
+crates/casual-doc-import/src/tests.rs	1623,1624,1625,1732,1733,1929,1930,2031,2081,2082,2083,2084,2863,2864,2865,2905,2906,2933,4070,4086,4087,4143,4190,4208,4223,4238,4257,4281,5035,5051,5054,5824,5864,6370,6399,6423,7117,7168,8122,8123,8124,8191,8192,8194,8195,8196,8197,8198,8199,9146,9202,9236,10005,10006,11480,11513,11516,11519,11524,11633,11731,11779,11780,11949,11956
+crates/casual-doc-import/src/theme.rs
+crates/casual-doc-import/src/vml.rs
+crates/casual-doc-import/src/vml_map.rs
+crates/casual-doc-import/src/vml_path.rs
+crates/casual-doc-import/src/vml_retain.rs	38,213
+crates/casual-doc-import/src/watermark.rs
+crates/casual-doc-import/src/xml_repair.rs
+crates/casual-doc-import/tests/attribute_loss_coverage.rs	630,649
+crates/casual-doc-import/tests/list_style_markers.rs	42,43,44,49,61,71
+crates/casual-doc-import/tests/lossless_drawing_reports_nothing.rs	48,49,50,54,55,56,57,58,59,89,128,340,348
+crates/casual-doc-import/tests/table_style_cascade.rs	43,44,45,60,87,129
+crates/casual-doc-io/Cargo.toml
+crates/casual-doc-io/examples/import_footprint.rs
+crates/casual-doc-io/src/artifact.rs
+crates/casual-doc-io/src/docx.rs	733,734,739,798,799,800,806,864,865,867,868,869,1115,1116,1118,1200,1201,1202,1206,1255,1256,1258,1434,1435,1437,1438
+crates/casual-doc-io/src/dotx.rs
+crates/casual-doc-io/src/error.rs
+crates/casual-doc-io/src/flow_builder.rs	185,186
+crates/casual-doc-io/src/format.rs
+crates/casual-doc-io/src/html/css.rs
+crates/casual-doc-io/src/html/drawing.rs
+crates/casual-doc-io/src/html/import.rs
+crates/casual-doc-io/src/html/import_tests.rs	191,192
+crates/casual-doc-io/src/html/mod.rs
+crates/casual-doc-io/src/html/tabs.rs
+crates/casual-doc-io/src/html/tests.rs	57,648,662,663,671,672,679,680,688,765,766,1022
+crates/casual-doc-io/src/html/writer.rs
+crates/casual-doc-io/src/html/writer/anchor.rs
+crates/casual-doc-io/src/html/writer/group.rs	152
+crates/casual-doc-io/src/html/writer/notes.rs
+crates/casual-doc-io/src/html/writer/table.rs
+crates/casual-doc-io/src/lib.rs
+crates/casual-doc-io/src/markdown.rs
+crates/casual-doc-io/src/markdown_import.rs
+crates/casual-doc-io/src/markdown_import_tests.rs	276,280,296,311,434
+crates/casual-doc-io/src/normalized_json.rs
+crates/casual-doc-io/src/odt.rs	302,354
+crates/casual-doc-io/src/pdf.rs
+crates/casual-doc-io/src/pdf_import.rs
+crates/casual-doc-io/src/pdf_preserve.rs
+crates/casual-doc-io/src/pdf_source.rs
+crates/casual-doc-io/src/registry.rs
+crates/casual-doc-io/src/report.rs
+crates/casual-doc-io/src/rtf.rs
+crates/casual-doc-io/src/text.rs
+crates/casual-doc-io/tests/damaged_document_recovery.rs	56,66,67,71,72,73,77,89,94,438,475,488
+crates/casual-doc-io/tests/pdf_preserve.rs
+crates/casual-doc-io/tests/sample_save_keeps_what_import_promised.rs
+crates/casual-doc-io/tests/table_style_round_trip.rs	29,30,31,34,47
+crates/casual-doc-layout/Cargo.toml
+crates/casual-doc-layout/examples/edit_latency.rs
+crates/casual-doc-layout/examples/layout_footprint.rs
+crates/casual-doc-layout/examples/model_footprint.rs
+crates/casual-doc-layout/src/anchor.rs
+crates/casual-doc-layout/src/arc.rs
+crates/casual-doc-layout/src/block.rs
+crates/casual-doc-layout/src/cascade.rs
+crates/casual-doc-layout/src/chart.rs
+crates/casual-doc-layout/src/chart/analysis.rs
+crates/casual-doc-layout/src/chart/tests.rs
+crates/casual-doc-layout/src/chart_number_format.rs
+crates/casual-doc-layout/src/columns.rs
+crates/casual-doc-layout/src/compose.rs
+crates/casual-doc-layout/src/display.rs
+crates/casual-doc-layout/src/document_layout.rs
+crates/casual-doc-layout/src/flow.rs	12081,12157
+crates/casual-doc-layout/src/fold.rs
+crates/casual-doc-layout/src/font_registry.rs
+crates/casual-doc-layout/src/font_substitution.rs
+crates/casual-doc-layout/src/fonts.rs
+crates/casual-doc-layout/src/formatting_marks.rs
+crates/casual-doc-layout/src/hittest.rs
+crates/casual-doc-layout/src/incremental.rs
+crates/casual-doc-layout/src/lib.rs
+crates/casual-doc-layout/src/line_number.rs
+crates/casual-doc-layout/src/measure.rs
+crates/casual-doc-layout/src/model.rs
+crates/casual-doc-layout/src/note_numbering.rs
+crates/casual-doc-layout/src/notes.rs
+crates/casual-doc-layout/src/numbering.rs
+crates/casual-doc-layout/src/page.rs
+crates/casual-doc-layout/src/page_border.rs
+crates/casual-doc-layout/src/paginate.rs
+crates/casual-doc-layout/src/paint_values.rs
+crates/casual-doc-layout/src/quantity.rs
+crates/casual-doc-layout/src/reflow_report.rs
+crates/casual-doc-layout/src/reflow_scroll.rs
+crates/casual-doc-layout/src/resolve.rs
+crates/casual-doc-layout/src/running.rs
+crates/casual-doc-layout/src/script.rs
+crates/casual-doc-layout/src/shape.rs
+crates/casual-doc-layout/src/symbol_map.rs
+crates/casual-doc-layout/src/table_float.rs
+crates/casual-doc-layout/src/tabs.rs
+crates/casual-doc-layout/src/text.rs	252
+crates/casual-doc-layout/src/text_region.rs
+crates/casual-doc-layout/src/units.rs
+crates/casual-doc-layout/src/watermark.rs
+crates/casual-doc-layout/src/windowed.rs
+crates/casual-doc-layout/src/wrap_contour.rs
+crates/casual-doc-layout/src/wrap_side.rs
+crates/casual-doc-layout/tests/alt_chunk_placeholder.rs	55
+crates/casual-doc-layout/tests/anchored_drawings.rs
+crates/casual-doc-layout/tests/body_band_reservation.rs
+crates/casual-doc-layout/tests/cell_text_direction.rs
+crates/casual-doc-layout/tests/cjk_coverage.rs
+crates/casual-doc-layout/tests/decoration_geometry.rs
+crates/casual-doc-layout/tests/document_layout.rs
+crates/casual-doc-layout/tests/embedded_fonts.rs
+crates/casual-doc-layout/tests/emoji_clusters.rs
+crates/casual-doc-layout/tests/field_paragraph_flow.rs
+crates/casual-doc-layout/tests/floating_tables.rs
+crates/casual-doc-layout/tests/folding.rs
+crates/casual-doc-layout/tests/formatting_marks.rs
+crates/casual-doc-layout/tests/geometry_snapshot.rs	564,568,641
+crates/casual-doc-layout/tests/headers_footers.rs
+crates/casual-doc-layout/tests/incremental_galley_reuse.rs
+crates/casual-doc-layout/tests/line_numbering.rs
+crates/casual-doc-layout/tests/note_options.rs
+crates/casual-doc-layout/tests/reflow.rs
+crates/casual-doc-layout/tests/running_content_pages.rs
+crates/casual-doc-layout/tests/section_geometry.rs
+crates/casual-doc-layout/tests/streaming_measures.rs	307
+crates/casual-doc-layout/tests/turned_text_box.rs
+crates/casual-doc-layout/tests/watermark.rs
+crates/casual-doc-layout/tests/windowed_document.rs
+crates/casual-doc-layout/tests/windowed_layout.rs
+crates/casual-doc-model/Cargo.toml
+crates/casual-doc-model/src/body.rs
+crates/casual-doc-model/src/container_audit.rs
+crates/casual-doc-model/src/document.rs
+crates/casual-doc-model/src/error.rs
+crates/casual-doc-model/src/extension.rs
+crates/casual-doc-model/src/ids.rs
+crates/casual-doc-model/src/lib.rs
+crates/casual-doc-model/src/snapshot.rs
+crates/casual-doc-model/src/tests.rs
+crates/casual-doc-model/src/v1/body.rs
+crates/casual-doc-model/src/v1/chart.rs
+crates/casual-doc-model/src/v1/containers.rs
+crates/casual-doc-model/src/v1/custom_geometry.rs
+crates/casual-doc-model/src/v1/definitions.rs
+crates/casual-doc-model/src/v1/document.rs
+crates/casual-doc-model/src/v1/fill_rule.rs
+crates/casual-doc-model/src/v1/geometry_program.rs
+crates/casual-doc-model/src/v1/ids.rs
+crates/casual-doc-model/src/v1/intern.rs
+crates/casual-doc-model/src/v1/legacy_vml.rs
+crates/casual-doc-model/src/v1/locate.rs
+crates/casual-doc-model/src/v1/metadata.rs
+crates/casual-doc-model/src/v1/migration.rs
+crates/casual-doc-model/src/v1/mod.rs
+crates/casual-doc-model/src/v1/numbering.rs
+crates/casual-doc-model/src/v1/plain_text.rs
+crates/casual-doc-model/src/v1/preset_shapes.rs
+crates/casual-doc-model/src/v1/properties.rs	1661
+crates/casual-doc-model/src/v1/table.rs
+crates/casual-doc-model/src/v1/table_grid.rs
+crates/casual-doc-model/src/v1/tests.rs	839,840,858,870,885,1985,1987,4723,6067
+crates/casual-doc-model/tests/model_consumer_ledger.rs	199,207,254
+crates/casual-doc-ocr/Cargo.toml
+crates/casual-doc-ocr/fetch-test-models.sh	35,48,87,89,91
+crates/casual-doc-ocr/src/digest.rs
+crates/casual-doc-ocr/src/evidence.rs
+crates/casual-doc-ocr/src/heron.rs
+crates/casual-doc-ocr/src/interrupt.rs
+crates/casual-doc-ocr/src/layout.rs
+crates/casual-doc-ocr/src/lib.rs
+crates/casual-doc-ocr/src/models.rs	184,189,193,280,281,298,304,314,319,327,333,334
+crates/casual-doc-ocr/src/ocrs_provider.rs	106
+crates/casual-doc-ocr/src/paddle.rs
+crates/casual-doc-ocr/src/provider.rs
+crates/casual-doc-ocr/src/raster.rs
+crates/casual-doc-odf/Cargo.toml
+crates/casual-doc-odf/src/content.rs	45,52
+crates/casual-doc-odf/src/content_tests.rs	20,51,149,969,1055,1088,1318,1397,1593,1636,1671,1695,1735,1808,1871,1885,1939,2299,2300,2376,2383,2705,2713,2740,2775
+crates/casual-doc-odf/src/error.rs
+crates/casual-doc-odf/src/export.rs	28,32,1871,3018,5500,5693
+crates/casual-doc-odf/src/lib.rs
+crates/casual-doc-odf/src/manifest.rs
+crates/casual-doc-odf/src/master_page.rs	743
+crates/casual-doc-odf/src/metadata.rs	366,426
+crates/casual-doc-odf/src/package.rs
+crates/casual-doc-odf/src/page_style.rs
+crates/casual-doc-odf/src/tests.rs	796,829,1085,1154,1743,1861,1948,1990,2047,2078,2113,2158,2217,2277,2314,2355,2527,2529,4049,4147,4273,4329
+crates/casual-doc-ooxml/Cargo.toml
+crates/casual-doc-ooxml/examples/generate_fixtures.rs	1,8,9,10,11,12,13,14,15,16,17,18,23,24,25,28,37,41,45,51,54,56,60,62,80,124,188,192,199,200,201,388,389,395,396,420,432,613,614,718,719,720,721,722,747,948,949,1021,1074,1075,1076,1077,1078,1168,1215,1385,1521,1564,1565,1566,1567,1594,1674,1675,1676,1677
+crates/casual-doc-ooxml/src/contenttypes.rs
+crates/casual-doc-ooxml/src/discovery.rs
+crates/casual-doc-ooxml/src/error.rs
+crates/casual-doc-ooxml/src/lib.rs
+crates/casual-doc-ooxml/src/package.rs
+crates/casual-doc-ooxml/src/path.rs
+crates/casual-doc-ooxml/src/recover.rs
+crates/casual-doc-ooxml/src/relationships.rs	8,11
+crates/casual-doc-ooxml/src/tests.rs	11,12,16,488,504,578,592,668,742,808
+crates/casual-doc-package/Cargo.toml
+crates/casual-doc-package/src/archive.rs
+crates/casual-doc-package/src/error.rs
+crates/casual-doc-package/src/lib.rs
+crates/casual-doc-package/src/limits.rs
+crates/casual-doc-package/src/package.rs
+crates/casual-doc-package/src/path.rs
+crates/casual-doc-package/src/tests.rs
+crates/casual-doc-pdf-import/Cargo.toml
+crates/casual-doc-pdf-import/src/fixed.rs
+crates/casual-doc-pdf-import/src/fonts.rs	941,1249
+crates/casual-doc-pdf-import/src/group.rs
+crates/casual-doc-pdf-import/src/lib.rs
+crates/casual-doc-pdf-import/src/links.rs
+crates/casual-doc-pdf-import/src/ocr.rs
+crates/casual-doc-pdf-import/src/quotes.rs
+crates/casual-doc-pdf-import/src/reflow/decorate.rs
+crates/casual-doc-pdf-import/src/reflow/emit.rs
+crates/casual-doc-pdf-import/src/reflow/mod.rs
+crates/casual-doc-pdf-import/src/reflow/notes.rs
+crates/casual-doc-pdf-import/src/reflow/order.rs
+crates/casual-doc-pdf-import/src/reflow/record.rs
+crates/casual-doc-pdf-import/src/reflow/tables.rs
+crates/casual-doc-pdf-import/src/reflow/tests.rs	740,767,838,2165
+crates/casual-doc-pdf-import/src/reflow/tests_layout.rs	760
+crates/casual-doc-pdf-import/src/reflow/text.rs
+crates/casual-doc-pdf-import/src/reflow/watermark.rs
+crates/casual-doc-pdf-import/src/report.rs
+crates/casual-doc-pdf-import/src/synth.rs
+crates/casual-doc-pdf-import/src/tests.rs	6,178,617
+crates/casual-doc-pdf-import/src/wire.rs
+crates/casual-doc-pdf-import/tests/docx_round_trip.rs	76
+crates/casual-doc-pdf-import/tests/ocr.rs	40,988,1164,1286
+crates/casual-doc-pdf-import/tests/oracle.rs	186,199
+crates/casual-doc-pdf-read/Cargo.toml
+crates/casual-doc-pdf-read/src/admit.rs
+crates/casual-doc-pdf-read/src/annots.rs
+crates/casual-doc-pdf-read/src/compose_table.rs
+crates/casual-doc-pdf-read/src/content.rs
+crates/casual-doc-pdf-read/src/device.rs
+crates/casual-doc-pdf-read/src/evidence.rs
+crates/casual-doc-pdf-read/src/lib.rs
+crates/casual-doc-pdf-read/src/limits.rs
+crates/casual-doc-pdf-read/src/provision.rs
+crates/casual-doc-pdf-read/src/revision.rs
+crates/casual-doc-pdf-read/src/structure.rs
+crates/casual-doc-pdf-read/src/tests.rs	4,55,67,297,307
+crates/casual-doc-pdf-read/src/unicode.rs
+crates/casual-doc-pdf-read/tools/compose_table.py
+crates/casual-doc-pdf-save/Cargo.toml
+crates/casual-doc-pdf-save/src/lib.rs
+crates/casual-doc-pdf-wire/Cargo.toml
+crates/casual-doc-pdf-wire/src/lib.rs
+crates/casual-doc-pdf/Cargo.toml
+crates/casual-doc-pdf/src/cluster.rs
+crates/casual-doc-pdf/src/content.rs
+crates/casual-doc-pdf/src/font.rs
+crates/casual-doc-pdf/src/incremental.rs
+crates/casual-doc-pdf/src/inspect.rs
+crates/casual-doc-pdf/src/lib.rs
+crates/casual-doc-pdf/src/picture.rs
+crates/casual-doc-pdf/src/subset.rs
+crates/casual-doc-pdf/src/writer.rs
+crates/casual-doc-pdf/tests/even_odd_operators.rs
+crates/casual-doc-pdf/tests/real_text_export.rs
+crates/casual-doc-render-gpu/Cargo.toml
+crates/casual-doc-render-gpu/examples/gpu_profile.rs
+crates/casual-doc-render-gpu/src/cpu.rs
+crates/casual-doc-render-gpu/src/encode.rs
+crates/casual-doc-render-gpu/src/gpu.rs
+crates/casual-doc-render-gpu/src/lib.rs
+crates/casual-doc-render-gpu/src/tile.rs
+crates/casual-doc-render-gpu/tests/even_odd_fill.rs
+crates/casual-doc-render-gpu/tests/feature_sheet.rs
+crates/casual-doc-render-gpu/tests/parity.rs
+crates/casual-doc-render-gpu/tests/support/mod.rs	115
+crates/casual-doc-render/Cargo.toml
+crates/casual-doc-render/examples/render_docx_page.rs	69
+crates/casual-doc-render/examples/render_gallery.rs	21,174
+crates/casual-doc-render/examples/render_profile.rs	57
+crates/casual-doc-render/examples/render_sample.rs	62
+crates/casual-doc-render/examples/support/heavy_docx.rs	10,17,18,85
+crates/casual-doc-render/src/image_text.rs
+crates/casual-doc-render/src/lib.rs	3682
+crates/casual-doc-render/src/shadow.rs
+crates/casual-doc-render/src/svg.rs	921
+crates/casual-doc-render/tests/calibri_shapes_with_carlito.rs	56,63,64,71
+crates/casual-doc-render/tests/chart_paint.rs
+crates/casual-doc-render/tests/cjk_paint.rs
+crates/casual-doc-render/tests/declared_font_family_kind.rs	111,120,121,125,126,127,136,156,183
+crates/casual-doc-render/tests/emoji_containers.rs
+crates/casual-doc-render/tests/even_odd_fill.rs
+crates/casual-doc-render/tests/floating_table.rs
+crates/casual-doc-render/tests/layer_cost.rs
+crates/casual-doc-render/tests/numbering_cancelled_by_style.rs	53,62,63,67,68,69,75,85,103
+crates/casual-doc-render/tests/oracle_geometry.rs	482,487,1057,1060
+crates/casual-doc-render/tests/pagination_fidelity.rs
+crates/casual-doc-render/tests/pie_paint.rs	126
+crates/casual-doc-render/tests/shading_cancelled_by_style.rs	49,57,58,62,63,69,112
+crates/casual-doc-render/tests/shape_shadow.rs
+crates/casual-doc-render/tests/tab_hit_offsets.rs
+crates/casual-doc-render/tests/table_cell_hit_routing.rs
+crates/casual-doc-render/tests/toggles_cancelled_by_style.rs	51,59,60,64,65,75,124
+crates/casual-doc-render/tests/turned_text_box.rs
+crates/casual-doc-render/tests/visual_containment.rs
+crates/casual-doc-render/tests/vml_normalisation.rs
+crates/casual-doc-render/tests/watermark_paint.rs
+crates/casual-doc-review/Cargo.toml
+crates/casual-doc-review/src/body.rs
+crates/casual-doc-review/src/lib.rs
+crates/casual-doc-review/src/lower.rs	234
+crates/casual-doc-review/src/table_review.rs
+crates/casual-doc-review/tests/one_lowering.rs	31,52
+crates/casual-doc-rtf/Cargo.toml
+crates/casual-doc-rtf/src/builder.rs
+crates/casual-doc-rtf/src/code_page.rs
+crates/casual-doc-rtf/src/error.rs
+crates/casual-doc-rtf/src/import/control_words.rs
+crates/casual-doc-rtf/src/import/mod.rs
+crates/casual-doc-rtf/src/lexer.rs
+crates/casual-doc-rtf/src/lib.rs
+crates/casual-doc-rtf/src/limits.rs
+crates/casual-doc-rtf/src/report.rs
+crates/casual-doc-rtf/src/tables.rs
+crates/casual-doc-rtf/src/tests.rs
+crates/casual-doc-sdk/Cargo.toml
+crates/casual-doc-sdk/src/command.rs
+crates/casual-doc-sdk/src/config.rs
+crates/casual-doc-sdk/src/error.rs
+crates/casual-doc-sdk/src/event.rs
+crates/casual-doc-sdk/src/host.rs
+crates/casual-doc-sdk/src/host_parity.rs	22
+crates/casual-doc-sdk/src/lib.rs
+crates/casual-doc-sdk/src/selection.rs
+crates/casual-doc-sdk/src/session.rs
+crates/casual-doc-sdk/src/snapshot.rs
+crates/casual-doc-sdk/src/tests.rs
+crates/casual-doc-sdk/src/value.rs
+crates/casual-doc-selection/Cargo.toml
+crates/casual-doc-selection/src/lib.rs
+crates/casual-doc-selection/src/table_cells.rs
+crates/casual-doc-transaction/Cargo.toml
+crates/casual-doc-transaction/src/codec.rs
+crates/casual-doc-transaction/src/codec_tests.rs
+crates/casual-doc-transaction/src/coediting_tests.rs
+crates/casual-doc-transaction/src/combine.rs
+crates/casual-doc-transaction/src/combine_tests.rs
+crates/casual-doc-transaction/src/identity_tests.rs	340,414,416,422,424,434
+crates/casual-doc-transaction/src/intent.rs
+crates/casual-doc-transaction/src/lib.rs
+crates/casual-doc-transaction/src/presence.rs
+crates/casual-doc-transaction/src/protocol.rs	498
+crates/casual-doc-transaction/src/recovery.rs
+crates/casual-doc-transaction/src/selective.rs
+crates/casual-doc-transaction/src/session.rs
+crates/casual-doc-transaction/src/session_tests.rs	430
+crates/casual-doc-transaction/src/transform.rs
+crates/casual-doc-transaction/src/transform/classify.rs
+crates/casual-doc-transaction/src/transform/effect.rs
+crates/casual-doc-transaction/src/transform_tests.rs	1089,1096
+crates/casual-doc-transaction/src/v0.rs
+crates/casual-doc-transaction/src/wire.rs
+crates/casual-doc-wasm-pdf/Cargo.toml
+crates/casual-doc-wasm-pdf/src/lib.rs
+crates/casual-doc-wasm/Cargo.toml
+crates/casual-doc-wasm/examples/open-handover-timing.rs	37
+crates/casual-doc-wasm/examples/open-phase-timing.rs	43
+crates/casual-doc-wasm/src/accessibility_check.rs
+crates/casual-doc-wasm/src/ai.rs
+crates/casual-doc-wasm/src/ai_turn.rs
+crates/casual-doc-wasm/src/ai_turn_tests.rs
+crates/casual-doc-wasm/src/autocorrect.rs	59,70
+crates/casual-doc-wasm/src/caret_contract_tests.rs
+crates/casual-doc-wasm/src/character_format.rs
+crates/casual-doc-wasm/src/chart.rs	1973,2049,2480
+crates/casual-doc-wasm/src/chart/format.rs
+crates/casual-doc-wasm/src/chart/format_tests.rs	1133,1137,1139,1143,1161
+crates/casual-doc-wasm/src/clipboard_outline.rs
+crates/casual-doc-wasm/src/collab.rs	8,23
+crates/casual-doc-wasm/src/collab_tests.rs	272,288,294,1084,1122
+crates/casual-doc-wasm/src/command_parity_tests.rs	440,1126,1142
+crates/casual-doc-wasm/src/compare_view.rs
+crates/casual-doc-wasm/src/content_controls.rs
+crates/casual-doc-wasm/src/content_controls_tests.rs
+crates/casual-doc-wasm/src/diff.rs
+crates/casual-doc-wasm/src/find_text.rs
+crates/casual-doc-wasm/src/floating_chart_tests.rs
+crates/casual-doc-wasm/src/form_roles.rs
+crates/casual-doc-wasm/src/forms_protection_tests.rs
+crates/casual-doc-wasm/src/identity_tests.rs	297
+crates/casual-doc-wasm/src/image_text.rs
+crates/casual-doc-wasm/src/inline_move.rs
+crates/casual-doc-wasm/src/inline_move_tests.rs	72,143
+crates/casual-doc-wasm/src/input_rules.rs
+crates/casual-doc-wasm/src/insert_file.rs
+crates/casual-doc-wasm/src/language.rs
+crates/casual-doc-wasm/src/lib.rs	28721,28732,28733,28741,28844,28845,28846,28863,28867,28868,28871,31132,31145,31159,34722,34734,37123,41079,42876,44280,44435,44459,44490,45214
+crates/casual-doc-wasm/src/list_levels.rs
+crates/casual-doc-wasm/src/notes_settings.rs
+crates/casual-doc-wasm/src/object_align.rs
+crates/casual-doc-wasm/src/object_effects.rs
+crates/casual-doc-wasm/src/object_index_tests.rs
+crates/casual-doc-wasm/src/object_locks_tests.rs
+crates/casual-doc-wasm/src/objects.rs
+crates/casual-doc-wasm/src/objects_wrapped_tests.rs
+crates/casual-doc-wasm/src/pdf_fonts_tests.rs
+crates/casual-doc-wasm/src/pdf_import.rs
+crates/casual-doc-wasm/src/picture_insert.rs
+crates/casual-doc-wasm/src/presence.rs
+crates/casual-doc-wasm/src/print_selection.rs
+crates/casual-doc-wasm/src/quantity.rs
+crates/casual-doc-wasm/src/references.rs
+crates/casual-doc-wasm/src/review_display.rs
+crates/casual-doc-wasm/src/review_protection.rs
+crates/casual-doc-wasm/src/running.rs
+crates/casual-doc-wasm/src/running_tests.rs
+crates/casual-doc-wasm/src/save_identity.rs
+crates/casual-doc-wasm/src/save_statistics_tests.rs
+crates/casual-doc-wasm/src/shape_points.rs
+crates/casual-doc-wasm/src/sparse_raster.rs
+crates/casual-doc-wasm/src/story.rs
+crates/casual-doc-wasm/src/table_layout.rs
+crates/casual-doc-wasm/src/table_merge_matrix_tests.rs	485
+crates/casual-doc-wasm/src/table_tools.rs
+crates/casual-doc-wasm/src/toc.rs
+crates/casual-doc-wasm/src/track_changes_tests.rs
+crates/casual-doc-wasm/src/window.rs
+crates/opendoc-ffi/Cargo.toml
+crates/opendoc-ffi/src/lib.rs
+crates/opendoc-ffi/tests/abi.rs
+crates/opendoc-viewer/Cargo.toml
+crates/opendoc-viewer/examples/convert.rs	19,21,27,32
+crates/opendoc-viewer/src/lib.rs	38
+crates/opendoc-viewer/src/web.rs
+crates/opendoc-viewer/tests/api.rs	12,23,35,36,44,45,53,60
+crates/opendoc-viewer/tests/pdf_import.rs	9,187
+crates/opendoc/Cargo.toml
+crates/opendoc/examples/quickstart.rs	27,28
+crates/opendoc/src/builder.rs	878,879,942,1708,2418,2578,2581,2627,2628
+crates/opendoc/src/document.rs
+crates/opendoc/src/edit.rs
+crates/opendoc/src/edit/objects.rs
+crates/opendoc/src/error.rs
+crates/opendoc/src/format.rs
+crates/opendoc/src/lib.rs	13
+crates/opendoc/src/report.rs
+crates/opendoc/src/template.rs
+crates/opendoc/src/view.rs
+crates/opendoc/src/wasm.rs
+crates/opendoc/tests/deterministic_pixels.rs	68
+crates/opendoc/tests/objects.rs
+crates/opendoc/tests/sdk.rs	142,178,771,774,781
+crates/opendoc/tests/svg.rs	162,197,202,207
+deny.toml
+deploy/setup_hub.py	41
+deploy/test_setup_hub.py
+docker-compose.cloudflare.yml	7
+docker-compose.hub.yml
+docker-compose.ugadocs.yml	12,13,35
+docker-compose.uganda-sovereign.yml	33,39
+docker-compose.yml
+docs/assets/template-reference-prototype.html	11,12,13,412,413,468,469,705
+examples/share-host.mjs	44,49,55,63,70,78,84,148,234,243
+fixtures/oracle/samples/real-producer-hyperlinks.bbox.html	1
+fixtures/tools/make_declared_family_substitution.py	78,89,90,96,97,98,106,128,161
+fixtures/tools/make_floating_chart.py	27,28,29,30,31,47
+fixtures/tools/make_oracle_fixtures.py	34,35,39,49,50,56,57
+fixtures/tools/make_rich_metadata.py	18,30,31,32,33,34,40,49,55,56,57,58,59,79,80,97,105,106
+fixtures/tools/make_wrapped_pictures.py	52,53,54,55,56,57,73,93,101,124,144,152,153,158,159
+fuzz/Cargo.toml
+fuzz/convergence.sh	2
+fuzz/fuzz_targets/bounded_package.rs
+fuzz/fuzz_targets/docx_package.rs
+fuzz/fuzz_targets/docx_recovering_import.rs
+fuzz/fuzz_targets/ffi_calls.rs
+fuzz/fuzz_targets/odt_content.rs
+fuzz/fuzz_targets/odt_package.rs
+fuzz/fuzz_targets/pdf_import.rs
+fuzz/fuzz_targets/rtf_import.rs
+packages/opendoc-embed/package.json	6,57,60,62
+packages/opendoc-embed/src/capabilities.mjs
+packages/opendoc-embed/src/embed_define.js
+packages/opendoc-embed/src/embed_element.mjs	232,779,791,804
+packages/opendoc-embed/src/host_client.mjs	107
+packages/opendoc-embed/src/host_contract.mjs	952,981,982
+packages/opendoc-embed/src/host_options.mjs
+packages/opendoc-embed/src/release.mjs	23
+packages/opendoc-embed/types/index.d.ts
+packages/opendoc-viewer/build.sh
+packages/opendoc-viewer/examples/browser/index.html	10
+packages/opendoc-viewer/examples/node/render.mjs	18,37
+packages/opendoc-viewer/package.json	6,52,55,57
+packages/opendoc-viewer/src/index.js
+packages/opendoc-viewer/src/node.js
+packages/opendoc-viewer/test/api.test.mjs
+packages/opendoc-viewer/test/fixtures/make-field-face.py	15,25,33,35
+packages/opendoc-viewer/test/size_budget.test.mjs	54
+packages/opendoc-viewer/test/size_record.test.mjs
+packages/opendoc-viewer/tools/measure-size.mjs	143,151
+packages/opendoc-viewer/types/index.d.ts
+packages/opendoc-viewer/types/node.d.ts
+packages/opendoc/build.sh
+packages/opendoc/examples/build-report.mjs	82
+packages/opendoc/examples/read-modify-convert.mjs	15,16,18,24,28
+packages/opendoc/examples/template.mjs	37,50
+packages/opendoc/examples/typescript/report.ts
+packages/opendoc/package.json	6,68,71,73
+packages/opendoc/src/docx-node.js
+packages/opendoc/src/docx.js	4
+packages/opendoc/src/engine.js
+packages/opendoc/src/index.js
+packages/opendoc/src/node.js
+packages/opendoc/src/template.js	3
+packages/opendoc/test/api.test.mjs
+packages/opendoc/test/bench_record.test.mjs
+packages/opendoc/test/docx_builder.test.mjs	99,132
+packages/opendoc/test/examples.test.mjs
+packages/opendoc/test/objects.test.mjs
+packages/opendoc/test/pack.test.mjs
+packages/opendoc/types/docx.d.ts
+packages/opendoc/types/index.d.ts
+packages/opendoc/types/node.d.ts
+rust-toolchain.toml
+scripts/generate_legislator_doc.py	220,410,418,419,423,424,428,569,570
+scripts/oracle/extract-geometry.sh
+server/Cargo.toml
+server/src/access.rs
+server/src/bin/opendoc-hub.rs	12,86
+server/src/fanout.rs
+server/src/fanout_tests.rs
+server/src/hub/ai.rs	525,528,533,743,744,747,748,751,752,755,756,759,760,771,779
+server/src/hub/auth_tokens.rs	131,140,244,246
+server/src/hub/backup.rs	22,141,171,172,189,192,196,225,237,247,303,307,310,311,326,411,413,419,435,440,447,450
+server/src/hub/crypto.rs	305,312,314
+server/src/hub/email.rs
+server/src/hub/geo.rs
+server/src/hub/http.rs	3,39,161,247,270,389,390,1357,2727,3677,4256,4636,4642,4665,4666,4668,4669,4779,4843,4859,4882,4922,4950,5044,5111,5200,5272
+server/src/hub/mod.rs	4
+server/src/hub/object_store.rs	40,106,209,303,425,433,446,454
+server/src/hub/rooms.rs	3,27,47,137,148,153
+server/src/hub/store.rs	605,624,625,626,627,852,1167,1171,1404,1405,1852,1854,1858,1863,2376,2388,2439,2444,2500,2505,2556,2626,3773,3782,3788,3791,3803,3894,3936,3942,3947,3968,3994,4400,4401,4926,5341,5343,5350,5351,5359,5383,5384
+server/src/hub/tests.rs	4,38,39,46,245,380,484,485
+server/src/hub/ui.rs	530,980,1045,1108,1149,1692,2463,2508,3278
+server/src/journal.rs	48,450
+server/src/journal_tests.rs	21,118,137,139,150,176,183,192,231,254,266,285,299,318,321,356,377,408,415,427,519,571,604,631,671,726,770
+server/src/lib.rs
+server/src/main.rs	12,151
+server/src/policy_tests.rs	20,24
+server/src/relay.rs
+server/src/relay_identity_tests.rs	54,68,181,287,299,321,350,367,384
+server/src/relay_tests.rs	260,293,343,371,396,430,445,588,619,671,672,765,766,832,911,1037,1167,1168,1259,1334,1459,1503,1551,1583,1638,1696,1783
+server/src/room.rs
+server/src/room_tests.rs	94,109
+server/src/serve.rs	11,20,61,73
+server/src/serve_tests.rs	15,201,444,535,633,690,788,846,955,975
+server/src/transport.rs
+server/src/transport_tests.rs
+server/src/websocket.rs	9,20,22,24,39,114,117,120,177,182,189,199,202,208,210,223,224,238,398,427,441,618
+server/src/websocket_tests.rs	113,114
+tools/opendoc-benchmark/Cargo.toml
+tools/opendoc-benchmark/src/main.rs	17
+tools/opendoc-cli/Cargo.toml
+tools/opendoc-cli/src/main.rs	156,171,178,180,427,462,466
+tools/opendoc-cli/tests/cli.rs	12,13,45,47,60,61,64,95,99,105,120,140,152,157,172,185
+tools/opendoc-fidelity/Cargo.toml
+tools/opendoc-fidelity/src/compare.rs
+tools/opendoc-fidelity/src/main.rs	38,140
+tools/opendoc-fidelity/src/oracle.rs	202,245,247
+tools/opendoc-mcp/Cargo.toml
+tools/opendoc-mcp/conformance/expected-failures.yml
+tools/opendoc-mcp/conformance/stdio-http-bridge.mjs	12,65,158
+tools/opendoc-mcp/src/catalog.rs
+tools/opendoc-mcp/src/main.rs
+tools/opendoc-mcp/src/paths.rs	108
+tools/opendoc-mcp/src/server.rs	743,752,1014,1140,1147,1308,1309,1310,1350
+tools/opendoc-mcp/tests/conformance.rs	141,143,145,150,155,156,168,172,176,532,967,1018,1075,1170,1171,1190,1196
+tools/opendoc-parity/Cargo.toml
+tools/opendoc-parity/src/lib.rs
+tools/opendoc-parity/src/main.rs	11
+tools/opendoc-parity/src/matrix.rs
+tools/opendoc-parity/src/ours.rs	24
+tools/opendoc-parity/src/surface.rs	24
+tools/opendoc-parity/tests/matrix_artifact.rs	26
+tools/opendoc-pdf-measure/Cargo.toml
+tools/opendoc-pdf-measure/src/main.rs	39,49,80,82,85,88,96,166,197,219,241,245
+tools/opendoc-pdf-measure/src/measure.rs
+tools/opendoc-pdf-measure/src/synth.rs	617
+tools/opendoc-reflow-score/Cargo.toml
+tools/opendoc-reflow-score/src/main.rs	108,109,114,136,144,191,215,296,417,429,463,479,486,555,557
+tools/opendoc-reflow-score/src/model.rs
+tools/opendoc-reflow-score/src/score.rs
+tools/opendoc-reflow-score/src/synth.rs	13,63,78,81,84,90,242
+tools/opendoc-render/Cargo.toml
+tools/opendoc-render/src/main.rs	32
+webapp/404.html	54,93,122
+webapp/404.page.html	58
+webapp/_partials/site-footer.html	26
+webapp/_partials/site-header.html	32
+webapp/build-site.py
+webapp/build.sh	4,8,293
+webapp/docs.html	17,29,30,39,45,49,50,55,56,57,58,62,68,74,114,131,137,146,154,191,300
+webapp/docs.page.html	17,29,30,39,45,49,50,55,56,57,58,62,68,74,96,102,111,119,156
+webapp/editor.html	37,53,54,62,66,70,71,76,79,84,86,91,92,94,122,796,821,822,2103,2104,2105,3465,3496,4268,5306,5330,5348,5379,5383,5404,5439,5565,5569
+webapp/embed.html
+webapp/embedding.html	17,29,30,42,48,52,53,58,59,60,61,65,71,77,83,123,141,147,156,160,165,1038,1067,1068,1095,1100,1106,1110,1669
+webapp/embedding.page.html	17,29,30,42,48,52,53,58,59,60,61,65,71,77,83,106,112,121,125,130,1003,1032,1033,1060,1065,1071,1075
+webapp/fidelity.html	17,29,30,42,48,52,53,58,59,60,61,65,71,77,117,131,244,269,270,312,330,361
+webapp/fidelity.page.html	17,29,30,42,48,52,53,58,59,60,61,65,71,77,96,209,234,235,277,295
+webapp/generated/opendoc-edits.d.ts	996
+webapp/index.html	21,33,34,46,52,56,58,60,64,66,70,73,74,77,78,82,83,87,88,89,93,95,100,101,102,146,737,817,835,867
+webapp/index.page.html	21,33,34,46,52,56,58,60,64,66,70,73,74,77,78,82,83,87,88,89,93,95,100,101,102,702,782,800
+webapp/invite.html	302
+webapp/package.json	5
+webapp/playground.html	17,29,30,42,48,52,53,58,59,60,61,65,71,77,83,876,1471
+webapp/playground.page.html	17,29,30,42,48,52,53,58,59,60,61,65,71,77,83
+webapp/playwright.config.mjs	36
+webapp/plugins/assistant/assistant.js
+webapp/plugins/assistant/assistant_core.js
+webapp/plugins/assistant/index.html
+webapp/plugins/languagetool/index.html
+webapp/plugins/languagetool/languagetool.js	41
+webapp/plugins/languagetool/languagetool_core.js	4,6,18,48,106
+webapp/plugins/readability/index.html
+webapp/plugins/readability/readability.js
+webapp/plugins/readability/readability_core.js
+webapp/plugins/sdk/opendoc-plugin.js	60
+webapp/reference/architecture.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,396
+webapp/reference/command-registry.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,246
+webapp/reference/contributing.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,230,306
+webapp/reference/deployment-containers-and-configuration.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,286,806
+webapp/reference/disposition-taxonomy.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,671
+webapp/reference/docx-package-reader.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,156,157,158,378
+webapp/reference/embeddability-plan.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,199,420
+webapp/reference/error-code-registry.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,484
+webapp/reference/glossary.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,278
+webapp/reference/index.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,120,259
+webapp/reference/pdf-export-and-print.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,866
+webapp/reference/sdk-api-spec.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,280,295,600
+webapp/reference/security.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,144,238
+webapp/reference/three-sdk-products.html	14,23,24,33,39,43,44,50,53,56,58,62,68,74,80,86,126,139,2084,2085,2167
+webapp/sdk.html	17,29,30,42,48,52,53,58,59,60,61,65,71,77,83,123,144,145,146,147,275,276,278,284,288,377,491,492,962
+webapp/sdk.page.html	17,29,30,42,48,52,53,58,59,60,61,65,71,77,83,109,110,111,112,240,241,243,249,253,342,456,457
+webapp/serve.py	4,10,72
+webapp/src/a11y_mirror.mjs
+webapp/src/about_dialog.mjs
+webapp/src/access_badge.mjs
+webapp/src/access_chrome.mjs
+webapp/src/accessibility_checker.mjs
+webapp/src/addin_proofing.mjs
+webapp/src/ai_assistant.mjs	162
+webapp/src/ai_coeditor.mjs	146
+webapp/src/ai_edit_mode.mjs	39,52
+webapp/src/ai_live.mjs
+webapp/src/ai_platform.mjs
+webapp/src/ai_provider.mjs	7
+webapp/src/ai_provider_adapters.mjs	11,12,16,21,212,423,486,568
+webapp/src/ai_provider_channel.mjs	204
+webapp/src/ai_settings.mjs	5,37,38,39,40,41,42,43,44,45,57,70,81
+webapp/src/ai_webmcp.mjs	9,17,408
+webapp/src/analytics.js	16
+webapp/src/appearance.mjs	14
+webapp/src/autocorrect.mjs
+webapp/src/autocorrect_dialog.mjs
+webapp/src/autocorrect_table.mjs
+webapp/src/background_measure.mjs
+webapp/src/blank_document.mjs	30,77,87,88,94,95
+webapp/src/bookmark_manager.mjs	230,250,272
+webapp/src/brand.mjs
+webapp/src/brand_contract.mjs	233,517
+webapp/src/break_commands.mjs
+webapp/src/capabilities.mjs
+webapp/src/caption_dialog.mjs	79,202
+webapp/src/caret_navigation.mjs
+webapp/src/chart_commands.mjs
+webapp/src/chart_data.mjs
+webapp/src/chart_insert.mjs
+webapp/src/chart_panel.mjs
+webapp/src/chart_panel_format.mjs
+webapp/src/chart_surface.mjs
+webapp/src/chrome_boot.mjs
+webapp/src/chrome_regions.mjs
+webapp/src/chrome_scale.mjs
+webapp/src/chrome_wiring.mjs
+webapp/src/clipboard.mjs
+webapp/src/collab_chrome.mjs
+webapp/src/collab_presence.mjs
+webapp/src/collab_recovery.mjs
+webapp/src/collab_shell.mjs	85,87
+webapp/src/collab_sync.mjs
+webapp/src/collab_transport.mjs	166,178,181,183,216,220,221,273,279,281,299
+webapp/src/command_menu.mjs
+webapp/src/command_taxonomy.mjs
+webapp/src/compact_toolbar.mjs
+webapp/src/compare_documents.mjs
+webapp/src/compat_findings.mjs
+webapp/src/confirm_dialog.mjs
+webapp/src/content_control_model.mjs
+webapp/src/content_controls.mjs
+webapp/src/context_menu.mjs
+webapp/src/contrast.mjs
+webapp/src/control_reasons.mjs
+webapp/src/cross_reference_dialog.mjs
+webapp/src/cross_reference_model.mjs
+webapp/src/diff_canvas.mjs
+webapp/src/directory.mjs	44,49
+webapp/src/dock_manager.mjs	95,104,105
+webapp/src/document_metadata.mjs
+webapp/src/document_protection.mjs
+webapp/src/drafts.mjs	23,195,554,557,558,561,563,564,566,586,589,602,630,636,639,664,665,675
+webapp/src/drop_cap.mjs	71
+webapp/src/edge_scroll.mjs
+webapp/src/edit_errors.mjs
+webapp/src/editor_caret_nav.mjs
+webapp/src/editor_chrome_modes.mjs
+webapp/src/editor_clipboard.mjs	344,369
+webapp/src/editor_command_surfaces.mjs
+webapp/src/editor_context_menu.mjs
+webapp/src/editor_dialogs.mjs	144,182,211
+webapp/src/editor_dirty.mjs
+webapp/src/editor_doc_tools.mjs
+webapp/src/editor_document_settings.mjs
+webapp/src/editor_drafts.mjs	58,62,158,626,651
+webapp/src/editor_edit_pipeline.mjs	203
+webapp/src/editor_file_open.mjs	139,195,223,231,260,270,284,336,374,626
+webapp/src/editor_file_page.mjs
+webapp/src/editor_file_pick.mjs	53
+webapp/src/editor_find.mjs
+webapp/src/editor_font_color.mjs
+webapp/src/editor_font_menu.mjs
+webapp/src/editor_fonts.mjs	33,70
+webapp/src/editor_format_painter.mjs
+webapp/src/editor_formatting.mjs
+webapp/src/editor_forms.mjs
+webapp/src/editor_header_footer.mjs
+webapp/src/editor_keyboard.mjs
+webapp/src/editor_link_dialog.mjs	131
+webapp/src/editor_menu_render.mjs
+webapp/src/editor_object_moves.mjs	81
+webapp/src/editor_objects.mjs
+webapp/src/editor_outline.mjs
+webapp/src/editor_overlay_paint.mjs
+webapp/src/editor_paint.mjs	186
+webapp/src/editor_palette.mjs
+webapp/src/editor_palette_ui.mjs
+webapp/src/editor_paragraph_inspector.mjs
+webapp/src/editor_pointer.mjs	699
+webapp/src/editor_proofing.mjs	45
+webapp/src/editor_review_decisions.mjs
+webapp/src/editor_review_margin.mjs
+webapp/src/editor_ribbon.mjs
+webapp/src/editor_save.mjs	56
+webapp/src/editor_scroll.mjs
+webapp/src/editor_selection.mjs
+webapp/src/editor_selection_commands.mjs
+webapp/src/editor_selection_toolbar.mjs
+webapp/src/editor_settings.mjs
+webapp/src/editor_shape_chrome.mjs
+webapp/src/editor_shape_gallery.mjs
+webapp/src/editor_table_format.mjs
+webapp/src/editor_table_props.mjs
+webapp/src/editor_text_input.mjs
+webapp/src/editor_versions.mjs
+webapp/src/editor_view_text.mjs
+webapp/src/editor_zoom.mjs	205
+webapp/src/embed_define.js
+webapp/src/embed_element.mjs	225,772,784,797
+webapp/src/embed_host_demo.js
+webapp/src/en_strings.mjs	2550,2725
+webapp/src/engine_boot.mjs
+webapp/src/export_commands.mjs
+webapp/src/fidelity.js
+webapp/src/field_kinds.mjs
+webapp/src/file_pane.mjs
+webapp/src/find_regex.mjs
+webapp/src/find_scope.mjs
+webapp/src/find_session.mjs
+webapp/src/findings_catalogue.mjs
+webapp/src/floating_arbiter.mjs
+webapp/src/fold_chrome.mjs
+webapp/src/fold_view.mjs
+webapp/src/font_advanced.mjs
+webapp/src/font_provisioning.mjs
+webapp/src/form_roles.mjs
+webapp/src/format_io.mjs
+webapp/src/formatting_marks.mjs
+webapp/src/glyph_picker.mjs
+webapp/src/glyph_sets.mjs
+webapp/src/grammar.mjs
+webapp/src/header_footer_commands.mjs
+webapp/src/header_footer_settings.mjs
+webapp/src/header_mode.mjs
+webapp/src/home-embed.js
+webapp/src/host_bridge.mjs
+webapp/src/host_client.mjs	100
+webapp/src/host_contract.mjs	945,974,975
+webapp/src/host_identity.mjs	73
+webapp/src/host_options.mjs
+webapp/src/host_session.mjs	137,169
+webapp/src/hub_client.mjs	15,23,36,441,466
+webapp/src/i18n.mjs
+webapp/src/image_text_edit.mjs
+webapp/src/input_rules.mjs	217,221,224,248
+webapp/src/key_tips.mjs
+webapp/src/keyboard.mjs
+webapp/src/keymap.mjs	272
+webapp/src/language_selection.mjs
+webapp/src/link_popover_model.mjs	57
+webapp/src/link_targets.mjs
+webapp/src/list_advanced.mjs
+webapp/src/list_enter.mjs
+webapp/src/list_gallery_wiring.mjs
+webapp/src/locale_boot.mjs
+webapp/src/locales.mjs
+webapp/src/localize.mjs	103
+webapp/src/main.js	2383,2422,2635,2791
+webapp/src/measurement_units.mjs	23,127
+webapp/src/mention_composer.mjs
+webapp/src/mention_notices.mjs
+webapp/src/mention_picker.mjs
+webapp/src/menu_keys.mjs
+webapp/src/menu_render.mjs
+webapp/src/menu_sheet.mjs
+webapp/src/modal.mjs
+webapp/src/name_dialog.mjs
+webapp/src/note_commands.mjs
+webapp/src/object_align.mjs
+webapp/src/object_anchor.mjs
+webapp/src/object_arrange.mjs
+webapp/src/object_arrange_chrome.mjs
+webapp/src/object_arrange_commands.mjs
+webapp/src/object_bar.mjs
+webapp/src/object_context_menu.mjs
+webapp/src/object_crop_chrome.mjs
+webapp/src/object_guides.mjs
+webapp/src/object_insert.mjs
+webapp/src/object_inspector.mjs
+webapp/src/object_keys.mjs
+webapp/src/object_layout_options.mjs
+webapp/src/object_presence.mjs
+webapp/src/object_refusal.mjs
+webapp/src/object_resize_drag.mjs
+webapp/src/object_rotate.mjs
+webapp/src/object_rotate_drag.mjs
+webapp/src/object_selection_state.mjs
+webapp/src/object_snap.mjs
+webapp/src/object_text_move.mjs
+webapp/src/object_traversal.mjs
+webapp/src/ocr_models.mjs	17,78,95,118,143,148
+webapp/src/ocr_service.mjs
+webapp/src/ocr_worker.js	41,47,48
+webapp/src/ocr_worker_core.mjs	50,94,129
+webapp/src/open_focus.mjs
+webapp/src/outline_panel.mjs
+webapp/src/page_borders.mjs
+webapp/src/page_columns.mjs
+webapp/src/page_in_view.mjs
+webapp/src/page_presets.mjs
+webapp/src/page_scroll.mjs
+webapp/src/page_setup.mjs
+webapp/src/pages_panel.mjs	101
+webapp/src/palette_parse.mjs
+webapp/src/palettes.mjs
+webapp/src/paragraph_advanced.mjs
+webapp/src/paste_loss.mjs
+webapp/src/paste_picture.mjs
+webapp/src/pdf_commands.mjs	180
+webapp/src/pdf_import.mjs	175
+webapp/src/pdf_import_scheduler.mjs
+webapp/src/pdf_layout_chip.mjs
+webapp/src/pdf_module.mjs	106
+webapp/src/phone_chrome.mjs
+webapp/src/picker_chrome.mjs
+webapp/src/picture_replace.mjs
+webapp/src/picture_tools.mjs
+webapp/src/picture_url.mjs	30,128
+webapp/src/picture_url_dialog.mjs
+webapp/src/placed_objects.mjs
+webapp/src/playground.js	347,583
+webapp/src/plugin_catalogue.mjs	34,43
+webapp/src/plugin_command_sources.mjs	40
+webapp/src/plugin_host.mjs
+webapp/src/plugin_manifest.mjs	128
+webapp/src/plugin_panel_width.mjs	58,68,69
+webapp/src/plugin_platform.mjs	304,332,339,1268
+webapp/src/plugin_rpc.mjs	2
+webapp/src/pointer_cursor.mjs
+webapp/src/pointer_hover.mjs
+webapp/src/popover_manager.mjs
+webapp/src/popover_position.mjs
+webapp/src/prefs.mjs	3,5,27,37
+webapp/src/presence_strip.mjs
+webapp/src/print.mjs	139,196,377
+webapp/src/proof_languages.mjs	338
+webapp/src/proof_packs.mjs	579
+webapp/src/proof_protocol.mjs
+webapp/src/proof_sdk.mjs	117,132,163,175
+webapp/src/proof_store.mjs	19,22,80,81,83,99,165,191,201,235,236
+webapp/src/proof_worker.js	39
+webapp/src/proofing_chrome.mjs	26,76,120,137,178,201
+webapp/src/properties_tabs.mjs
+webapp/src/quick_styles.mjs
+webapp/src/radio_group.mjs
+webapp/src/recovery_chrome.mjs
+webapp/src/reference_commands.mjs
+webapp/src/reflow_chrome.mjs
+webapp/src/reflow_table_scroll.mjs
+webapp/src/reflow_view.mjs
+webapp/src/region_focus.mjs
+webapp/src/review_anchor.mjs
+webapp/src/review_authority.mjs
+webapp/src/review_chrome.mjs
+webapp/src/review_comment_actions.mjs
+webapp/src/review_comment_card.mjs	294
+webapp/src/review_display.mjs
+webapp/src/review_labels.mjs
+webapp/src/review_layout.mjs
+webapp/src/review_target.mjs
+webapp/src/review_tracking.mjs
+webapp/src/ribbon_faces.mjs
+webapp/src/ribbon_nav.mjs
+webapp/src/ribbon_overflow.mjs
+webapp/src/ribbon_surface.mjs
+webapp/src/ribbon_tooltip.mjs
+webapp/src/ruler.mjs
+webapp/src/save_formats.mjs
+webapp/src/scroll_into_view.mjs
+webapp/src/session_access.mjs
+webapp/src/session_rights.mjs
+webapp/src/settings_defaults.mjs
+webapp/src/settings_refresh.mjs
+webapp/src/shape_catalogue.mjs
+webapp/src/shape_draw.mjs
+webapp/src/shape_draw_mode.mjs	22
+webapp/src/shape_edit_points.mjs	33
+webapp/src/shape_format_menu.mjs
+webapp/src/shape_gallery.mjs	14
+webapp/src/shape_gradient.mjs
+webapp/src/shape_outline_style.mjs
+webapp/src/shape_shadow.mjs
+webapp/src/share_chrome.mjs
+webapp/src/share_flow.mjs
+webapp/src/shared_versions.mjs
+webapp/src/shortcut_labels.mjs
+webapp/src/shortcuts_reference.mjs
+webapp/src/site_locale.mjs
+webapp/src/site_motion.mjs
+webapp/src/spacing_menu.mjs
+webapp/src/spell_check.mjs	292,330,449,478,614,800,1122,1142,1160,1177
+webapp/src/spelling.mjs	169
+webapp/src/status_channel.mjs
+webapp/src/status_counts.mjs
+webapp/src/status_line.mjs
+webapp/src/status_policy.mjs
+webapp/src/style_advanced.mjs
+webapp/src/style_names.mjs
+webapp/src/style_picker.mjs
+webapp/src/style_preview.mjs
+webapp/src/surface_reveal.mjs
+webapp/src/tab_stops_dialog.mjs	237
+webapp/src/table_band.mjs
+webapp/src/table_borders_dialog.mjs
+webapp/src/table_cell_chrome.mjs
+webapp/src/table_chrome.mjs
+webapp/src/table_chrome_zones.mjs
+webapp/src/table_commands.mjs
+webapp/src/table_draw_mode.mjs
+webapp/src/table_grid_picker.mjs
+webapp/src/table_gutter.mjs
+webapp/src/table_gutter_zones.mjs
+webapp/src/table_position_dialog.mjs
+webapp/src/table_properties_patch.mjs
+webapp/src/table_range.mjs
+webapp/src/table_tab.mjs
+webapp/src/table_tools.mjs
+webapp/src/text_box_body.mjs
+webapp/src/text_checkbox.mjs
+webapp/src/text_rules.mjs
+webapp/src/toc_commands.mjs
+webapp/src/toc_navigation.mjs
+webapp/src/touch_selection.mjs
+webapp/src/ugadocs_cloud.mjs	43
+webapp/src/undo_snackbar.mjs
+webapp/src/unicode_toggle.mjs
+webapp/src/unit_selection.mjs
+webapp/src/units.mjs
+webapp/src/version_history.mjs	179,719,721,725,730,867,1017,1089,1090,1091,1140,1160,1300,1397,1404,1405,1419,1450,1453,1458,1538
+webapp/src/version_panel.mjs	365
+webapp/src/version_policy.mjs
+webapp/src/version_rows.mjs
+webapp/src/version_shared_part.mjs
+webapp/src/view_zoom.mjs
+webapp/src/viewport_focus.mjs
+webapp/src/web_crypto.mjs	5
+webapp/src/web_fonts.mjs	76,77
+webapp/src/word_count.mjs
+webapp/src/zoom_anchor.mjs
+webapp/stamp-assets.py
+webapp/tests/addin_proofing.test.mjs	169
+webapp/tests/ai_assistant.test.mjs
+webapp/tests/ai_coediting.test.mjs	98,104
+webapp/tests/ai_evals.test.mjs	334,339
+webapp/tests/ai_panel.test.mjs	52,59,66
+webapp/tests/ai_provider.test.mjs	134,189,190,191,192,193,274,275,276,277,278,284,286,291,437
+webapp/tests/ai_provider_host.test.mjs	16
+webapp/tests/ai_turn_safety.test.mjs
+webapp/tests/ai_webmcp.test.mjs	263,271,272,291
+webapp/tests/analytics_tag.test.mjs	49
+webapp/tests/appearance.test.mjs	9
+webapp/tests/autocorrect.test.mjs	95,98,103,106,122
+webapp/tests/autocorrect_table.test.mjs
+webapp/tests/background_measure.test.mjs
+webapp/tests/blank_document.test.mjs
+webapp/tests/box_read_contract.test.mjs
+webapp/tests/brand.test.mjs	235,237,245,321,339,351
+webapp/tests/build_site.test.mjs
+webapp/tests/capabilities.test.mjs
+webapp/tests/caret_contract.test.mjs
+webapp/tests/caret_navigation.test.mjs
+webapp/tests/chart_commands.test.mjs
+webapp/tests/chart_data.test.mjs
+webapp/tests/chart_insert.test.mjs
+webapp/tests/chord_portability.test.mjs
+webapp/tests/chrome_boot.test.mjs	47,53
+webapp/tests/chrome_fonts.test.mjs
+webapp/tests/chrome_js_units.test.mjs
+webapp/tests/chrome_regions.test.mjs
+webapp/tests/chrome_units.test.mjs
+webapp/tests/clipboard.test.mjs	42,48,254,259,364,365
+webapp/tests/collab_chrome.test.mjs
+webapp/tests/collab_features.test.mjs	7,12,13
+webapp/tests/collab_refusal_messages.test.mjs
+webapp/tests/collab_sync.test.mjs
+webapp/tests/collab_transport.test.mjs	648,705,712,713,771,772,880
+webapp/tests/command_ellipsis.test.mjs
+webapp/tests/command_registry_parity.test.mjs
+webapp/tests/command_taxonomy.test.mjs
+webapp/tests/compact_sheets.test.mjs
+webapp/tests/compare_documents.test.mjs
+webapp/tests/compat_findings.test.mjs
+webapp/tests/content_controls.test.mjs
+webapp/tests/context_menu.test.mjs
+webapp/tests/contrast.test.mjs
+webapp/tests/cross_reference_model.test.mjs
+webapp/tests/css_regions.mjs
+webapp/tests/deployment_contract.test.mjs
+webapp/tests/design_scale.test.mjs
+webapp/tests/dialog_density.test.mjs
+webapp/tests/dictionary_artifact.test.mjs
+webapp/tests/diff_canvas.test.mjs
+webapp/tests/directory.test.mjs	53,54
+webapp/tests/doc_citations.test.mjs
+webapp/tests/doc_pages.test.mjs	154,746,751,754
+webapp/tests/document_protection.test.mjs
+webapp/tests/drafts.test.mjs
+webapp/tests/drop_cap.test.mjs
+webapp/tests/e2e/a11y-list-nesting.spec.mjs
+webapp/tests/e2e/accessibility-checker.spec.mjs
+webapp/tests/e2e/accessibility-tree.spec.mjs
+webapp/tests/e2e/ai-addins-firstparty.spec.mjs	30
+webapp/tests/e2e/ai-assistant.spec.mjs	23
+webapp/tests/e2e/ai-coediting-room.spec.mjs	34,60
+webapp/tests/e2e/ai-coediting.spec.mjs	27,30,34
+webapp/tests/e2e/ai-panel.spec.mjs	27
+webapp/tests/e2e/ai-plugins.spec.mjs	86,123,175
+webapp/tests/e2e/ai-private-preview.spec.mjs
+webapp/tests/e2e/ai-turn-safety.spec.mjs	31,35
+webapp/tests/e2e/autocorrect-options.spec.mjs	33,40
+webapp/tests/e2e/autoformat-autocorrect.spec.mjs
+webapp/tests/e2e/backing-store-density.spec.mjs
+webapp/tests/e2e/batches-3.spec.mjs
+webapp/tests/e2e/batches-6-7.spec.mjs
+webapp/tests/e2e/bookmark-manager.spec.mjs
+webapp/tests/e2e/boot.spec.mjs	118,202
+webapp/tests/e2e/breaks.spec.mjs
+webapp/tests/e2e/caret-affinity.spec.mjs
+webapp/tests/e2e/caret-alignment.spec.mjs
+webapp/tests/e2e/caret-contract.spec.mjs
+webapp/tests/e2e/caret-geometry.spec.mjs
+webapp/tests/e2e/caret-horizontal-reveal.spec.mjs
+webapp/tests/e2e/character-count.spec.mjs
+webapp/tests/e2e/chart-data.spec.mjs
+webapp/tests/e2e/chart-formatting.spec.mjs
+webapp/tests/e2e/checklist.spec.mjs
+webapp/tests/e2e/chrome-a11y-surfaces.spec.mjs
+webapp/tests/e2e/chrome-raw-keys.spec.mjs	26,89
+webapp/tests/e2e/chrome-root-scale.spec.mjs
+webapp/tests/e2e/cjk-fonts.spec.mjs
+webapp/tests/e2e/click-below-content.spec.mjs
+webapp/tests/e2e/clipboard-rich.spec.mjs
+webapp/tests/e2e/collaboration-coediting.spec.mjs	25,148
+webapp/tests/e2e/collaboration.spec.mjs	13
+webapp/tests/e2e/color-shading-latency.spec.mjs
+webapp/tests/e2e/command-activation-contract.spec.mjs	188,189,190,191
+webapp/tests/e2e/command-shortcut-coverage.spec.mjs	27
+webapp/tests/e2e/command-surface-and-recovery.spec.mjs
+webapp/tests/e2e/command-surface-gaps.spec.mjs
+webapp/tests/e2e/compact-toolbar.spec.mjs
+webapp/tests/e2e/compare-cost.spec.mjs	113
+webapp/tests/e2e/compare-on-canvas.spec.mjs
+webapp/tests/e2e/compare.spec.mjs
+webapp/tests/e2e/compat-findings.spec.mjs
+webapp/tests/e2e/container-lockdown.spec.mjs
+webapp/tests/e2e/content-controls.spec.mjs
+webapp/tests/e2e/context-menu.spec.mjs	139
+webapp/tests/e2e/contrast-audit.mjs
+webapp/tests/e2e/copy-structured-html.spec.mjs
+webapp/tests/e2e/cross-structure-delete.spec.mjs	7,72
+webapp/tests/e2e/dialog-anatomy.spec.mjs
+webapp/tests/e2e/dialog-contract.spec.mjs
+webapp/tests/e2e/dialog-fit.spec.mjs
+webapp/tests/e2e/dialog-i18n-keys.spec.mjs
+webapp/tests/e2e/dialog-stacking.spec.mjs
+webapp/tests/e2e/disabled-controls-look-disabled.spec.mjs
+webapp/tests/e2e/disabled-reasons.spec.mjs
+webapp/tests/e2e/document-properties.spec.mjs
+webapp/tests/e2e/document-state-chip.spec.mjs
+webapp/tests/e2e/document-title.spec.mjs
+webapp/tests/e2e/draft-recovery.spec.mjs
+webapp/tests/e2e/editable-focus-owner.spec.mjs
+webapp/tests/e2e/editing-correctness.spec.mjs
+webapp/tests/e2e/editor-chrome-shape.spec.mjs
+webapp/tests/e2e/editor-narrow-chrome.spec.mjs
+webapp/tests/e2e/embedded-capability-gate.spec.mjs
+webapp/tests/e2e/embedded-fit-width.spec.mjs
+webapp/tests/e2e/embedding-page.spec.mjs
+webapp/tests/e2e/emoji-rendering.spec.mjs
+webapp/tests/e2e/enter-next-style.spec.mjs
+webapp/tests/e2e/examples-presets.spec.mjs
+webapp/tests/e2e/external-structured-paste.spec.mjs
+webapp/tests/e2e/fidelity-page.spec.mjs
+webapp/tests/e2e/field-insert.spec.mjs
+webapp/tests/e2e/file-new-and-ribbon-mode.spec.mjs
+webapp/tests/e2e/file-page-coverage.spec.mjs
+webapp/tests/e2e/file-page-panes.spec.mjs
+webapp/tests/e2e/file-page-scroll.spec.mjs
+webapp/tests/e2e/find-in-selection.spec.mjs
+webapp/tests/e2e/find-incremental-highlight.spec.mjs
+webapp/tests/e2e/find-replace-chord.spec.mjs
+webapp/tests/e2e/find-replace.spec.mjs
+webapp/tests/e2e/first-paint.spec.mjs
+webapp/tests/e2e/fixtures.mjs
+webapp/tests/e2e/floating-toolbar-color.spec.mjs
+webapp/tests/e2e/focus-recovery.spec.mjs
+webapp/tests/e2e/folding.spec.mjs
+webapp/tests/e2e/footer-status.spec.mjs
+webapp/tests/e2e/form-checkbox.spec.mjs
+webapp/tests/e2e/format-painter.spec.mjs
+webapp/tests/e2e/formatting-toggle-audit.spec.mjs
+webapp/tests/e2e/formatting-toolbar-ux.spec.mjs
+webapp/tests/e2e/forms-protection-sections.spec.mjs	11,31,41,43,48,50
+webapp/tests/e2e/group-child-traversal.spec.mjs
+webapp/tests/e2e/group-click-descend.spec.mjs
+webapp/tests/e2e/header-footer-bands.spec.mjs
+webapp/tests/e2e/header-footer-editing.spec.mjs
+webapp/tests/e2e/header-marker.spec.mjs
+webapp/tests/e2e/header-menu.spec.mjs
+webapp/tests/e2e/header-mode.spec.mjs
+webapp/tests/e2e/heading-chords.spec.mjs
+webapp/tests/e2e/history-formatting-paragraph-inspector.spec.mjs
+webapp/tests/e2e/host-contract.spec.mjs
+webapp/tests/e2e/host-identity.spec.mjs
+webapp/tests/e2e/html-export-fidelity.spec.mjs
+webapp/tests/e2e/hyperlink-dialog.spec.mjs	79,95
+webapp/tests/e2e/identity-room.spec.mjs	23
+webapp/tests/e2e/image-text-edit.spec.mjs
+webapp/tests/e2e/ime-preedit.spec.mjs
+webapp/tests/e2e/import-findings.spec.mjs
+webapp/tests/e2e/insert-band-reachability.spec.mjs
+webapp/tests/e2e/insert-image.spec.mjs
+webapp/tests/e2e/insert-object.spec.mjs
+webapp/tests/e2e/insert-surface.spec.mjs
+webapp/tests/e2e/interaction-context-audit.spec.mjs
+webapp/tests/e2e/key-tips.spec.mjs
+webapp/tests/e2e/keyboard-chords.spec.mjs
+webapp/tests/e2e/keyboard-clipboard-parity.spec.mjs
+webapp/tests/e2e/large-documents.spec.mjs
+webapp/tests/e2e/large-docx.mjs	92,99,100,104,107,143,151,152,159,201,252,294,340,387,394,395,396,397
+webapp/tests/e2e/large_docx_fixture.mjs	17
+webapp/tests/e2e/layout-references-surface.spec.mjs
+webapp/tests/e2e/legacy-form.spec.mjs
+webapp/tests/e2e/light-dismiss-contract.spec.mjs
+webapp/tests/e2e/line-break.spec.mjs
+webapp/tests/e2e/line-numbers.spec.mjs
+webapp/tests/e2e/line-spacing.spec.mjs
+webapp/tests/e2e/link-popover.spec.mjs	86
+webapp/tests/e2e/link-scheme-parity.spec.mjs	112,127
+webapp/tests/e2e/list-continue-numbering.spec.mjs
+webapp/tests/e2e/list-marker-gallery.spec.mjs
+webapp/tests/e2e/localisation.spec.mjs
+webapp/tests/e2e/main-thread-budget.spec.mjs
+webapp/tests/e2e/main-thread-measurement.spec.mjs	147,152,230
+webapp/tests/e2e/memory-budget.spec.mjs	156,178,223,246
+webapp/tests/e2e/mention-directory.spec.mjs
+webapp/tests/e2e/menu-submenus.spec.mjs
+webapp/tests/e2e/menu-taxonomy.spec.mjs
+webapp/tests/e2e/modal-roster.mjs
+webapp/tests/e2e/multi-author-suggestions.spec.mjs
+webapp/tests/e2e/multi-format-io.spec.mjs	171
+webapp/tests/e2e/multi-paragraph-comment.spec.mjs
+webapp/tests/e2e/narrow-review-column.spec.mjs
+webapp/tests/e2e/nested-object-editing.spec.mjs
+webapp/tests/e2e/note-commands.spec.mjs
+webapp/tests/e2e/object-alignment-guides.spec.mjs
+webapp/tests/e2e/object-anchor.spec.mjs
+webapp/tests/e2e/object-arrange.spec.mjs
+webapp/tests/e2e/object-aspect-lock.spec.mjs	21,22,23,24,25,26,37,54,80,89,91,96,98
+webapp/tests/e2e/object-command-reach.spec.mjs
+webapp/tests/e2e/object-context-menu.spec.mjs
+webapp/tests/e2e/object-edit-keeps-view.spec.mjs
+webapp/tests/e2e/object-edit.spec.mjs
+webapp/tests/e2e/object-editing-gestures.spec.mjs
+webapp/tests/e2e/object-geometry.spec.mjs
+webapp/tests/e2e/object-insert-wrap-undo.spec.mjs
+webapp/tests/e2e/object-rotation.spec.mjs
+webapp/tests/e2e/object-selection.spec.mjs
+webapp/tests/e2e/object-tab-traversal.spec.mjs
+webapp/tests/e2e/object-text-move.spec.mjs
+webapp/tests/e2e/object-toolbar.spec.mjs
+webapp/tests/e2e/ocr-deployed.spec.mjs	9,77
+webapp/tests/e2e/ocr-main-thread.spec.mjs	149,196
+webapp/tests/e2e/one-axis-navigation.spec.mjs
+webapp/tests/e2e/opc-part.mjs
+webapp/tests/e2e/open-latency.spec.mjs
+webapp/tests/e2e/overlay-arbiter.spec.mjs	61
+webapp/tests/e2e/page-borders.spec.mjs
+webapp/tests/e2e/page-setup-pane-units.spec.mjs
+webapp/tests/e2e/pages-panel.spec.mjs
+webapp/tests/e2e/painted-layout-consistency.spec.mjs
+webapp/tests/e2e/palette-table-commands.spec.mjs
+webapp/tests/e2e/panel-alignment.spec.mjs
+webapp/tests/e2e/panel-dock.spec.mjs
+webapp/tests/e2e/paragraph-advanced.spec.mjs
+webapp/tests/e2e/paragraph-format-reflection.spec.mjs
+webapp/tests/e2e/paragraph-revisions.spec.mjs
+webapp/tests/e2e/paragraph-space-toggle.spec.mjs
+webapp/tests/e2e/paste-headings-fonts.spec.mjs
+webapp/tests/e2e/pdf-import-helpers.mjs
+webapp/tests/e2e/pdf-import.spec.mjs	260
+webapp/tests/e2e/pdf-layout-switch.spec.mjs
+webapp/tests/e2e/pdf-module.spec.mjs
+webapp/tests/e2e/per-author-color.spec.mjs
+webapp/tests/e2e/phone-command-surface.spec.mjs
+webapp/tests/e2e/phone-dialog-sheet.spec.mjs
+webapp/tests/e2e/phone-no-horizontal-scroll.spec.mjs
+webapp/tests/e2e/phone-reflow-wide-table.spec.mjs
+webapp/tests/e2e/phone-touch-selection.spec.mjs
+webapp/tests/e2e/picture-hyperlink.spec.mjs
+webapp/tests/e2e/playground.spec.mjs
+webapp/tests/e2e/pointer-cursor.spec.mjs	246,261
+webapp/tests/e2e/pointer-routing.spec.mjs
+webapp/tests/e2e/presence-strip.spec.mjs	24
+webapp/tests/e2e/print.spec.mjs
+webapp/tests/e2e/proofing-marks.mjs
+webapp/tests/e2e/radio-group-contract.spec.mjs
+webapp/tests/e2e/rail-icon-only.spec.mjs
+webapp/tests/e2e/raw-keys.mjs
+webapp/tests/e2e/references-captions.spec.mjs
+webapp/tests/e2e/reflow-pageless.spec.mjs
+webapp/tests/e2e/reflow-seams.spec.mjs
+webapp/tests/e2e/reflow.spec.mjs
+webapp/tests/e2e/refusal-feedback.spec.mjs
+webapp/tests/e2e/region-focus.spec.mjs
+webapp/tests/e2e/reported-editing-defects.spec.mjs
+webapp/tests/e2e/responsive-shell.spec.mjs
+webapp/tests/e2e/review-a11y.spec.mjs
+webapp/tests/e2e/review-band-labels.spec.mjs
+webapp/tests/e2e/review-cluster-active.spec.mjs
+webapp/tests/e2e/review-comment-actions.spec.mjs
+webapp/tests/e2e/review-comment-card.spec.mjs
+webapp/tests/e2e/review-comment-composer-keys.spec.mjs
+webapp/tests/e2e/review-decision-authority.spec.mjs
+webapp/tests/e2e/review-display.spec.mjs
+webapp/tests/e2e/review-gutter-fit.spec.mjs
+webapp/tests/e2e/review-layout.spec.mjs	269,274
+webapp/tests/e2e/review-margin-affordance.spec.mjs
+webapp/tests/e2e/review-margin.spec.mjs
+webapp/tests/e2e/review-scroll-sync.spec.mjs
+webapp/tests/e2e/review-scroll-unification.spec.mjs
+webapp/tests/e2e/review-sidebar-virtualization.spec.mjs
+webapp/tests/e2e/review-surface.spec.mjs
+webapp/tests/e2e/review-ux-v2.spec.mjs
+webapp/tests/e2e/review-workflow.spec.mjs
+webapp/tests/e2e/ribbon-band-height.spec.mjs
+webapp/tests/e2e/ribbon-command-faces.spec.mjs	289,299
+webapp/tests/e2e/ribbon-glyphs.spec.mjs
+webapp/tests/e2e/ribbon-home.spec.mjs
+webapp/tests/e2e/ribbon-keyboard.spec.mjs
+webapp/tests/e2e/ribbon-legibility.spec.mjs
+webapp/tests/e2e/ribbon-only-commands.spec.mjs
+webapp/tests/e2e/ribbon-width-budget.spec.mjs	128,183
+webapp/tests/e2e/rich-paste-suggesting.spec.mjs
+webapp/tests/e2e/rtf-open.spec.mjs
+webapp/tests/e2e/ruler-landscape.spec.mjs
+webapp/tests/e2e/running-band-virtualization.spec.mjs
+webapp/tests/e2e/running-variants.spec.mjs
+webapp/tests/e2e/sample-text-checkbox.spec.mjs	6
+webapp/tests/e2e/save-findings-count.spec.mjs
+webapp/tests/e2e/save-statistics.spec.mjs
+webapp/tests/e2e/sdk-page.spec.mjs
+webapp/tests/e2e/section-properties.spec.mjs
+webapp/tests/e2e/section-running-content.spec.mjs
+webapp/tests/e2e/selection-integrity.spec.mjs
+webapp/tests/e2e/session-rights.spec.mjs
+webapp/tests/e2e/shape-editing.spec.mjs
+webapp/tests/e2e/shared-versions.spec.mjs	27
+webapp/tests/e2e/shell-reference-polish.spec.mjs
+webapp/tests/e2e/shell-sparse.spec.mjs
+webapp/tests/e2e/shortcut-labels.spec.mjs
+webapp/tests/e2e/show-changes-toggle.spec.mjs
+webapp/tests/e2e/site-contrast.spec.mjs
+webapp/tests/e2e/site-language.spec.mjs
+webapp/tests/e2e/site-mobile-nav.spec.mjs
+webapp/tests/e2e/site-motion.spec.mjs
+webapp/tests/e2e/site-nav-consistency.spec.mjs	35
+webapp/tests/e2e/site-visual-refresh.spec.mjs	28
+webapp/tests/e2e/smart-quotes.spec.mjs
+webapp/tests/e2e/spell-check.spec.mjs
+webapp/tests/e2e/stale-page-index.spec.mjs	26,36,44,46
+webapp/tests/e2e/status-line-ownership.spec.mjs
+webapp/tests/e2e/storage-unavailable.spec.mjs	3,9,28
+webapp/tests/e2e/structured-paste.spec.mjs
+webapp/tests/e2e/style-display-names.spec.mjs
+webapp/tests/e2e/style-preview-legibility.spec.mjs
+webapp/tests/e2e/styles-control.spec.mjs
+webapp/tests/e2e/styles-picker.spec.mjs
+webapp/tests/e2e/suggest-paragraph-structure.spec.mjs
+webapp/tests/e2e/suggesting-alignment.spec.mjs
+webapp/tests/e2e/suggesting-interior-insert.spec.mjs
+webapp/tests/e2e/suggesting-mixed-delete.spec.mjs
+webapp/tests/e2e/suggesting-mode-gate.spec.mjs
+webapp/tests/e2e/surface-boundary-selection.spec.mjs
+webapp/tests/e2e/surface-editing-matrix.spec.mjs
+webapp/tests/e2e/symbol-emoji.spec.mjs
+webapp/tests/e2e/tab-hit-offsets.spec.mjs
+webapp/tests/e2e/tab-positions.spec.mjs	18,31,39,41
+webapp/tests/e2e/tab-stops.spec.mjs
+webapp/tests/e2e/table-border-weight.spec.mjs
+webapp/tests/e2e/table-cell-context.spec.mjs
+webapp/tests/e2e/table-cell-hit-routing.spec.mjs
+webapp/tests/e2e/table-chrome-layer.spec.mjs
+webapp/tests/e2e/table-chrome-targets.spec.mjs
+webapp/tests/e2e/table-editing-ux.spec.mjs
+webapp/tests/e2e/table-gutter.spec.mjs
+webapp/tests/e2e/table-merged-cells.spec.mjs
+webapp/tests/e2e/table-of-contents.spec.mjs
+webapp/tests/e2e/table-reorder.spec.mjs
+webapp/tests/e2e/table-structure-gestures.spec.mjs
+webapp/tests/e2e/table-tools.spec.mjs
+webapp/tests/e2e/text-box-editing.spec.mjs
+webapp/tests/e2e/text-box-enter.spec.mjs
+webapp/tests/e2e/text-language.spec.mjs
+webapp/tests/e2e/theme-contrast.spec.mjs
+webapp/tests/e2e/toc-docx.mjs	144,158,208,231,239,240,243,244,245
+webapp/tests/e2e/toc-navigation.spec.mjs
+webapp/tests/e2e/touch-no-keyboard.spec.mjs
+webapp/tests/e2e/touch-targets.spec.mjs
+webapp/tests/e2e/track-changes-setting.spec.mjs	17,28,38,40,50,52
+webapp/tests/e2e/typed-underline.spec.mjs
+webapp/tests/e2e/unsaved-work.spec.mjs
+webapp/tests/e2e/version-copy-download.spec.mjs	58
+webapp/tests/e2e/version-diff-canvas.spec.mjs
+webapp/tests/e2e/version-history-noise.spec.mjs	62
+webapp/tests/e2e/version-history-panel.spec.mjs
+webapp/tests/e2e/version-history-store.spec.mjs	27,30,46,70,93,101,102,121,186,261
+webapp/tests/e2e/vertical-goal-column.spec.mjs
+webapp/tests/e2e/vertical-navigation-dead-ends.spec.mjs
+webapp/tests/e2e/view-formatting-marks.spec.mjs
+webapp/tests/e2e/viewer-ceiling-measurement.spec.mjs	237,280
+webapp/tests/e2e/viewer-scroll-ceiling.spec.mjs
+webapp/tests/e2e/viewing-mode-gate.spec.mjs
+webapp/tests/e2e/watermark.spec.mjs
+webapp/tests/e2e/webmcp.spec.mjs
+webapp/tests/e2e/white-label.spec.mjs	75,90,191,194
+webapp/tests/e2e/wide-content-docx.mjs	93,94,95,96,97,141,160,169,171,176,179
+webapp/tests/e2e/word-count.spec.mjs
+webapp/tests/e2e/zoom-anchor.spec.mjs
+webapp/tests/e2e/zoom-editing-context.spec.mjs
+webapp/tests/e2e_email_groups_and_alerts_suite.mjs	82,83,84,85,90,97,100,114,119,132,135,144,161,168,171,191,203,206,219,226,229,236,248,262,274,290,302,313,316,320,323,328,334,337,356,374,381,384,390,398,402,415,424,428,435,437,438,439,443
+webapp/tests/e2e_hub_integration.mjs	57,61,71,74,80,95,111,119,130,139,150,162,172,178,184,187,188,189,193
+webapp/tests/e2e_migration_and_storage_suite.mjs	140,141,142,143,151,163,172,186,217,229,235,242,253,259,267,280,288,305,312,323,341,373,386,395,425,426,427,431
+webapp/tests/e2e_org_support_and_misuse_suite.mjs	78,79,80,81,86,92,95,120,123,133,136,148,151,163,169,179,182,192,207,216,226,229,235,237,238,239,243
+webapp/tests/e2e_security_geofence_suite.mjs	64,65,66,67,71,82,90,95,98,113,119,122,138,144,154,158,171,186,189,201,216,226,238,248,254,269,285,303,309,321,328,337,342,344,348,364,371,372,373,377
+webapp/tests/e2e_ugadocs_suite.mjs	62,63,64,68,69,70,71,83,92,100,116,132,139,149,158,164,171,174,175,176,185,190,193,197,214,226,227,282,300,302,314,330,333,334,335,339
+webapp/tests/edit_errors.test.mjs
+webapp/tests/editor_view_text.test.mjs
+webapp/tests/embed_package.test.mjs
+webapp/tests/embedded_files_tracked.test.mjs
+webapp/tests/embedding_page.test.mjs
+webapp/tests/engine_boot.test.mjs
+webapp/tests/fake_indexeddb.mjs	258
+webapp/tests/fidelity_data.test.mjs
+webapp/tests/find_regex.test.mjs
+webapp/tests/find_scope.test.mjs
+webapp/tests/find_session.test.mjs
+webapp/tests/findings_catalogue.test.mjs
+webapp/tests/fixtures/plugins/probe/index.html
+webapp/tests/floating_arbiter.test.mjs
+webapp/tests/focus_contract.test.mjs
+webapp/tests/fold_view.test.mjs
+webapp/tests/font_advanced.test.mjs
+webapp/tests/font_provisioning.test.mjs
+webapp/tests/format_io.test.mjs
+webapp/tests/formatting_marks.test.mjs	114,117
+webapp/tests/glossary_artifact.test.mjs	99
+webapp/tests/grammar.test.mjs	123
+webapp/tests/header_footer_commands.test.mjs
+webapp/tests/host_contract.test.mjs	45,46,458,459,461,470,471,646,713,714
+webapp/tests/host_identity.test.mjs	65,66,68,69,94,153,258,261,361,365,459,480,481,516,540
+webapp/tests/host_options.test.mjs	219,223
+webapp/tests/host_params_case.test.mjs
+webapp/tests/hub_client.test.mjs	26,30,140,166,296,337,378,413
+webapp/tests/i18n.test.mjs
+webapp/tests/i18n_params.test.mjs
+webapp/tests/image_text_edit.test.mjs	51,58,64,87,88,91
+webapp/tests/input_rules.test.mjs	112,113,116,117,118,120
+webapp/tests/key_tips.test.mjs
+webapp/tests/keyboard.test.mjs
+webapp/tests/keymap.test.mjs
+webapp/tests/language_selection.test.mjs
+webapp/tests/licence_metadata.test.mjs
+webapp/tests/link_popover_model.test.mjs	10,11,12,13,32
+webapp/tests/link_targets.test.mjs	14,25,26,29,48
+webapp/tests/locale_coverage.test.mjs
+webapp/tests/locales.test.mjs
+webapp/tests/measurement_units.test.mjs	100,104
+webapp/tests/menu_row_reach.test.mjs
+webapp/tests/menu_taxonomy.test.mjs
+webapp/tests/module_seams.test.mjs	195,196,501,662
+webapp/tests/no_unrouted_strings.test.mjs	598
+webapp/tests/note_commands.test.mjs
+webapp/tests/npm_publish_workflow.test.mjs
+webapp/tests/object_align.test.mjs
+webapp/tests/object_anchor.test.mjs
+webapp/tests/object_arrange.test.mjs
+webapp/tests/object_context_menu.test.mjs
+webapp/tests/object_crop_chrome.test.mjs
+webapp/tests/object_grip_reach.test.mjs
+webapp/tests/object_keys.test.mjs
+webapp/tests/object_layout_options.test.mjs
+webapp/tests/object_presence.test.mjs
+webapp/tests/object_refusal.test.mjs
+webapp/tests/object_rotate.test.mjs
+webapp/tests/object_snap.test.mjs
+webapp/tests/object_text_move.test.mjs
+webapp/tests/object_traversal.test.mjs
+webapp/tests/object_wrap_action.test.mjs
+webapp/tests/ocr_service.test.mjs	11
+webapp/tests/ocr_worker_core.test.mjs	11
+webapp/tests/outline_section.test.mjs
+webapp/tests/pack_artifact.test.mjs
+webapp/tests/page_borders.test.mjs
+webapp/tests/page_columns.test.mjs
+webapp/tests/page_grid.test.mjs
+webapp/tests/page_in_view.test.mjs
+webapp/tests/page_presets.test.mjs
+webapp/tests/page_scroll.test.mjs
+webapp/tests/palettes.test.mjs
+webapp/tests/paragraph_advanced.test.mjs
+webapp/tests/paste_loss.test.mjs
+webapp/tests/paste_picture.test.mjs
+webapp/tests/pdf_commands.test.mjs	22,72,73,82,87,123
+webapp/tests/pdf_import_scheduler.test.mjs
+webapp/tests/phone_chrome.test.mjs
+webapp/tests/picture_replace.test.mjs
+webapp/tests/picture_tools.test.mjs
+webapp/tests/picture_url.test.mjs	20,64,65,66,69,70,89,91,99,100,108,110,115,119,123,124,130,136,144,147,148,151,159,160,168,201,209,210,225,230
+webapp/tests/playground.test.mjs
+webapp/tests/plugin_firstparty.test.mjs	28,33,49,50,51,52,118,119
+webapp/tests/plugin_platform.test.mjs	25,41,42,59,60,61,62,63,64,68,71,105,123,176,182,183,185,190,191,197,206
+webapp/tests/pointer_cursor.test.mjs
+webapp/tests/popover_focus_return.test.mjs
+webapp/tests/popover_position.test.mjs
+webapp/tests/presence_strip.test.mjs	35,47,55
+webapp/tests/print_expansion.test.mjs
+webapp/tests/print_sheets.test.mjs
+webapp/tests/proof_languages.test.mjs
+webapp/tests/proof_packs.test.mjs	63,263,264,279,280,281,283,294
+webapp/tests/proof_protocol.test.mjs	423
+webapp/tests/proof_sdk.test.mjs	49
+webapp/tests/proof_store.test.mjs	5,159,164,206,215,282
+webapp/tests/proofing_absence_guard.test.mjs
+webapp/tests/quick_styles.test.mjs
+webapp/tests/radio_group.test.mjs
+webapp/tests/readme_generated.test.mjs
+webapp/tests/reflow_table_scroll.test.mjs
+webapp/tests/reflow_view.test.mjs
+webapp/tests/regions.test.mjs
+webapp/tests/review_anchor.test.mjs
+webapp/tests/review_authority.test.mjs
+webapp/tests/review_comment_card.test.mjs
+webapp/tests/review_display.test.mjs
+webapp/tests/review_layout.test.mjs
+webapp/tests/review_tracking.test.mjs
+webapp/tests/ribbon_faces.test.mjs
+webapp/tests/ribbon_nav.test.mjs
+webapp/tests/ribbon_overflow.test.mjs
+webapp/tests/rival_plan.test.mjs
+webapp/tests/roles.test.mjs
+webapp/tests/ruler_generation.test.mjs
+webapp/tests/run_local_hub_tests.mjs	15,31,32,33,60,66,67,71,80,82,88
+webapp/tests/scroll_into_view.test.mjs
+webapp/tests/sdk_page.test.mjs
+webapp/tests/select_chrome.test.mjs
+webapp/tests/seo.test.mjs
+webapp/tests/serve_test.py
+webapp/tests/session_access.test.mjs
+webapp/tests/session_rights.test.mjs
+webapp/tests/shape_catalogue.test.mjs
+webapp/tests/shape_edit_points.test.mjs
+webapp/tests/shape_gradient.test.mjs
+webapp/tests/shape_outline_style.test.mjs
+webapp/tests/shape_shadow.test.mjs
+webapp/tests/shared_versions.test.mjs
+webapp/tests/shortcut_labels.test.mjs
+webapp/tests/shortcuts_reference.test.mjs
+webapp/tests/site_claims.test.mjs
+webapp/tests/site_locale.test.mjs	199,228
+webapp/tests/site_nav_reach.test.mjs
+webapp/tests/source_bytes.test.mjs
+webapp/tests/spell_check.test.mjs
+webapp/tests/spelling.test.mjs	146
+webapp/tests/stamp_assets.test.mjs
+webapp/tests/status_channel.test.mjs
+webapp/tests/status_policy.test.mjs
+webapp/tests/style_names.test.mjs
+webapp/tests/style_picker.test.mjs
+webapp/tests/style_tokens.test.mjs
+webapp/tests/surface_reveal.test.mjs
+webapp/tests/tab_stops_dialog.test.mjs
+webapp/tests/table_band.test.mjs
+webapp/tests/table_cell_chrome.test.mjs
+webapp/tests/table_chrome_zones.test.mjs
+webapp/tests/table_commands.test.mjs
+webapp/tests/table_gutter_zones.test.mjs
+webapp/tests/table_layout_ui.test.mjs
+webapp/tests/table_range.test.mjs
+webapp/tests/table_tools.test.mjs
+webapp/tests/text_box_body.test.mjs
+webapp/tests/text_checkbox.test.mjs
+webapp/tests/text_rules.test.mjs
+webapp/tests/toc_commands.test.mjs
+webapp/tests/toc_navigation.test.mjs
+webapp/tests/touch_selection.test.mjs
+webapp/tests/tracker_counts.test.mjs
+webapp/tests/tracker_parse.mjs
+webapp/tests/tracker_single_queue.test.mjs
+webapp/tests/tracker_views.test.mjs
+webapp/tests/ugadocs_cloud.test.mjs	115,122,134,140,145,167
+webapp/tests/ugadocs_entry.test.mjs
+webapp/tests/undo_snackbar.test.mjs
+webapp/tests/unicode_toggle.test.mjs
+webapp/tests/units.test.mjs
+webapp/tests/version_history.test.mjs	75,474,475,531,532,653,654,670,1074
+webapp/tests/version_policy.test.mjs
+webapp/tests/view_zoom.test.mjs
+webapp/tests/wasm_size.test.mjs
+webapp/tests/web_crypto.test.mjs
+webapp/tests/web_fonts.test.mjs	510,515
+webapp/tests/webmcp_origin_trial.test.mjs	33
+webapp/tests/word_count.test.mjs
+webapp/tests/word_store.test.mjs	11,122,123,137,141,148,153,178,184,185,186,203
+webapp/tests/zoom_anchor.test.mjs
+webapp/tools/audit_responsive.mjs	21,37,78,87,103,106,114,117,125,128,143,146,158,161,172,175,184,185,186,202,206,208,213,222,236,409,555,556,557,558,559,565
+webapp/tools/build-brand.mjs	288,295,310,313,320,324
+webapp/tools/build-dictionary.mjs	33,48,175,204,207,211
+webapp/tools/build-doc-pages.mjs	56,776,959,972,1229,1234,1242
+webapp/tools/build-embed-docs.mjs	1901,1908,1913,1914
+webapp/tools/build-embed-package.mjs	641,644,651
+webapp/tools/build-glossary.mjs	287,289,295
+webapp/tools/build-locale.mjs
+webapp/tools/build-pack.mjs	194,267,271,279
+webapp/tools/build-readme.mjs	391,394
+webapp/tools/build-rival-plan.mjs	233,236,240
+webapp/tools/build-sdk-page.mjs	338,344,347,349
+webapp/tools/build-seo.mjs	86,92,213,302,307,318
+webapp/tools/build-social-cards.mjs	248,254,300,308
+webapp/tools/build-tracker-views.mjs
+webapp/tools/editor_sources.mjs
+webapp/tools/palette_source.mjs
+webapp/tools/prepush.sh
+webapp/tools/provision-script-fonts.mjs	65,97,114,120,121,123,130
+webapp/tools/stage-ocr-models.mjs	24,35,61,64
+webapp/tools/string_sites.mjs
+webapp/workspace.html	9,467,828,943,959

@@ -272,6 +272,18 @@ impl HubServer {
             && let Some(room_id) = path.strip_prefix("/ws/rooms/")
         {
             let room_id = room_id.trim_matches('/');
+            let room_exists = self
+                .store
+                .lock()
+                .ok()
+                .is_some_and(|store| store.document_by_room(room_id).is_some());
+            if !room_exists {
+                let _ = write_response(
+                    &mut stream,
+                    &HttpResponse::error(404, "not_found", "room not found"),
+                );
+                return;
+            }
             let _ = self
                 .rooms
                 .serve_websocket(room_id, stream, &header_text, leftover);
@@ -522,7 +534,7 @@ impl HubServer {
             ("POST", "/api/rooms/share") => self.handle_create_or_update_share(req),
             ("GET", "/api/directory/search") => self.handle_directory_search(req),
             ("POST", "/api/directory/notify") => self.handle_directory_notify(req),
-            ("GET", "/api/ai/config") => self.handle_get_ai_config(),
+            ("GET", "/api/ai/config") => self.handle_get_ai_config(req),
             ("PUT", "/api/ai/config") => self.handle_put_ai_config(req),
             ("POST", "/api/ai/completions") => self.handle_ai_completions(req),
             ("GET", "/api/ai/audit") => self.handle_ai_audit(req),
@@ -538,7 +550,7 @@ impl HubServer {
             ("PUT", "/api/admin/security/config") => self.handle_admin_put_security_config(req),
             ("GET", "/api/admin/collab/config") => self.handle_admin_get_collab_config(req),
             ("PUT", "/api/admin/collab/config") => self.handle_admin_put_collab_config(req),
-            ("GET", "/api/admin/ai/config") => self.handle_get_ai_config(),
+            ("GET", "/api/admin/ai/config") => self.handle_admin_get_ai_config(req),
             ("GET", "/api/admin/ai/audit") => self.handle_admin_ai_audit(req),
             ("PUT", "/api/admin/ai/config") => self.handle_put_ai_config(req),
             ("GET", "/api/admin/storage/config") => self.handle_admin_get_storage_config(req),
@@ -2501,7 +2513,24 @@ impl HubServer {
         }
     }
 
-    fn handle_get_ai_config(&self) -> HttpResponse {
+    fn handle_get_ai_config(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, _user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        self.render_ai_config_response()
+    }
+
+    fn handle_admin_get_ai_config(&self, req: &HttpRequest) -> HttpResponse {
+        let Some((_token, user)) = self.authenticate(req) else {
+            return HttpResponse::error(401, "unauthorized", "authentication required");
+        };
+        if !user.is_admin {
+            return HttpResponse::error(403, "forbidden", "administrator privileges required");
+        }
+        self.render_ai_config_response()
+    }
+
+    fn render_ai_config_response(&self) -> HttpResponse {
         let Ok(store) = self.store.lock() else {
             return HttpResponse::error(500, "lock_poisoned", "store lock poisoned");
         };
@@ -2583,7 +2612,7 @@ impl HubServer {
             api_key,
             default_edit_mode,
         };
-        match store.update_ai_config(updated) {
+        match store.update_ai_config_with_clear(updated, clear_api_key) {
             Ok(saved) => HttpResponse::json(
                 200,
                 &serde_json::json!({
@@ -4842,6 +4871,80 @@ mod ai_security_tests {
 
         let response = server.handle_ai_completions(&req);
         assert_eq!(response.status, 401);
+
+        let anon_cfg = request("GET", "/api/ai/config", None, serde_json::json!({}));
+        assert_eq!(server.handle_get_ai_config(&anon_cfg).status, 401);
+
+        let anon_admin_cfg = request("GET", "/api/admin/ai/config", None, serde_json::json!({}));
+        assert_eq!(server.handle_admin_get_ai_config(&anon_admin_cfg).status, 401);
+
+        drop(server);
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+
+    #[test]
+    fn ai_config_gates_admin_reads_and_honours_clear_api_key_on_same_provider() {
+        let (server, regular_token, data_dir) = test_server("ai-clear-key");
+        let regular_get = request("GET", "/api/ai/config", Some(&regular_token), serde_json::json!({}));
+        assert_eq!(server.handle_get_ai_config(&regular_get).status, 200);
+        let regular_admin_get = request(
+            "GET",
+            "/api/admin/ai/config",
+            Some(&regular_token),
+            serde_json::json!({}),
+        );
+        assert_eq!(server.handle_admin_get_ai_config(&regular_admin_get).status, 403);
+
+        let (_, admin_session) = server
+            .store
+            .lock()
+            .expect("store lock")
+            .login("admin@ugadocs.local", "admin")
+            .or_else(|_| {
+                let mut store = server.store.lock().expect("store lock");
+                let (user, sess) = store.register_user(
+                    "superadmin-ai@example.org",
+                    "Super Admin",
+                    "correct-horse-battery-staple",
+                )?;
+                let _ = store.update_user_by_admin(&user.id, None, Some(true), None, None);
+                Ok::<_, crate::hub::store::StoreError>((user, sess))
+            })
+            .expect("admin session");
+
+        let set_req = request(
+            "PUT",
+            "/api/admin/ai/config",
+            Some(&admin_session.token),
+            serde_json::json!({
+                "enabled": true,
+                "provider": "openai",
+                "base_url": "https://api.openai.com/v1",
+                "model": "gpt-4o",
+                "api_key": "sk-test-secret-123"
+            }),
+        );
+        assert_eq!(server.handle_put_ai_config(&set_req).status, 200);
+        assert_eq!(
+            server.store.lock().expect("store lock").ai_config().api_key,
+            "sk-test-secret-123"
+        );
+
+        let clear_req = request(
+            "PUT",
+            "/api/admin/ai/config",
+            Some(&admin_session.token),
+            serde_json::json!({
+                "provider": "openai",
+                "clear_api_key": true
+            }),
+        );
+        assert_eq!(server.handle_put_ai_config(&clear_req).status, 200);
+        assert_eq!(
+            server.store.lock().expect("store lock").ai_config().api_key,
+            "",
+            "clear_api_key must erase the stored key even when provider is unchanged"
+        );
 
         drop(server);
         let _ = std::fs::remove_dir_all(data_dir);

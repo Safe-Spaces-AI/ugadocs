@@ -8,11 +8,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createMcpHandler } from "agents/mcp";
 import { z } from "zod";
-import { hasOrgAiConfig, orgAiConfigFromEnv, runAiCompletion, type AiProviderId } from "./ai.ts";
+import { isSafeHttpsEndpoint, resolveWorkspaceAiAccess, runAiCompletion, type AiProviderId } from "./ai.ts";
 import { roleRank, type Principal } from "./auth/service.ts";
 import { delegableRole, effectiveDocumentRole, resolveWorkspaceByName } from "./authorization.ts";
 import { CODEMODE_TYPE_DEFS, executeCodeModePlan, type CodeModeStep } from "./codemode.ts";
 import { D1Store } from "./db/d1.ts";
+import { documentKeyring } from "./documents/envelope.ts";
 import { DocumentsService } from "./documents/service.ts";
 import { hasScope } from "./security.ts";
 import { r2ListFiles } from "./storage/r2.ts";
@@ -49,7 +50,7 @@ function db(env: Env): D1Store {
 }
 
 function documents(env: Env): DocumentsService {
-  return new DocumentsService(db(env), env.UGADOCS_R2 ?? null, () => null);
+  return new DocumentsService(db(env), env.UGADOCS_R2 ?? null, () => null, documentKeyring(env));
 }
 
 function jsonText(value: unknown) {
@@ -73,9 +74,6 @@ async function openDocument(
   requiredRole: EmbedRole,
 ): Promise<{ ok: true; doc: NonNullable<Awaited<ReturnType<DocumentsService["getDocument"]>>>; role: EmbedRole } | { ok: false; message: string }> {
   const store = db(env);
-  const service = documents(env);
-  const doc = await service.getDocument(documentId);
-  if (!doc) return { ok: false, message: `Document "${documentId}" not found.` };
   const row = await store.getDocumentById(documentId);
   if (!row) return { ok: false, message: `Document "${documentId}" not found.` };
   const role = await effectiveDocumentRole(store, principal, row);
@@ -83,6 +81,8 @@ async function openDocument(
   if (roleRank(role) < roleRank(requiredRole)) {
     return { ok: false, message: `Requires "${requiredRole}" on this document; the caller holds "${role}".` };
   }
+  const doc = await documents(env).getDocument(documentId);
+  if (!doc) return { ok: false, message: `Document "${documentId}" not found.` };
   return { ok: true, doc, role };
 }
 
@@ -351,8 +351,15 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
     },
     async ({ workspaceId, title, content, publicRole, tags }) => {
       if (!hasScope(principal.scopes, "documents:write")) return denied('RBAC denied: requires "documents:write".');
-      const gate = await resolveWorkspaceByName(db(env), principal, workspaceId || "default", "editor");
+      const store = db(env);
+      const gate = await resolveWorkspaceByName(store, principal, workspaceId || "default", "editor");
       if (!gate.ok) return denied(gate.message);
+      if (publicRole) {
+        const policy = await store.getWorkspacePolicy(gate.context.workspaceId);
+        if (policy && !policy.allow_public_links) {
+          return denied("Public links are disabled by workspace policy.");
+        }
+      }
       const doc = await documents(env).createDocument({
         workspaceId: gate.context.workspaceId,
         title,
@@ -486,22 +493,29 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
       if (!opened.ok) return denied(opened.message);
       const result = await documents(env).extractFields(documentId);
       let aiSuggestions: string | undefined;
-      if (sourceText && sourceText.trim() && hasScope(principal.scopes, "ai:invoke") && hasOrgAiConfig(env)) {
-        const completion = await runAiCompletion(orgAiConfigFromEnv(env), {
-          purpose: "extract_fields",
-          messages: [
-            {
-              role: "system",
-              content:
-                "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
-            },
-            {
-              role: "user",
-              content: `Field keys: ${result.fields.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${sourceText.slice(0, 20000)}`,
-            },
-          ],
+      if (sourceText && sourceText.trim() && hasScope(principal.scopes, "ai:invoke")) {
+        const aiAccess = await resolveWorkspaceAiAccess(env, db(env), principal, {
+          workspaceIdOrSlug: opened.doc.workspaceId,
+          documentId,
+          provider: "org",
         });
-        aiSuggestions = completion.choices[0]?.message.content;
+        if (aiAccess.ok && aiAccess.orgAi.baseUrl && isSafeHttpsEndpoint(aiAccess.orgAi.baseUrl)) {
+          const completion = await runAiCompletion(aiAccess.orgAi, {
+            purpose: "extract_fields",
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You extract structured JSON field values matching the requested field keys. Return ONLY a JSON object mapping field keys to extracted values.",
+              },
+              {
+                role: "user",
+                content: `Field keys: ${result.fields.map((f) => `${f.key} (${f.kind})`).join(", ")}\n\nSource text:\n${sourceText.slice(0, 20000)}`,
+              },
+            ],
+          });
+          aiSuggestions = completion.choices[0]?.message.content;
+        }
       }
       return jsonText({ ...result, aiSuggestions });
     },
@@ -556,11 +570,25 @@ export function createUgadocsMcpServer(env: Env, origin: string, principal: Prin
       model: z.string().optional(),
       apiKey: z.string().optional(),
       baseUrl: z.string().optional(),
+      workspaceId: z.string().optional(),
+      documentId: z.string().optional(),
     },
-    async ({ purpose, instruction, documentText, provider, model, apiKey, baseUrl }) => {
+    async ({ purpose, instruction, documentText, provider, model, apiKey, baseUrl, workspaceId, documentId }) => {
       if (!hasScope(principal.scopes, "ai:invoke")) return denied('RBAC denied: requires "ai:invoke".');
       try {
-        const completion = await runAiCompletion(orgAiConfigFromEnv(env), {
+        let resolvedWorkspace = workspaceId;
+        if (documentId) {
+          const opened = await openDocument(env, principal, documentId, "viewer");
+          if (!opened.ok) return denied(opened.message);
+          resolvedWorkspace = opened.doc.workspaceId;
+        }
+        const aiAccess = await resolveWorkspaceAiAccess(env, db(env), principal, {
+          workspaceIdOrSlug: resolvedWorkspace,
+          documentId,
+          provider: provider as AiProviderId | undefined,
+        });
+        if (!aiAccess.ok) return denied(aiAccess.message);
+        const completion = await runAiCompletion(aiAccess.orgAi, {
           purpose,
           provider: provider as AiProviderId | undefined,
           model,

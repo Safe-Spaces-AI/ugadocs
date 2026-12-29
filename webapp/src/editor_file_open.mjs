@@ -18,6 +18,7 @@ import { registerPopover } from "./popover_manager.mjs";
 import { hostConfig, hostParams } from "./capabilities.mjs";
 import { shouldFocusOnOpen } from "./open_focus.mjs";
 import { createEngineBoot, loadEngine } from "./engine_boot.mjs";
+import { resolveCloudOpenFormat } from "./ugadocs_cloud.mjs";
 
 // Curated `?demo=<kind>` presets for the editor. `?demo=1` — used by the Home
 // hero live embed — is the plain sample with no panel; the named kinds boot the
@@ -158,6 +159,7 @@ export function createFileOpen(ed) {
     const startup = startupDocument(params);
     let startupTried = false;
     if (await ed.loadSharedStartup(params, loadStartupDocument)) {
+      startupTried = true;
     } else if (startup?.preset) {
       startupTried = true;
       await applyDemoPreset(startup.preset);
@@ -247,31 +249,100 @@ export function createFileOpen(ed) {
   }
 
   async function loadStartupDocument(url, name, onOpened, onRendered) {
+    const isCloudDocument = typeof url === "string" && url.includes("/api/v1/documents/");
     try {
-      ed.setStatus("Loading the sample document…");
+      ed.setStatus(isCloudDocument ? t("fileOpen.opening", { name }) : "Loading the sample document…");
       const early = prefetched.get(url);
       prefetched.delete(url);
       const fetchOpts = { credentials: "same-origin" };
-      if (typeof url === "string" && url.includes("/api/v1/documents/")) {
+      if (isCloudDocument) {
         try {
           const tok = localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || "";
           if (tok) fetchOpts.headers = { Authorization: `Bearer ${tok}` };
         } catch {}
       }
-      const response = await (early ?? fetch(url, fetchOpts));
-      if (!response.ok) throw new Error(`sample request returned ${response.status}`);
+      let response = null;
+      let loadedFromRoomSnapshot = false;
+      if (isCloudDocument) {
+        const roomParam = (hostParams(window.location.search).get("room") || "").trim();
+        if (/^[a-zA-Z0-9_-]{2,128}$/.test(roomParam)) {
+          try {
+            const snapResp = await fetch(
+              `${window.location.origin}/api/rooms/${encodeURIComponent(roomParam)}/snapshot`,
+              fetchOpts,
+            );
+            if (snapResp.ok && snapResp.status === 200) {
+              response = snapResp;
+              loadedFromRoomSnapshot = true;
+            }
+          } catch {
+            // Fall back to full-fidelity /api/v1/documents/:id/raw.
+          }
+        }
+      }
+      if (!response) {
+        response = await (early ?? fetch(url, fetchOpts));
+      }
+      if (!response.ok) {
+        const err = new Error(`document request returned ${response.status}`);
+        err.status = response.status;
+        throw err;
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const contentType = response.headers.get("Content-Type") || "";
+      const formatHeader = response.headers.get("X-Ugadocs-Format") || "";
+      const roleHeader = response.headers.get("X-Ugadocs-Role") || "";
+      const openDocRevHeader = response.headers.get("X-OpenDoc-Revision");
+      const revHeader = response.headers.get("X-Ugadocs-Revision");
+      if (openDocRevHeader !== null && openDocRevHeader !== "") {
+        const roomRev = Number(openDocRevHeader);
+        if (Number.isSafeInteger(roomRev) && roomRev >= 0) {
+          window.__ugadocsRoomRevision = roomRev;
+        }
+      } else if (isCloudDocument) {
+        window.__ugadocsRoomRevision = 0;
+      }
+      if (isCloudDocument && !loadedFromRoomSnapshot && revHeader) {
+        const revNum = Number(revHeader);
+        if (Number.isFinite(revNum) && revNum > 0) window.__ugadocsCloudRevision = revNum;
+      }
+      const { formatOverride, isBinaryDocx } = loadedFromRoomSnapshot
+        ? { formatOverride: null, isBinaryDocx: false }
+        : isCloudDocument
+          ? resolveCloudOpenFormat({ bytes, contentType, formatHeader })
+          : { formatOverride: undefined, isBinaryDocx: false };
       let resolvedName = name;
       const titleHeader = response.headers.get("X-Ugadocs-Title");
       if (titleHeader) {
         try {
           const decoded = decodeURIComponent(titleHeader).trim();
-          if (decoded) resolvedName = decoded.endsWith(".md") || /\.[a-z0-9]{2,5}$/i.test(decoded) ? decoded : `${decoded}.md`;
+          if (decoded) {
+            if (isBinaryDocx || loadedFromRoomSnapshot) {
+              resolvedName = /\.[a-z0-9]{2,5}$/i.test(decoded) ? decoded : `${decoded}.docx`;
+            } else {
+              resolvedName = decoded.endsWith(".md") || /\.[a-z0-9]{2,5}$/i.test(decoded) ? decoded : `${decoded}.md`;
+            }
+          }
         } catch {}
       }
-      await openBytes(new Uint8Array(await response.arrayBuffer()), resolvedName, onOpened, onRendered);
+      const wrappedOnOpened = () => {
+        if (typeof onOpened === "function") onOpened();
+        if (isCloudDocument && roleHeader) {
+          window.__ugadocsEditorApi?.applyCloudRole?.(roleHeader);
+        }
+      };
+      await openBytes(bytes, resolvedName, wrappedOnOpened, onRendered, { formatOverride });
     } catch (err) {
       console.error(err);
-      ed.setStatus("The sample could not be loaded: you can still open a local DOCX", "error");
+      if (isCloudDocument) {
+        if (err?.status === 401 || err?.status === 403) {
+          ed.setStatus(t("collab.notAuthorised"), "error");
+        } else {
+          ed.setStatus(t("pdfImport.openFailed", { name, message: String(err?.message ?? err) }), "error");
+        }
+      } else {
+        ed.setStatus("The sample could not be loaded: you can still open a local DOCX", "error");
+      }
     }
   }
 
@@ -315,8 +386,10 @@ export function createFileOpen(ed) {
         next = imported.doc;
       } else {
         // Markdown and HTML carry no evidence of their own in their bytes, so
-        // their NAME selects the reader; every other format is detected.
-        const named = importFormatForName(name);
+        // their NAME selects the reader unless the host explicitly supplied a
+        // verified format override (e.g. from `/api/v1/documents/:id/raw`);
+        // every other format (including binary DOCX) is detected from bytes.
+        const named = options.formatOverride !== undefined ? options.formatOverride : importFormatForName(name);
         next = named ? openAs(bytes, named) : open(bytes);
       }
       // Parse BEFORE anything on screen is touched. Freeing the open document

@@ -25,7 +25,8 @@ import {
   rolesWithin,
 } from "../src/session_rights.mjs";
 import { ACCESS_LEVEL_KEYS, ACCESS_SOURCE_KEYS, accessState } from "../src/access_badge.mjs";
-import { PARTICIPANT_CAPABILITIES, capabilityForCommand } from "../src/session_access.mjs";
+import { createAccessChrome } from "../src/access_chrome.mjs";
+import { PARTICIPANT_CAPABILITIES, capabilityForCommand, sessionAccess } from "../src/session_access.mjs";
 import { EN_STRINGS } from "../src/en_strings.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -404,4 +405,92 @@ test("a container that said nothing is not reported as a container that said no"
     accessState({ capabilities: { has: () => false } }).levelKey,
     ACCESS_LEVEL_KEYS.read,
   );
+});
+
+test("createAccessChrome narrows the live grant on welcome/resumed and updates self on accessChanged", () => {
+  const prevDocument = globalThis.document;
+  globalThis.document = { getElementById: () => null };
+  try {
+    let session = sessionAccess(
+      { granted: "comment,edit,manageAccess,review,suggest" },
+      (k) => EN_STRINGS[k] ?? k,
+    );
+    const applied = [];
+    const chrome = createAccessChrome({
+      getDoc: () => null,
+      getTransport: () => null,
+      getGrant: () => session.grant,
+      applySessionGrant: (nextInputs) => {
+        session = sessionAccess(nextInputs, (k) => EN_STRINGS[k] ?? k);
+        applied.push({
+          participant: session.grant.participant,
+          names: [...session.grant.names],
+        });
+      },
+      getProtection: () => null,
+      getCapabilities: () => null,
+      getReadOnlyReason: () => "",
+      registerModal: () => ({ open() {}, close() {} }),
+      fallbackFocus: () => null,
+      setStatus: () => {},
+      t: (k) => EN_STRINGS[k] ?? k,
+    });
+
+    // Welcome carries narrowed capabilities and assigns participant number 4.
+    assert.equal(
+      chrome.received({
+        kind: "welcome",
+        participant: 4,
+        capabilities: ["comment", "suggest"],
+        members: [{ participant: 9, capabilities: ["comment", "edit"], ceiling: EDITOR }],
+      }),
+      "",
+    );
+    assert.equal(session.grant.participant, 4);
+    assert.deepEqual([...session.grant.names], ["comment", "suggest"]);
+
+    // An accessChanged about another participant must NOT touch our own grant.
+    const before = applied.length;
+    const otherAnnouncement = chrome.received({
+      kind: "accessChanged",
+      about: 9,
+      capabilities: [],
+    });
+    assert.ok(otherAnnouncement.length > 0);
+    assert.equal(applied.length, before);
+    assert.deepEqual([...session.grant.names], ["comment", "suggest"]);
+
+    // An accessChanged about our own participant immediately updates our live grant.
+    const selfAnnouncement = chrome.received({
+      kind: "accessChanged",
+      about: 4,
+      capabilities: [],
+    });
+    assert.ok(selfAnnouncement.length > 0);
+    assert.equal(applied.length, before + 1);
+    assert.equal(session.grant.participant, 4);
+    assert.deepEqual([...session.grant.names], []);
+
+    // An owner restoring access via accessChanged moves back up within the host ceiling,
+    // while anything outside the host ceiling (manageProtection) is still dropped.
+    chrome.received({
+      kind: "accessChanged",
+      about: 4,
+      capabilities: ["comment", "suggest", "manageProtection"],
+    });
+    assert.equal(session.grant.participant, 4);
+    assert.deepEqual([...session.grant.names], ["comment", "suggest"]);
+
+    // Resumed uses narrowedToWire (monotonic narrowing only — drops edit, narrows to comment).
+    chrome.received({
+      kind: "resumed",
+      participant: 4,
+      capabilities: ["comment", "edit"],
+      members: [],
+    });
+    assert.equal(session.grant.participant, 4);
+    assert.deepEqual([...session.grant.names], ["comment"]);
+  } finally {
+    globalThis.document = prevDocument;
+  }
 });

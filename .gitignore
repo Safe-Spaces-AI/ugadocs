@@ -84,3 +84,5 @@ hub-data/
 /.qa/backup-download.json
 /.qa/llvm-mingw.zip
 /.qa/toolchain/
+
+/.env.ugadocs

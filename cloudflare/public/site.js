@@ -35,9 +35,17 @@
     const menuBtn = document.querySelector("[data-mobile-menu]");
     const nav = document.querySelector(".site-nav");
     if (menuBtn && nav) {
+      const closeMenu = () => {
+        nav.classList.remove("open");
+        menuBtn.setAttribute("aria-expanded", "false");
+      };
       menuBtn.addEventListener("click", () => {
         const open = nav.classList.toggle("open");
         menuBtn.setAttribute("aria-expanded", String(open));
+      });
+      nav.querySelectorAll("a").forEach((a) => a.addEventListener("click", closeMenu));
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && nav.classList.contains("open")) closeMenu();
       });
     }
 

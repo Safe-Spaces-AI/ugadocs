@@ -1,0 +1,2 @@
+# Proposal
+Preserve Worker D1/R2 and room identity. Compare Rust Hub against the same access contract before PostgreSQL and S3 migration. Wrap per-document keys under operator-held versioned keys. Bind ciphertext to tenant, object and revision. Verify rewrap before retiring keys. Provider disk encryption alone cannot enforce application policy. Server decryption for AI or OT excludes end-to-end confidentiality.

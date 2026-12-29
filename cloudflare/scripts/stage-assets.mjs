@@ -131,6 +131,7 @@ for (const publicFile of [
   "site.css",
   "site.js",
   "ecosystem.html",
+  "document-invite.html",
   "studio.html",
   "404.html",
 ]) {

@@ -329,7 +329,7 @@
         </div>
         <!-- Row 2, with the tab strip: how the APPLICATION is presented. -->
         <div class="controls-app ug-topbar-group">
-          <a id="ugBackToDashboard" class="ug-hdr-btn ug-hdr-btn-ghost" href="/workspace.html" title="Back to Dashboard"><span aria-hidden="true">&#8592;</span><span>Dashboard</span></a>
+          <a data-i18n-title="ug.dashboard.title" id="ugBackToDashboard" class="ug-hdr-btn ug-hdr-btn-ghost" href="/workspace.html" title="Back to Dashboard"><span aria-hidden="true">&#8592;</span><span data-i18n="ug.dashboard.label">Dashboard</span></a>
           <span class="ug-hdr-sep" aria-hidden="true"></span>
           <!-- Ask Casual AI, always reachable without a selection (owner, 2026-11-02;
                Gemini's "Ask Gemini" sits here in Google Docs). Hidden until an AI
@@ -362,8 +362,11 @@
                     data-chrome-mode="ribbon" aria-checked="true" tabindex="0">Ribbon</button>
           </div>
           <span class="ug-hdr-sep" aria-hidden="true"></span>
-          <button id="ugCloudSaveBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Save to UgaDocs Cloud (auto-saves every 15s)" hidden><span class="ms" aria-hidden="true" style="font-size:15px;">cloud_done</span><span id="ugCloudSaveLabel">Saved</span></button>
-          <button id="ugEditorShareBtn" class="ug-hdr-btn ug-hdr-btn-primary" type="button" title="Share this document by email or domain"><span class="ms" aria-hidden="true" style="font-size:15px;">share</span><span>Share</span></button>
+          <button data-i18n-title="ug.import.title" id="ugImportBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Import document (.docx, .odt, .rtf, .pdf, .md, .html, .txt, .json)"><span class="ms" aria-hidden="true" style="font-size:15px;">upload_file</span><span data-i18n="ug.import.label">Import</span></button>
+          <input id="ugImportFileInput" type="file" accept=".docx,.odt,.rtf,.pdf,.md,.markdown,.html,.htm,.txt,.json,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,text/rtf,application/pdf,text/markdown,text/html,text/plain,application/json" hidden />
+          <button data-i18n-title="ug.export.title" id="ugExportBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Export document in multiple formats"><span class="ms" aria-hidden="true" style="font-size:15px;">download</span><span data-i18n="ug.export.label">Export</span></button>
+          <button data-i18n-title="ug.cloudSave.title" id="ugCloudSaveBtn" class="ug-hdr-btn ug-hdr-btn-ghost" type="button" title="Save to UgaDocs Cloud (auto-saves every 15s)" hidden><span class="ms" aria-hidden="true" style="font-size:15px;">cloud_done</span><span data-i18n="ug.cloudSave.saved" id="ugCloudSaveLabel">Saved</span></button>
+          <button data-i18n-title="ug.share.title" id="ugEditorShareBtn" class="ug-hdr-btn ug-hdr-btn-primary" type="button" title="Share this document by email or domain"><span class="ms" aria-hidden="true" style="font-size:15px;">share</span><span data-i18n="ug.share.label">Share</span></button>
           <input id="file" type="file" accept=".docx,.odt,.rtf,.pdf,.json,.txt,.md,.markdown,.html,.htm,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,text/rtf,application/pdf,application/json,text/plain,text/markdown,text/html" hidden />
           <select data-i18n-title="ui.saveFormat.title" data-i18n-label="ui.saveFormat.label" id="saveFormat" class="save-format" aria-label="Save format" title="Save format" disabled hidden></select>
           <button data-i18n-title="ui.documentProperties.title" data-i18n-label="ui.documentProperties.label" id="propertiesBtn" type="button" class="btn icon-only" title="Document properties" aria-label="Document properties" aria-haspopup="dialog" aria-expanded="false" disabled>
@@ -379,11 +382,11 @@
     <div id="ugGuestBanner" class="ug-guest-banner" role="status" hidden>
       <div class="ug-guest-banner-inner">
         <span class="ug-guest-dot" aria-hidden="true"></span>
-        <span class="ug-guest-text"><strong>Guest mode:</strong> You can edit and download locally without an account. Create an account or sign in to save your work.</span>
+        <span data-i18n="ug.guest.banner" class="ug-guest-text"><strong data-i18n="ug.guest.mode">Guest mode:</strong> You can edit and download locally without an account. Create an account or sign in to save your work.</span>
         <div class="ug-guest-actions">
-          <a class="ug-guest-btn ug-guest-btn-primary" href="/signin?mode=register">Create Account</a>
-          <a class="ug-guest-btn ug-guest-btn-secondary" id="ugGuestSigninLink" href="/signin?next=/editor.html">Sign in</a>
-          <button type="button" class="ug-guest-close" id="ugGuestDismiss" aria-label="Dismiss reminder">&times;</button>
+          <a data-i18n="ug.guest.createAccount" class="ug-guest-btn ug-guest-btn-primary" href="/signin?mode=register">Create Account</a>
+          <a data-i18n="ug.guest.signIn" class="ug-guest-btn ug-guest-btn-secondary" id="ugGuestSigninLink" href="/signin?next=/editor.html">Sign in</a>
+          <button data-i18n-label="ug.guest.dismiss" type="button" class="ug-guest-close" id="ugGuestDismiss" aria-label="Dismiss reminder">×</button>
         </div>
       </div>
     </div>
@@ -691,6 +694,13 @@
                   <small class="settings-help" id="draftRetentionNote" data-i18n="settingsD3.draftsHelp">Kept in this browser for up to 24 hours, never uploaded.</small>
                 </div>
                 <div class="settings-row-control"><input id="autosaveToggle" class="settings-switch" type="checkbox" role="switch" aria-describedby="draftRetentionNote" checked /></div>
+              </div>
+              <div class="settings-row" hidden>
+                <label class="settings-row-label" for="sharedDraftConsent">
+                  <span data-i18n="ug.sharedDraft.label" class="settings-label">Keep shared drafts on this device for this session</span>
+                  <small data-i18n="ug.sharedDraft.help" class="settings-help">New shared drafts are encrypted. Sign in online with editor access to recover a copy. Review changes before merging.</small>
+                </label>
+                <input id="sharedDraftConsent" type="checkbox" class="settings-switch" role="switch" autocomplete="off" />
               </div>
               <div class="settings-row">
                 <div class="settings-row-label">
@@ -4634,36 +4644,36 @@
         <div id="drop" class="drop">
           <div class="ug-starter">
             <div class="ug-starter-head">
-              <h2>Start a new document</h2>
-              <span>Add a blank document, open a sample template, or drop a file below</span>
+              <h2 data-i18n="ug.starter.heading">Start a new document</h2>
+              <span data-i18n="ug.starter.sub">Add a blank document, open a sample template, or drop a file below</span>
             </div>
             <div class="ug-starter-grid" role="list">
               <button type="button" class="ug-tpl-card" data-ug-starter="blank" role="listitem">
                 <div class="ug-tpl-thumb ug-tpl-thumb-blank"><div class="ug-tpl-plus" aria-hidden="true">+</div></div>
-                <div class="ug-tpl-meta"><span class="ug-tpl-title">Add New Document</span><span class="ug-tpl-sub">Blank page</span></div>
+                <div class="ug-tpl-meta"><span data-i18n="ug.starter.blank.title" class="ug-tpl-title">Add New Document</span><span data-i18n="ug.starter.blank.sub" class="ug-tpl-sub">Blank page</span></div>
               </button>
               <button type="button" class="ug-tpl-card" data-ug-starter="letter" role="listitem">
                 <div class="ug-tpl-thumb"><div class="ug-mini-sheet" aria-hidden="true"><div class="ug-mini-bar accent"></div><div class="ug-mini-bar short"></div><div style="height:6px;"></div><div class="ug-mini-bar med"></div><div class="ug-mini-bar"></div><div class="ug-mini-bar"></div><div class="ug-mini-bar med"></div><div style="margin-top:auto;"></div><div class="ug-mini-bar short"></div></div></div>
-                <div class="ug-tpl-meta"><span class="ug-tpl-title">Letter</span><span class="ug-tpl-sub">Formal correspondence</span></div>
+                <div class="ug-tpl-meta"><span data-i18n="ug.starter.letter.title" class="ug-tpl-title">Letter</span><span data-i18n="ug.starter.letter.sub" class="ug-tpl-sub">Formal correspondence</span></div>
               </button>
               <button type="button" class="ug-tpl-card" data-ug-starter="book-cover" role="listitem">
-                <div class="ug-tpl-thumb"><div class="ug-mini-cover" aria-hidden="true"><div style="font-size:8px;letter-spacing:0.12em;text-transform:uppercase;opacity:0.8;">First Edition</div><div><div style="font-size:13px;font-weight:800;line-height:1.15;">Book Title</div><div style="font-size:8.5px;opacity:0.85;margin-top:3px;">Subtitle &amp; Overview</div></div><div style="font-size:8.5px;font-weight:600;border-top:1px solid rgba(255,255,255,0.28);padding-top:5px;">Author Name</div></div></div>
-                <div class="ug-tpl-meta"><span class="ug-tpl-title">Book Cover</span><span class="ug-tpl-sub">Title page &amp; cover layout</span></div>
+                <div class="ug-tpl-thumb"><div class="ug-mini-cover" aria-hidden="true"><div data-i18n="ug.starter.book.edition" style="font-size:8px;letter-spacing:0.12em;text-transform:uppercase;opacity:0.8;">First Edition</div><div><div data-i18n="ug.starter.book.heading" style="font-size:13px;font-weight:800;line-height:1.15;">Book Title</div><div data-i18n="ug.starter.book.overview" style="font-size:8.5px;opacity:0.85;margin-top:3px;">Subtitle &amp; Overview</div></div><div data-i18n="ug.starter.book.author" style="font-size:8.5px;font-weight:600;border-top:1px solid rgba(255,255,255,0.28);padding-top:5px;">Author Name</div></div></div>
+                <div class="ug-tpl-meta"><span data-i18n="ug.starter.book.title" class="ug-tpl-title">Book Cover</span><span data-i18n="ug.starter.book.sub" class="ug-tpl-sub">Title page &amp; cover layout</span></div>
               </button>
               <button type="button" class="ug-tpl-card" data-ug-starter="budget" role="listitem">
                 <div class="ug-tpl-thumb"><div class="ug-mini-sheet" aria-hidden="true"><div class="ug-mini-bar accent" style="width:65%;"></div><div class="ug-mini-bar short"></div><div class="ug-mini-table"><span class="hdr"></span><span class="hdr"></span><span class="hdr"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div></div>
-                <div class="ug-tpl-meta"><span class="ug-tpl-title">Budget Template</span><span class="ug-tpl-sub">Line items &amp; totals table</span></div>
+                <div class="ug-tpl-meta"><span data-i18n="ug.starter.budget.title" class="ug-tpl-title">Budget Template</span><span data-i18n="ug.starter.budget.sub" class="ug-tpl-sub">Line items &amp; totals table</span></div>
               </button>
             </div>
             <div class="ug-drop-strip">
               <div class="ug-drop-strip-left">
                 <span class="ms" aria-hidden="true">upload_file</span>
                 <div>
-                  <p>Drop a <strong>DOCX, ODT, JSON, or TXT</strong> file here</p>
-                  <small>Rendered locally in your browser by the Ugadocs WASM engine. Nothing is uploaded until you save.</small>
+                  <p data-i18n="ug.starter.drop">Drop a <strong data-i18n="ug.starter.formats">DOCX, ODT, JSON, or TXT</strong> file here</p>
+                  <small data-i18n="ug.starter.localNote">Rendered locally in your browser by the Ugadocs WASM engine. Nothing is uploaded until you save.</small>
                 </div>
               </div>
-              <button type="button" id="ugStarterOpenFileBtn" class="ug-hdr-btn ug-hdr-btn-ghost">Open File</button>
+              <button data-i18n="ug.starter.openFile" type="button" id="ugStarterOpenFileBtn" class="ug-hdr-btn ug-hdr-btn-ghost">Open File</button>
             </div>
           </div>
         </div>
@@ -5243,280 +5253,54 @@
     <script type="module" src="./src/chrome_wiring.mjs"></script>
     <dialog id="ugShareDialog" style="border:1px solid #dfe6e2;border-radius:14px;padding:0;width:min(480px,calc(100% - 28px));box-shadow:0 20px 55px rgba(17,25,21,0.22);font-family:Inter,system-ui,sans-serif;color:#111915;">
       <div style="padding:18px 22px;border-bottom:1px solid #eef2f0;display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <strong style="font-size:16px;">Share Document</strong>
-        <button id="ugShareClose" type="button" aria-label="Close" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:#5c6b63;line-height:1;">&times;</button>
+        <strong data-i18n="ug.shareDialog.title" style="font-size:16px;">Share Document</strong>
+        <button data-i18n-label="ug.shareDialog.close" id="ugShareClose" type="button" aria-label="Close" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:#5c6b63;line-height:1;">×</button>
       </div>
       <div style="padding:18px 22px;">
-        <p id="ugShareDocLabel" style="margin:0 0 14px;font-size:13px;color:#5c6b63;">Invite people by email or allow everyone on a company domain to open this document.</p>
-        <label for="ugShareEmails" style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">Invite by Email (comma-separated)</label>
-        <input id="ugShareEmails" type="text" placeholder="ada@company.com, bob@company.com" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
-        <label for="ugShareDomain" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Or Allow a Company Domain (optional)</label>
-        <input id="ugShareDomain" type="text" placeholder="e.g. company.com" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
-        <label for="ugShareRole" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Permission</label>
-        <select id="ugShareRole" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;background:#fff;box-sizing:border-box;">
-          <option value="viewer" selected>Can View (read only)</option>
-          <option value="commenter">Can Comment</option>
-          <option value="suggester">Can Suggest Edits</option>
-          <option value="editor">Can Edit</option>
+        <p data-i18n="ug.shareDialog.intro" id="ugShareDocLabel" style="margin:0 0 14px;font-size:13px;color:#5c6b63;">Invite up to 20 verified accounts. Email invitations leave existing public links unchanged.</p>
+        <label data-i18n="ug.shareDialog.emailsLabel" for="ugShareEmails" style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">Invite by Email (comma-separated)</label>
+        <input data-i18n-placeholder="ug.shareDialog.emailsPlaceholder" id="ugShareEmails" type="text" placeholder="ada@company.com, bob@company.com" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
+        <label data-i18n="ug.shareDialog.daysLabel" for="ugShareDays">Access duration in days (1 to 90)</label>
+        <input id="ugShareDays" type="number" min="1" max="90" value="7">
+        <details id="ugShareHistory">
+          <summary data-i18n="ug.shareDialog.manageInvitations">Manage invitations</summary>
+          <div style="max-height:12rem;overflow:auto" aria-live="polite"></div>
+        </details>
+        <label data-i18n="ug.shareDialog.permissionLabel" for="ugShareRole" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Permission</label>
+        <select id="ugShareRole" class="dialog-select" style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;background:#fff;box-sizing:border-box;">
+          <option data-i18n="ug.shareDialog.roleViewer" value="viewer" selected>Can View (read only)</option>
+          <option data-i18n="ug.shareDialog.roleCommenter" value="commenter">Can Comment</option>
+          <option data-i18n="ug.shareDialog.roleEditor" value="editor">Can Edit</option>
         </select>
-        <label for="ugShareNote" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Personal Note (optional)</label>
-        <input id="ugShareNote" type="text" placeholder="Please review this document." style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
+        <label data-i18n="ug.shareDialog.noteLabel" for="ugShareNote" style="display:block;font-size:12px;font-weight:600;margin:12px 0 5px;">Personal Note (optional)</label>
+        <input data-i18n-placeholder="ug.shareDialog.notePlaceholder" id="ugShareNote" type="text" placeholder="Please review this document." style="width:100%;padding:9px 11px;border:1px solid #dfe6e2;border-radius:8px;font:inherit;font-size:13.5px;box-sizing:border-box;" />
         <div id="ugShareStatus" style="margin-top:12px;font-size:12.5px;color:#176b45;min-height:18px;word-break:break-all;"></div>
         <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
-          <button id="ugShareCopyBtn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #dfe6e2;background:#fff;color:#111915;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Copy Link</button>
-          <button id="ugShareSubmit" type="button" style="padding:8px 16px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Send Invite &amp; Share</button>
+          <button data-i18n="ug.shareDialog.copyLink" id="ugShareCopyBtn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #dfe6e2;background:#fff;color:#111915;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Enable public link and copy</button>
+          <button data-i18n="ug.shareDialog.submit" id="ugShareSubmit" type="button" style="padding:8px 16px;border-radius:8px;border:1px solid #176b45;background:#176b45;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;">Send Invite &amp; Share</button>
         </div>
       </div>
     </dialog>
-    <script type="module">
-      (function wireUgadocsShare() {
-        const shareBtn = document.getElementById("ugEditorShareBtn");
-        const dlg = document.getElementById("ugShareDialog");
-        const closeBtn = document.getElementById("ugShareClose");
-        const submitBtn = document.getElementById("ugShareSubmit");
-        const copyBtn = document.getElementById("ugShareCopyBtn");
-        const statusEl = document.getElementById("ugShareStatus");
-        if (!shareBtn || !dlg) return;
-        let lastShareUrl = window.location.href;
-        const getToken = () => { try { return localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || ""; } catch { return ""; } };
-        shareBtn.addEventListener("click", () => { statusEl.textContent = ""; statusEl.style.color = "#176b45"; dlg.showModal(); });
-        closeBtn.addEventListener("click", () => dlg.close());
-        copyBtn.addEventListener("click", async () => {
-          try { await navigator.clipboard.writeText(lastShareUrl); statusEl.style.color = "#176b45"; statusEl.textContent = "Share link copied to clipboard."; }
-          catch { statusEl.textContent = lastShareUrl; }
-        });
-        submitBtn.addEventListener("click", async () => {
-          const token = getToken();
-          const authHeaders = token ? { Authorization: "Bearer " + token } : {};
-          const meCheck = await fetch("/api/auth/me", { headers: authHeaders, credentials: "include" }).then((r) => r.json()).catch(() => null);
-          if (!meCheck?.principal || meCheck.principal.kind === "anonymous") {
-            statusEl.style.color = "#c73532";
-            statusEl.innerHTML = 'Please <a href="/signin?next=' + encodeURIComponent(window.location.pathname + window.location.search) + '" style="color:#176b45;font-weight:600;">sign in</a> to share documents by email or domain.';
-            return;
-          }
-          const emails = document.getElementById("ugShareEmails").value.split(/[,\s]+/).map((e) => e.trim()).filter(Boolean);
-          const domain = document.getElementById("ugShareDomain").value.trim();
-          const role = document.getElementById("ugShareRole").value;
-          const message = document.getElementById("ugShareNote").value.trim();
-          submitBtn.disabled = true;
-          statusEl.style.color = "#5c6b63";
-          statusEl.textContent = "Sharing document...";
-          try {
-            const headers = { "Content-Type": "application/json", ...authHeaders };
-            let docId = new URLSearchParams(window.location.search).get("document") || "";
-            if (!docId) {
-              const titleInput = document.getElementById("docTitle");
-              const title = (titleInput && titleInput.value.trim()) || "Shared Document";
-              const wsId = meCheck?.workspaces?.[0]?.id || "default";
-              const createRes = await fetch("/api/v1/documents?workspaceId=" + encodeURIComponent(wsId), {
-                method: "POST",
-                headers,
-                credentials: "include",
-                body: JSON.stringify({ title, content: "# " + title }),
-              }).then((r) => r.json());
-              if (!createRes?.document?.id) throw new Error(createRes?.error?.message || "Could not save document before sharing.");
-              docId = createRes.document.id;
-              const nextUrl = "/editor.html?room=" + encodeURIComponent(createRes.document.roomId || docId) + "&document=" + encodeURIComponent(docId);
-              window.history.replaceState({}, "", nextUrl);
-            }
-            const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId) + "/share", {
-              method: "POST",
-              headers,
-              credentials: "include",
-              body: JSON.stringify({ emails, domain: domain || undefined, role, message: message || undefined, enableLink: true }),
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data?.error?.message || "Could not share document.");
-            lastShareUrl = data.documentUrl || window.location.href;
-            const sentCount = (data.emailed || []).filter((x) => x.delivered).length;
-            const parts = [];
-            if (emails.length) parts.push("Emailed " + sentCount + "/" + emails.length + " recipient" + (emails.length === 1 ? "" : "s"));
-            if (data.domain) parts.push("Allowed domain " + data.domain);
-            if (!parts.length) parts.push("Share link enabled");
-            statusEl.style.color = "#176b45";
-            statusEl.textContent = parts.join(" · ") + ". Link ready to copy.";
-            document.getElementById("ugShareEmails").value = "";
-            document.getElementById("ugShareDomain").value = "";
-          } catch (err) {
-            statusEl.style.color = "#c73532";
-            statusEl.textContent = err.message;
-          } finally {
-            submitBtn.disabled = false;
-          }
-        });
-      })();
-
-      (function wireUgadocsStarterAndGuestMode() {
-        const SAMPLES = {
-          letter: {
-            filename: "Formal-Letter.html",
-            html: "<!doctype html><html><body>" +
-              "<p><strong>Your Organisation Name</strong><br/>Plot 12, Kampala Road, Kampala, Uganda<br/>info@organisation.ug &middot; +256 414 000 000</p>" +
-              "<p>December 6, 2026</p>" +
-              "<p><strong>The Permanent Secretary</strong><br/>Ministry of ICT &amp; National Guidance<br/>P.O. Box 7817, Kampala, Uganda</p>" +
-              "<p><strong>RE: PROPOSAL FOR SOVEREIGN DOCUMENT COLLABORATION PILOT</strong></p>" +
-              "<p>Dear Sir / Madam,</p>" +
-              "<p>We are pleased to submit this letter outlining a 30-day pilot programme for secure, collaborative document authoring hosted on domestic infrastructure.</p>" +
-              "<p>Key objectives of the pilot include standardising ministerial templates with typed structured fields, maintaining complete audit trails for all document revisions, and enabling optional local AI assistance without external data egress.</p>" +
-              "<p>We would welcome the opportunity to meet with your technical directorate at your earliest convenience to finalise the pilot scope and timeline.</p>" +
-              "<p>Yours faithfully,</p>" +
-              "<p><strong>Full Name</strong><br/>Director of Digital Operations<br/>Your Organisation Name</p>" +
-              "</body></html>",
-          },
-          "book-cover": {
-            filename: "Book-Cover.html",
-            html: "<!doctype html><html><body>" +
-              "<p style=\"text-align:center;letter-spacing:0.16em;text-transform:uppercase;color:#176b45;\"><strong>FIRST EDITION &middot; 2026</strong></p>" +
-              "<p><br/></p>" +
-              "<h1 style=\"text-align:center;font-size:32pt;color:#111915;\">THE SOVEREIGN DOCUMENT</h1>" +
-              "<h2 style=\"text-align:center;font-size:15pt;color:#55645d;font-weight:normal;\">Architecture, Governance, and Practical Systems for Digital Independence</h2>" +
-              "<p><br/><br/><br/></p>" +
-              "<p style=\"text-align:center;font-size:12pt;color:#2d3a34;\"><em>A comprehensive guide for engineers, policy leaders, and institutional teams building resilient document platforms.</em></p>" +
-              "<p><br/><br/><br/><br/></p>" +
-              "<p style=\"text-align:center;font-size:14pt;\"><strong>Author Full Name</strong></p>" +
-              "<p style=\"text-align:center;font-size:10.5pt;color:#55645d;\">Published by Kampala Technical Press &middot; ISBN 978-0-000000-00-0</p>" +
-              "</body></html>",
-          },
-          budget: {
-            filename: "Budget-Template.html",
-            html: "<!doctype html><html><body>" +
-              "<h1>FY 2026/27 Project Budget Template</h1>" +
-              "<p><strong>Department / Project:</strong> Digital Infrastructure Rollout &nbsp;|&nbsp; <strong>Prepared By:</strong> Finance &amp; Operations &nbsp;|&nbsp; <strong>Currency:</strong> UGX</p>" +
-              "<h2>1. Budget Summary</h2>" +
-              "<table border=\"1\" cellpadding=\"6\" cellspacing=\"0\" style=\"width:100%;border-collapse:collapse;\">" +
-              "<thead><tr><th>Category</th><th>Description</th><th>Estimated (UGX)</th><th>Actual (UGX)</th><th>Variance (UGX)</th></tr></thead>" +
-              "<tbody>" +
-              "<tr><td>Infrastructure</td><td>Domestic servers, TLS proxy, and MinIO storage nodes</td><td>45,000,000</td><td>42,500,000</td><td>+2,500,000</td></tr>" +
-              "<tr><td>Backup &amp; DR</td><td>Secondary site object replication and quarterly DR drills</td><td>18,000,000</td><td>18,000,000</td><td>0</td></tr>" +
-              "<tr><td>Local AI Node</td><td>GPU server provisioning for private Ollama / vLLM inference</td><td>32,000,000</td><td>30,200,000</td><td>+1,800,000</td></tr>" +
-              "<tr><td>Training</td><td>Staff onboarding workshops for 120 editors and admins</td><td>12,000,000</td><td>11,400,000</td><td>+600,000</td></tr>" +
-              "<tr><td>Contingency</td><td>10% operational reserve</td><td>10,700,000</td><td>0</td><td>+10,700,000</td></tr>" +
-              "<tr><td><strong>Total</strong></td><td><strong>All Programme Line Items</strong></td><td><strong>117,700,000</strong></td><td><strong>102,100,000</strong></td><td><strong>+15,600,000</strong></td></tr>" +
-              "</tbody></table>" +
-              "<h2>2. Approval Sign-Off</h2>" +
-              "<p><strong>Prepared by:</strong> ________________________ &nbsp;&nbsp; <strong>Approved by:</strong> ________________________ &nbsp;&nbsp; <strong>Date:</strong> 2026-12-06</p>" +
-              "</body></html>",
-          },
-        };
-
-        async function runWhenReady(fn) {
-          if (window.__ugadocsEditorApi) return fn(window.__ugadocsEditorApi);
-          return new Promise((resolve) => {
-            window.addEventListener("ugadocs:editor-ready", () => resolve(fn(window.__ugadocsEditorApi)), { once: true });
-          });
-        }
-
-        document.querySelectorAll("[data-ug-starter]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const kind = btn.getAttribute("data-ug-starter");
-            btn.disabled = true;
-            try {
-              await runWhenReady(async (api) => {
-                if (kind === "blank") {
-                  await api.newBlankDocument();
-                } else if (SAMPLES[kind]) {
-                  const sample = SAMPLES[kind];
-                  const bytes = new TextEncoder().encode(sample.html);
-                  await api.openBytes(bytes, sample.filename);
-                }
-              });
-            } finally {
-              btn.disabled = false;
-            }
-          });
-        });
-
-        document.getElementById("ugStarterOpenFileBtn")?.addEventListener("click", () => {
-          document.getElementById("file")?.click();
-        });
-
-        const banner = document.getElementById("ugGuestBanner");
-        const signinLink = document.getElementById("ugGuestSigninLink");
-        if (signinLink) {
-          signinLink.href = "/signin?next=" + encodeURIComponent(window.location.pathname + window.location.search);
-        }
-        document.getElementById("ugGuestDismiss")?.addEventListener("click", () => {
-          if (banner) banner.hidden = true;
-        });
-
-        (async () => {
-          if (!banner) return;
-          const headers = {};
-          try {
-            const tok = localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || "";
-            if (tok) headers.Authorization = "Bearer " + tok;
-          } catch {}
-          try {
-            const res = await fetch("/api/auth/me", { headers, credentials: "include" });
-            const data = res.ok ? await res.json() : null;
-            if (!data?.principal || data.principal.kind === "anonymous") {
-              banner.hidden = false;
-            } else {
-              initCloudAutoSave(headers, data);
-            }
-          } catch {
-            banner.hidden = false;
-          }
-                })();
-
-        function initCloudAutoSave(authHeaders, meData) {
-          const saveBtn = document.getElementById("ugCloudSaveBtn");
-          const saveLbl = document.getElementById("ugCloudSaveLabel");
-          if (!saveBtn || !saveLbl) return;
-          saveBtn.hidden = false;
-          let lastSavedSnapshot = null;
-          let saving = false;
-
-          async function saveNow(force) {
-            const api = window.__ugadocsEditorApi;
-            if (saving || !api || !api.isLoaded()) return;
-            const titleEl = document.getElementById("docTitle");
-            const title = (titleEl && titleEl.value && titleEl.value.trim()) || "Untitled Document";
-            const content = api.getTextContent() || "";
-            const snapshot = title + "\n---\n" + content;
-            if (!force && snapshot === lastSavedSnapshot) return;
-            saving = true;
-            saveLbl.textContent = "Saving...";
-            try {
-              const headers = { "Content-Type": "application/json", ...authHeaders };
-              const params = new URLSearchParams(window.location.search);
-              let docId = params.get("document") || "";
-              if (docId && /^doc_[a-zA-Z0-9_-]+$/.test(docId)) {
-                const res = await fetch("/api/v1/documents/" + encodeURIComponent(docId), {
-                  method: "PATCH", headers, credentials: "include",
-                  body: JSON.stringify({ title, content }),
-                });
-                if (!res.ok) throw new Error("Save failed");
-              } else {
-                const wsId = meData?.workspaces?.[0]?.id || "default";
-                const res = await fetch("/api/v1/documents?workspaceId=" + encodeURIComponent(wsId), {
-                  method: "POST", headers, credentials: "include",
-                  body: JSON.stringify({ title, content }),
-                });
-                const created = await res.json();
-                if (!res.ok || !created?.document?.id) throw new Error("Create failed");
-                docId = created.document.id;
-                const nextUrl = "/editor.html?room=" + encodeURIComponent(created.document.roomId || docId) + "&document=" + encodeURIComponent(docId);
-                window.history.replaceState({}, "", nextUrl);
-              }
-              lastSavedSnapshot = snapshot;
-              saveLbl.textContent = "Saved";
-            } catch {
-              saveLbl.textContent = "Retry Save";
-            } finally {
-              saving = false;
-            }
-          }
-
-          saveBtn.addEventListener("click", () => saveNow(true));
-          window.addEventListener("keydown", (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-              saveNow(true);
-            }
-          });
-          setInterval(() => { saveNow(false); }, 15000);
-        }
-      })();
-    </script>
+    <dialog id="ugExportDialog" style="border:1px solid #dfe6e2;border-radius:14px;padding:0;width:min(460px,calc(100% - 28px));box-shadow:0 20px 55px rgba(17,25,21,0.22);font-family:Inter,system-ui,sans-serif;color:#111915;">
+      <div style="padding:18px 22px;border-bottom:1px solid #eef2f0;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <strong data-i18n="ug.exportDialog.title" style="font-size:16px;">Export Document</strong>
+        <button data-i18n-label="ug.exportDialog.close" id="ugExportClose" type="button" aria-label="Close" style="border:0;background:transparent;font-size:20px;cursor:pointer;color:#5c6b63;line-height:1;">×</button>
+      </div>
+      <div style="padding:18px 22px;">
+        <p data-i18n="ug.exportDialog.intro" style="margin:0 0 14px;font-size:13px;color:#5c6b63;">Download a local copy in your preferred format.</p>
+        <div id="ugExportFormatGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+          <button data-i18n="ug.exportDialog.docx" type="button" data-ug-export="docx" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">Word (.docx)</button>
+          <button data-i18n="ug.exportDialog.pdf" type="button" data-ug-export="pdf" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">PDF (.pdf)</button>
+          <button data-i18n="ug.exportDialog.odt" type="button" data-ug-export="odt" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">OpenDocument (.odt)</button>
+          <button data-i18n="ug.exportDialog.rtf" type="button" data-ug-export="rtf" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">Rich Text (.rtf)</button>
+          <button data-i18n="ug.exportDialog.html" type="button" data-ug-export="html" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">Web Page (.html)</button>
+          <button data-i18n="ug.exportDialog.md" type="button" data-ug-export="md" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">Markdown (.md)</button>
+          <button data-i18n="ug.exportDialog.txt" type="button" data-ug-export="txt" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">Plain Text (.txt)</button>
+          <button data-i18n="ug.exportDialog.json" type="button" data-ug-export="json" class="ug-hdr-btn ug-hdr-btn-ghost" style="justify-content:flex-start;height:36px;">OpenDoc JSON (.json)</button>
+        </div>
+        <div id="ugExportStatus" aria-live="polite" style="margin-top:12px;font-size:12.5px;color:#176b45;min-height:18px;"></div>
+      </div>
+    </dialog>
+    <script type="module" src="./src/ugadocs_editor_shell.js"></script>
   </body>
 </html>

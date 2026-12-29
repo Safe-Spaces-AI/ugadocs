@@ -1,5 +1,10 @@
 # Agent Instructions
 
+For UgaDocs changes, use `.agents/skills/ugadocs-sovereign-engineering/SKILL.md`.
+Append each implementation increment, verification results, remaining risks and rollback
+to the user's Desktop `ugadocs.txt`. Exclude credentials, tokens and document content.
+Keep hosted changes local until deployment is explicitly approved.
+
 These instructions apply to Codex, Claude Code, and any other coding agent working in this repository.
 
 ## Repository Boundary

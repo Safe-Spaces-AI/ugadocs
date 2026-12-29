@@ -2,6 +2,7 @@
 // draft slot, the quiesce-driven snapshot in the document's own format, and
 // the boot-time recovery offer. Moved out of `main.js` unchanged (docs/177);
 // it reaches the rest of the editor only through the context `ed`.
+import { hostConfig } from "./capabilities.mjs";
 import { engineVersion } from "../pkg/casual_doc_wasm.js";
 import { findingTotals } from "./compat_findings.mjs";
 import { downloadNameForFormat, formatInfo } from "./format_io.mjs";
@@ -10,7 +11,15 @@ import { DRAFT_EXPORT_MODES, DRAFT_WRITE_REASONS, DraftPresence, DraftScheduler,
 
 /** Installs this domain on the editor context `ed` (docs/177) and returns what the rest
  *  of the editor calls. Runs once, from `main.js`, at the point this code used to sit. */
+import {lockSharedDrafts, prepareSharedDraft, protectDraft, recoverDraft} from "./shared_draft_crypto.mjs";
+
 export function createDrafts(ed) {
+  const currentCloudId = () => new URLSearchParams(globalThis.location?.search).get("document") || "";
+  async function saveRecovery(store, meta, bytes) {
+    if (!meta.shared) return store.putDraft(meta, bytes);
+    const protectedBytes = await protectDraft(meta.documentId, meta.slotId, bytes);
+    await store.putDraft({...meta, name:"Encrypted shared draft", findings:[]}, protectedBytes);
+  }
   // ---- Autosave drafts and crash recovery (HF-011 / OO-004, docs/112) --------
   //
   // The hole this closes: the open document lives in the wasm heap and nowhere
@@ -75,9 +84,41 @@ export function createDrafts(ed) {
   // `capabilities.mjs` was not the single answer to "what may this page do".
   const AUTOSAVE_ALLOWED_HERE = ed.HOST_CAPS.has("autosave");
 
-  /** The user's switch. Defaults on; `settings` is read at call time. */
+  // A shared session requires separate consent on every page load.
+  let shared = Boolean(hostConfig().room || /^doc_[\w-]+$/.test(new URLSearchParams(globalThis.location?.search).get("document") ?? ""));
+  const consent = document.getElementById("sharedDraftConsent");
+  if (consent && AUTOSAVE_ALLOWED_HERE) {
+    const row = consent.closest(".settings-row");
+    row.hidden = !shared;
+    window.addEventListener("ugadocs:room-created", () => {
+      shared = true;
+      consent.checked = false;
+      row.hidden = false;
+    });
+    consent.checked = false;
+    consent.addEventListener("change", async () => {
+      if (!consent.checked) {
+        lockSharedDrafts();
+        discardOwnDraft();
+        setDraftStatus("Shared drafts off", "off");
+      } else if (ed.settings.autosave === false) {
+        consent.checked = false;
+        ed.setStatus("Enable local drafts first.", "error");
+      } else {
+        try {
+          await prepareSharedDraft(currentCloudId());
+          if (!consent.checked) return;
+          noteDraftDirty();
+          setDraftStatus("Encrypted drafts enabled. Recovery requires signing in online.");
+        } catch {
+          consent.checked = false;
+          ed.setStatus("Encrypted recovery unavailable. Save a local copy before going offline.", "error");
+        }
+      }
+    });
+  }
   function autosaveEnabled() {
-    return AUTOSAVE_ALLOWED_HERE && ed.settings.autosave !== false && !draftUnavailableReason;
+    return AUTOSAVE_ALLOWED_HERE && (!shared || consent?.checked === true) && ed.settings.autosave !== false && !draftUnavailableReason;
   }
 
   /** Autosave has failed in a way the user should know about. It is never silent:
@@ -214,7 +255,8 @@ export function createDrafts(ed) {
     const now = Date.now();
     const meta = {
       slotId: draftSlot,
-      docKey: ed.draftDocKey,
+      documentId: shared ? currentCloudId() : undefined,
+      shared, docKey: ed.draftDocKey,
       name: ed.currentName,
       formatId: snapshot.formatId,
       exportMode: snapshot.mode,
@@ -229,7 +271,8 @@ export function createDrafts(ed) {
 
     try {
       await pruneDraftSlots(store, now);
-      await store.putDraft(meta, snapshot.bytes);
+      if (!autosaveEnabled() || shared !== meta.shared) return;
+      await saveRecovery(store, meta, snapshot.bytes);
     } catch (err) {
       // Quota is the one failure worth a second attempt: drop the oldest draft
       // that is not ours and try again before giving up on autosave entirely.
@@ -237,7 +280,7 @@ export function createDrafts(ed) {
         const freed = await freeOldestOtherSlot(store);
         if (freed) {
           try {
-            await store.putDraft(meta, snapshot.bytes);
+            await saveRecovery(store, meta, snapshot.bytes);
           } catch (retryErr) {
             reportAutosaveUnavailable(`this browser is out of storage (${retryErr?.name ?? "quota"})`);
             return;
@@ -252,6 +295,10 @@ export function createDrafts(ed) {
       }
     }
 
+    if (meta.shared && !autosaveEnabled()) {
+      await store.deleteSlot(meta.slotId);
+      return;
+    }
     ownSlotHasDraft = true;
     // The version capture rides HERE and nowhere else, with the SAME bytes: the
     // artifact is already exported and already verified at this point, so a
@@ -259,7 +306,8 @@ export function createDrafts(ed) {
     // export of the document (`docs/140` §6.2, §7.5). The decision itself —
     // `VersionCapturePolicy.shouldCapture` — is O(1) in both document size and
     // stored-version count and is all the editing path ever pays.
-    ed.versionHistory.capture(reason, snapshot);
+    // Shared consent covers only the short-lived recovery slot.
+    if (!meta.shared) ed.versionHistory.capture(reason, snapshot);
     setDraftStatus(
       `Draft saved ${clockTime(now)}`,
       "saved",
@@ -271,7 +319,7 @@ export function createDrafts(ed) {
   /** Deletes expired rows and anything past the slot cap, never our own. */
   async function pruneDraftSlots(store, now) {
     const metas = await store.listMeta();
-    for (const slotId of evictableSlots(metas, { now, keepSlotId: draftSlot })) {
+    for (const slotId of evictableSlots(metas.filter(meta => !meta.shared), { now, keepSlotId: draftSlot })) {
       await store.deleteSlot(slotId);
     }
   }
@@ -279,7 +327,7 @@ export function createDrafts(ed) {
   /** Frees the oldest slot that is not ours. Returns whether anything went. */
   async function freeOldestOtherSlot(store) {
     const metas = (await store.listMeta())
-      .filter((meta) => meta.slotId !== draftSlot)
+      .filter((meta) => !meta.shared && meta.slotId !== draftSlot)
       .sort((a, b) => (a.savedAt ?? 0) - (b.savedAt ?? 0));
     if (metas.length === 0) return false;
     await store.deleteSlot(metas[0].slotId);
@@ -343,7 +391,8 @@ export function createDrafts(ed) {
       if (snapshot) {
         const meta = {
           slotId: previousSlot,
-          docKey: ed.draftDocKey,
+          documentId: shared ? currentCloudId() : undefined,
+          shared, docKey: ed.draftDocKey,
           name: ed.currentName,
           formatId: snapshot.formatId,
           exportMode: snapshot.mode,
@@ -359,7 +408,7 @@ export function createDrafts(ed) {
         };
         queueDraftWork(async () => {
           const store = await ensureDraftStore();
-          if (store) await store.putDraft(meta, snapshot.bytes);
+          if (store) await saveRecovery(store, meta, snapshot.bytes);
         });
         draftSlot = rotateDraftSlot();
         // Presence must follow the rotation, or this tab keeps answering pings
@@ -462,14 +511,14 @@ export function createDrafts(ed) {
         const restore = document.createElement("button");
         restore.type = "button";
         restore.dataset.draftRestore = meta.slotId;
-        restore.textContent = "Restore";
-        restore.setAttribute("aria-label", `Restore ${meta.name || "the recovered document"}`);
+        restore.textContent = shared || meta.shared ? "Review copy" : "Restore";
+        restore.setAttribute("aria-label", `${restore.textContent} ${meta.name || "the recovered document"}`);
 
         const remove = document.createElement("button");
         remove.type = "button";
         remove.dataset.draftDelete = meta.slotId;
         remove.textContent = "Delete";
-        remove.setAttribute("aria-label", `Delete the recovered draft of ${meta.name || "this document"}`);
+        remove.setAttribute("aria-label", [remove.textContent, meta.name].filter(Boolean).join(" "));
 
         row.append(name, detail, restore, remove);
         return row;
@@ -500,10 +549,12 @@ export function createDrafts(ed) {
     const store = await ensureDraftStore();
     if (!meta || !store) return;
     // The same gate File ▸ Open uses: restoring replaces what is on screen.
-    if (!(await ed.confirmDiscardIfEdited())) return;
+    const reviewOnly = shared || meta.shared;
+    if (!reviewOnly && !(await ed.confirmDiscardIfEdited())) return;
     let bytes;
     try {
       bytes = await store.readBytes(slotId);
+      if (bytes?.ciphertext) bytes = await recoverDraft(slotId, bytes);
     } catch (err) {
       ed.setStatus(`The recovered draft could not be read: ${err?.message ?? err}`, "error");
       return;
@@ -516,6 +567,19 @@ export function createDrafts(ed) {
     // A promoted draft (a .txt document kept as DOCX so its formatting survived)
     // comes back under the extension it will actually save as.
     const name = downloadNameForFormat(meta.name, formatInfo(meta.formatId).extension);
+    if (reviewOnly || shared) {
+      // Never replay snapshot bytes into a live room or replace a newer document.
+      if (!window.confirm("The shared document may have changed. Download a local copy to compare with the current version? No changes will be uploaded. Keep only the edits you want when merging manually.")) return;
+      const link = document.createElement("a");
+      link.download = "Recovered-" + name;
+      link.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+      try {
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      }
+      return;
+    }
     // `openBytes` swallows a failed parse by design — it leaves the previous
     // document on screen rather than destroying it — so success has to be
     // observed, not assumed. Its opened-document hook runs only after the parse

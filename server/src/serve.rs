@@ -31,9 +31,11 @@
 //! O(participants) per ordered chunk, which is the fan-out, and O(bytes) per frame. Nothing
 //! here is O(document): the relay holds no document (ADR-047).
 
-use std::io::Write as _;
+use std::io::{self, Write as _};
 use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use casual_doc_transaction::codec::encode_frame;
@@ -52,8 +54,78 @@ use crate::websocket::{self, Framed, Role, Unframed};
 /// sit idle for as long as its reader is reading.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The writer one participant's socket presents to the relay: a WebSocket message per frame.
-pub type Socket = Framed<TcpStream>;
+/// Maximum outbound frames queued per participant before back-pressure evicts a slow peer.
+///
+/// Bounding the channel per peer decouples the room mutex from slow or dead TCP sockets:
+/// `fan_out` and `answer` enqueue with `try_send` (O(1), zero blocking syscalls under the room
+/// lock), while a dedicated writer thread drains frames in FIFO order so WebSocket frames can
+/// never tear.
+const MAX_OUTBOUND_FRAMES: usize = 64;
+
+/// Maximum time a dedicated peer writer thread may block on one TCP frame write.
+const PEER_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
+enum Outbound {
+    Frame(Vec<u8>),
+    Close,
+}
+
+/// Non-blocking handle to one participant's dedicated WebSocket writer thread.
+///
+/// Implements [`io::Write`] via bounded [`SyncSender::try_send`] so holding the room mutex across
+/// `Relay::handle` and the sender's answer never blocks on network I/O.
+#[derive(Clone, Debug)]
+pub struct Socket {
+    tx: SyncSender<Outbound>,
+}
+
+impl Socket {
+    fn spawn(stream: TcpStream) -> io::Result<(Self, JoinHandle<()>)> {
+        let _ = stream.set_write_timeout(Some(PEER_WRITE_TIMEOUT));
+        let mut framed = Framed::new(stream, Role::Server);
+        let (tx, rx) = mpsc::sync_channel::<Outbound>(MAX_OUTBOUND_FRAMES);
+        let handle = std::thread::spawn(move || {
+            for item in rx {
+                match item {
+                    Outbound::Frame(bytes) => {
+                        if framed.write_all(&bytes).is_err() || framed.flush().is_err() {
+                            break;
+                        }
+                    }
+                    Outbound::Close => {
+                        let _ = framed.close();
+                        break;
+                    }
+                }
+            }
+        });
+        Ok((Self { tx }, handle))
+    }
+
+    fn close(&self) {
+        let _ = self.tx.try_send(Outbound::Close);
+    }
+}
+
+impl io::Write for Socket {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self.tx.try_send(Outbound::Frame(buf.to_vec())) {
+            Ok(()) => Ok(buf.len()),
+            Err(TrySendError::Full(_)) => Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "participant outbound queue full",
+            )),
+            Err(TrySendError::Disconnected(_)) => Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "participant writer thread closed",
+            )),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
 
 /// One room, shared by its connection threads.
 pub type Shared = Mutex<Relay<Socket>>;
@@ -169,10 +241,10 @@ pub fn participant_after_handshake(
     relay: &Shared,
     notice: &dyn Fn(Notice),
 ) -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
-    let fanned = Framed::new(stream.try_clone()?, Role::Server);
-    let mut answers = Framed::new(stream.try_clone()?, Role::Server);
+    let (queued, writer_thread) = Socket::spawn(stream.try_clone()?)?;
+    let mut answers = queued.clone();
+    let mut writer = Some(queued);
     let mut frames = Frames::new(Unframed::new(stream, Role::Server, leftover));
-    let mut writer = Some(fanned);
     let mut me: Option<ClientId> = None;
 
     let outcome = loop {
@@ -206,10 +278,12 @@ pub fn participant_after_handshake(
             });
         }
     }
-    // A courtesy, and best-effort by construction: on the paths that end here the socket is
-    // usually already gone. A peer that gets it sees a departure rather than a reset, which is
-    // the difference between `ReadError::Closed` and `ReadError::Interrupted` on its side.
-    let _ = answers.close();
+    // Drop the local handles after queueing a best-effort close frame, then join the peer writer
+    // thread so no socket handle outlives the connection.
+    answers.close();
+    drop(writer);
+    drop(answers);
+    let _ = writer_thread.join();
     outcome
 }
 

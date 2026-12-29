@@ -131,6 +131,61 @@ fn inline_tags_and_inline_styles_set_run_properties() {
 }
 
 #[test]
+fn inline_css_preserves_font_size_color_letter_spacing_uppercase_and_heading_alignment() {
+    use casual_doc_model::v1::{Alignment, Color, RgbColor};
+    let (document, _) = import(concat!(
+        "<p style=\"text-align:center;letter-spacing:0.16em;text-transform:uppercase;color:#176b45;\"><strong>FIRST EDITION</strong></p>",
+        "<h1 style=\"text-align:center;font-size:32pt;color:#111915;\">THE SOVEREIGN DOCUMENT</h1>",
+        "<h2 style=\"text-align:center;font-size:15pt;color:#55645d;font-weight:normal;\">Subtitle</h2>",
+    ));
+    let BlockNode::Paragraph(p0) = &document.body()[0] else {
+        panic!("expected paragraph 0");
+    };
+    assert_eq!(p0.properties.alignment, Some(Alignment::Center));
+    let InlineNode::Run(r0) = &p0.inlines[0] else {
+        panic!("expected run 0");
+    };
+    assert_eq!(r0.properties.bold, Some(true));
+    assert_eq!(r0.properties.all_caps, Some(true));
+    assert_eq!(
+        r0.properties.color,
+        Some(Color::Rgb(RgbColor {
+            r: 0x17,
+            g: 0x6b,
+            b: 0x45
+        }))
+    );
+    assert!(r0.properties.character_spacing_twips.is_some_and(|t| t > 0));
+
+    let BlockNode::Paragraph(h1) = &document.body()[1] else {
+        panic!("expected heading 1");
+    };
+    assert_eq!(h1.properties.alignment, Some(Alignment::Center));
+    let InlineNode::Run(rh1) = &h1.inlines[0] else {
+        panic!("expected h1 run");
+    };
+    assert_eq!(rh1.properties.size_half_points, Some(64));
+    assert_eq!(
+        rh1.properties.color,
+        Some(Color::Rgb(RgbColor {
+            r: 0x11,
+            g: 0x19,
+            b: 0x15
+        }))
+    );
+
+    let BlockNode::Paragraph(h2) = &document.body()[2] else {
+        panic!("expected heading 2");
+    };
+    assert_eq!(h2.properties.alignment, Some(Alignment::Center));
+    let InlineNode::Run(rh2) = &h2.inlines[0] else {
+        panic!("expected h2 run");
+    };
+    assert_eq!(rh2.properties.size_half_points, Some(30));
+    assert_eq!(rh2.properties.bold, Some(false));
+}
+
+#[test]
 fn links_keep_safe_schemes_only_and_remote_pictures_are_never_fetched() {
     let (document, report) = import(concat!(
         "<p><a href=\"https://example.com\">ok</a> <a href=\"javascript:alert(1)\">bad</a> ",
