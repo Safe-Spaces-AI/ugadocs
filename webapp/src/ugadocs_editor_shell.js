@@ -5,17 +5,23 @@ import {
 } from "./ugadocs_cloud.mjs";
 import { downloadBytes } from "./save_formats.mjs";
 import { t } from "./i18n.mjs";
+import { wireGoogleDrivePicker } from "./ugadocs_gdrive_picker.mjs";
+import {
+  buildExistingDocUrl,
+  extractDocumentList,
+  findDuplicateDoc,
+} from "./ugadocs_import_dedup.mjs";
 
 let activeCloudAuth = null;
 
-async function persistUgadocsDocument({ authHeaders, meData, force = false } = {}) {
+async function persistUgadocsDocument({ authHeaders, meData, force = false, workspaceId = "", tags = undefined } = {}) {
   const api = window.__ugadocsEditorApi;
   if (!api || !api.isLoaded()) throw new Error("Document is still loading.");
   const titleEl = document.getElementById("docTitle");
   const title = (titleEl && titleEl.value && titleEl.value.trim()) || "Untitled Document";
   const params = new URLSearchParams(window.location.search);
   const docId = params.get("document") || "";
-  const wsId = meData?.workspaces?.[0]?.id || "default";
+  const wsId = workspaceId || meData?.workspaces?.[0]?.id || "default";
 
   const result = await saveDocumentToCloud({
     api,
@@ -24,6 +30,7 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
     baseRevision: window.__ugadocsCloudRevision,
     authHeaders,
     workspaceId: wsId,
+    tags,
   });
 
   if (!result.ok) return result;
@@ -170,7 +177,8 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
           credentials: "include",
           body: JSON.stringify({ role, enableLink: true }),
         }, 20000);
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
+        if (res.status === 403) throw new Error(t("ug.share.ownerOnly"));
         if (!res.ok) throw new Error(data?.error?.message || "Could not create share link.");
         lastShareUrl = data.documentUrl || window.location.href;
       }
@@ -209,7 +217,8 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
         credentials: "include",
         body: JSON.stringify({ emails, days, role, message: message || undefined }),
       }, 20000);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (res.status === 403) throw new Error(t("ug.share.ownerOnly"));
       if (!res.ok) throw new Error(data?.error?.message || "Could not share document.");
       const failed = data.emailed.filter((item) => !item.delivered);
       statusEl.style.color = failed.length ? "#a33725" : "#176b45";
@@ -493,6 +502,58 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
     const fileInput = document.getElementById("ugImportFileInput");
     if (!importBtn || !fileInput) return;
 
+    const showDuplicateNotice = (existingDoc) => {
+      if (!existingDoc) return;
+      let notice = document.getElementById("ugImportDuplicateNotice");
+      if (!notice) {
+        notice = document.createElement("div");
+        notice.id = "ugImportDuplicateNotice";
+        notice.setAttribute("role", "status");
+        notice.setAttribute("aria-live", "polite");
+        notice.style.cssText =
+          "position:fixed;bottom:18px;right:18px;z-index:10000;display:flex;align-items:center;gap:10px;max-width:420px;padding:10px 14px;border-radius:10px;border:1px solid #c9ded2;background:#f4faf6;color:#111915;font:13px/1.4 Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(17,25,21,0.14);";
+        document.body.appendChild(notice);
+      }
+      notice.textContent = "";
+      const text = document.createElement("span");
+      text.textContent = t("ug.import.duplicateNotice");
+      const link = document.createElement("a");
+      link.href = buildExistingDocUrl(existingDoc);
+      link.textContent = t("ug.import.openExisting");
+      link.style.cssText = "color:#176b45;font-weight:600;text-decoration:underline;white-space:nowrap;";
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.textContent = "×";
+      dismiss.setAttribute("aria-label", t("ug.gdriveDialog.close"));
+      dismiss.style.cssText =
+        "border:0;background:transparent;color:#5c6b63;font-size:16px;line-height:1;cursor:pointer;padding:0 2px;";
+      dismiss.addEventListener("click", () => notice.remove());
+      notice.appendChild(text);
+      notice.appendChild(link);
+      notice.appendChild(dismiss);
+    };
+
+    const checkLocalImportDuplicate = async (filename) => {
+      if (!activeCloudAuth) return null;
+      const wsId = activeCloudAuth?.meData?.workspaces?.[0]?.id || "default";
+      try {
+        const res = await fetchWithTimeout(
+          `/api/v1/documents?workspaceId=${encodeURIComponent(wsId)}`,
+          {
+            method: "GET",
+            headers: activeCloudAuth.authHeaders || {},
+            credentials: "include",
+          },
+          8000,
+        );
+        if (!res.ok) return null;
+        const payload = await res.json().catch(() => null);
+        return findDuplicateDoc(filename, extractDocumentList(payload));
+      } catch {
+        return null;
+      }
+    };
+
     importBtn.addEventListener("click", () => {
       fileInput.value = "";
       fileInput.click();
@@ -504,17 +565,26 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
       importBtn.disabled = true;
       const saveLbl = document.getElementById("ugCloudSaveLabel");
       try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        const [bytes, duplicateDoc] = await Promise.all([
+          file.arrayBuffer().then((buf) => new Uint8Array(buf)),
+          checkLocalImportDuplicate(file.name),
+        ]);
+        const importedName = String(file.name || "").trim() || "Untitled Document";
+        const titleEl = document.getElementById("docTitle");
+        if (titleEl) {
+          titleEl.value = importedName;
+          titleEl.dispatchEvent(new Event("input", { bubbles: true }));
+        }
         await runWhenReady(async (api) => {
           await importDocumentAsDocx({
             api,
             bytes,
-            filename: file.name,
+            filename: importedName,
             persistToCloud: activeCloudAuth
               ? async () => {
-                  const titleEl = document.getElementById("docTitle");
-                  if (titleEl) {
-                    titleEl.value = file.name.replace(/\.(docx|odt|rtf|pdf|md|markdown|html|htm|txt|json)$/i, "") || file.name;
+                  const currentTitleEl = document.getElementById("docTitle");
+                  if (currentTitleEl && !currentTitleEl.value.trim()) {
+                    currentTitleEl.value = importedName;
                   }
                   if (saveLbl) saveLbl.textContent = t("ug.cloudSave.saving");
                   const saved = await persistUgadocsDocument({
@@ -528,10 +598,63 @@ async function persistUgadocsDocument({ authHeaders, meData, force = false } = {
               : null,
           });
         });
+        if (duplicateDoc) {
+          showDuplicateNotice(duplicateDoc);
+        }
       } finally {
         importBtn.disabled = false;
       }
     });
   })();
+
+  wireGoogleDrivePicker({
+    fetchWithTimeout,
+    getAuthHeaders: () => {
+      if (activeCloudAuth?.authHeaders?.Authorization) {
+        return { Authorization: activeCloudAuth.authHeaders.Authorization };
+      }
+      try {
+        const tok = localStorage.getItem("opendoc.hub.token") || localStorage.getItem("ugadocs_token") || "";
+        if (tok) return { Authorization: "Bearer " + tok };
+      } catch {}
+      return {};
+    },
+    getWorkspaceId: () => activeCloudAuth?.meData?.workspaces?.[0]?.id || "default",
+    getWorkspaces: () => activeCloudAuth?.meData?.workspaces || [],
+    onOpenFirstFile: async ({ bytes, filename, workspaceId, tags }) => {
+      const saveLbl = document.getElementById("ugCloudSaveLabel");
+      const importedName = String(filename || "").trim() || "Untitled Document";
+      const titleEl = document.getElementById("docTitle");
+      if (titleEl) {
+        titleEl.value = importedName;
+        titleEl.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      await runWhenReady(async (api) => {
+        await importDocumentAsDocx({
+          api,
+          bytes,
+          filename: importedName,
+          persistToCloud: activeCloudAuth
+            ? async () => {
+                const currentTitleEl = document.getElementById("docTitle");
+                if (currentTitleEl && !currentTitleEl.value.trim()) {
+                  currentTitleEl.value = importedName;
+                }
+                if (saveLbl) saveLbl.textContent = t("ug.cloudSave.saving");
+                const saved = await persistUgadocsDocument({
+                  authHeaders: activeCloudAuth.authHeaders,
+                  meData: activeCloudAuth.meData,
+                  force: true,
+                  workspaceId,
+                  tags,
+                });
+                if (saveLbl && saved?.ok) saveLbl.textContent = t("ug.cloudSave.saved");
+                return saved;
+              }
+            : null,
+        });
+      });
+    },
+  });
 })();
     

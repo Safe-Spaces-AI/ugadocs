@@ -100,9 +100,32 @@ describe("Worker WASM routing and static asset staging", () => {
       expect(fs.readFileSync(path.join(tmpOut, "src", "brand.mjs"), "utf8")).toContain('"name": "Ugadocs"');
       expect(fs.readFileSync(path.join(tmpOut, "editor.html"), "utf8")).not.toMatch(/(?<![A-Za-z0-9_-])OpenDoc(?![A-Za-z0-9_-])/);
       expect(fs.readFileSync(path.join(tmpOut, "plugins", "sdk", "opendoc-plugin.js"), "utf8")).toContain("window.OpenDocPlugin");
+
+      // Both /llms.txt and /llm.txt must be staged identically from cloudflare/public/llms.txt
+      const llmsTxt = fs.readFileSync(path.join(tmpOut, "llms.txt"), "utf8");
+      const llmTxt = fs.readFileSync(path.join(tmpOut, "llm.txt"), "utf8");
+      expect(llmTxt).toBe(llmsTxt);
+      expect(llmsTxt).not.toContain("\u2014");
+      expect(llmsTxt).toContain("Layered Architecture");
+      expect(llmsTxt).toContain("/api/auth/register");
+      expect(llmsTxt).toContain("/api/auth/login");
+      expect(llmsTxt).toContain("/api/v1/agent-tokens");
+      expect(llmsTxt).toContain("https://ugadocs.dev/mcp");
+      expect(llmsTxt).toContain("codemode_execute");
+      expect(llmsTxt).toContain("/api/v1/codemode/types");
+      expect(llmsTxt).toContain("/api/v1/codemode/execute");
+      expect(llmsTxt).toContain("dryRun");
+      expect(llmsTxt).toContain("transfer_policy");
     } finally {
       fs.rmSync(tmpOut, { recursive: true, force: true });
     }
+  });
+
+  it("wires /llms.txt and /llm.txt in src/index.ts to return text/plain; charset=utf-8", () => {
+    const indexSrc = fs.readFileSync(path.join(cfRoot, "src", "index.ts"), "utf8");
+    expect(indexSrc).toContain('app.get("/llms.txt"');
+    expect(indexSrc).toContain('app.get("/llm.txt"');
+    expect(indexSrc).toContain('"Content-Type": "text/plain; charset=utf-8"');
   });
 
   it("restricts Ugadocs AI to organisational or personal BYOK providers only", async () => {

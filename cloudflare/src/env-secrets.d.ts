@@ -14,4 +14,8 @@ interface Env {
   ORG_AI_MODEL?: string;
   /** Optional Cloudflare Queue binding for async external storage/DB sync. */
   UGADOCS_SYNC_QUEUE?: Queue<unknown>;
+  /** Optional Google OAuth 2.0 Web Client ID for private Google Drive import. */
+  GOOGLE_CLIENT_ID?: string;
+  /** Optional versioned keyring secret for document-at-rest encryption. */
+  DOCUMENT_KEYRING?: string;
 }

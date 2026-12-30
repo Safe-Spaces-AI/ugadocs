@@ -44,6 +44,7 @@ import { CollaborationRoom } from "./durable-objects/collab-room.ts";
 import { OpenDocAgent } from "./durable-objects/opendoc-agent.ts";
 import { UgadocsAuth } from "./durable-objects/ugadocs-auth.ts";
 import { documentKeyring, openBody, sealBody } from "./documents/envelope.ts";
+import { handleOrganizeDocuments } from "./documents/organize.ts";
 import { decodeBase64Bytes, DocumentsService, type DocumentFormat, type LegacyDocumentStore } from "./documents/service.ts";
 import { buildError, classifyAiError } from "./errors.ts";
 import {
@@ -62,6 +63,12 @@ import {
   type MailProviderKind,
 } from "./mail.ts";
 import { dispatchDocumentSync, processSyncJob, type SyncJobMessage } from "./sync.ts";
+import {
+  handleGoogleDriveConfig,
+  handleGoogleDriveImportRequest,
+  handleGoogleDriveListRequest,
+  handleGoogleDriveSaveRequest,
+} from "./gdrive.ts";
 import { handleMcpRequest } from "./mcp.ts";
 import { buildOpenApiSpec } from "./openapi.ts";
 import {
@@ -127,7 +134,7 @@ app.use("*", async (c, next) => {
         "Access-Control-Allow-Headers":
           "Content-Type, Authorization, X-API-Key, X-Ugadocs-Key, X-Workspace-Id, X-Filename, X-Provider-Api-Key, Mcp-Session-Id",
         "Access-Control-Expose-Headers":
-          "X-Ugadocs-Revision, X-Ugadocs-Title, X-OpenDoc-Revision, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Mcp-Session-Id",
+          "X-Ugadocs-Revision, X-Ugadocs-Title, X-OpenDoc-Revision, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Mcp-Session-Id, X-Ugadocs-Import-Filename, X-Ugadocs-Import-Source",
         "Access-Control-Allow-Credentials": "true",
         Vary: "Origin",
       },
@@ -612,6 +619,19 @@ app.get("/self-hosting", (c) => {
   return c.env.ASSETS.fetch(new Request(new URL("/self-hosting.html", c.req.url), c.req.raw));
 });
 app.get("/openapi", (c) => c.json(buildOpenApiSpec(MAIN_ORIGIN, c.env.ECOSYSTEM_VERSION || "2.0.0")));
+const serveLlmsTxt = async (c: { req: { url: string; raw: Request }; env: Env }) => {
+  const resp = await c.env.ASSETS.fetch(new Request(new URL("/llms.txt", c.req.url), c.req.raw));
+  if (!resp.ok) return resp;
+  return new Response(resp.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+};
+app.get("/llms.txt", serveLlmsTxt);
+app.get("/llm.txt", serveLlmsTxt);
 app.get("/demo", (c) => c.env.ASSETS.fetch(new Request(new URL("/demo.html", c.req.url), c.req.raw)));
 app.get("/contact", (c) => c.env.ASSETS.fetch(new Request(new URL("/contact.html", c.req.url), c.req.raw)));
 app.get("/read/:id", (c) => c.env.ASSETS.fetch(new Request(new URL("/reader.html", c.req.url), c.req.raw)));
@@ -3140,6 +3160,27 @@ app.post("/api/v1/documents", async (c) => {
   );
 });
 
+app.post("/api/v1/documents/organize", async (c) => {
+  const gate = await authorize(c.req.raw, c.env, "documents:write", "api");
+  if (!gate.ok) return gate.response;
+  const body = (await c.req.json().catch(() => ({}))) as {
+    documentIds?: unknown;
+    targetWorkspaceId?: unknown;
+    folder?: unknown;
+  };
+  const result = await handleOrganizeDocuments(
+    {
+      db: store(c.env),
+      r2: c.env.UGADOCS_R2 ?? null,
+      keyring: documentKeyring(c.env),
+      principal: gate.principal,
+      ip: clientIp(c.req.raw),
+    },
+    body,
+  );
+  return c.json(result.body, result.status);
+});
+
 app.get("/api/v1/documents/:id", async (c) => {
   const gate = await authorize(c.req.raw, c.env, "documents:read", "api");
   if (!gate.ok) return gate.response;
@@ -4386,7 +4427,15 @@ app.get("/api/v1/admin/migration/status", async (c) => {
   if (!gate.ok) return gate.response;
   const db = store(c.env);
   const [counts, integrity, runs] = await Promise.all([db.tableCounts(), db.integrityReport(), db.listMigrationRuns(20)]);
-  return c.json({ counts, integrity, runs });
+  const platform = {
+    googleDriveConfigured: Boolean((c.env.GOOGLE_CLIENT_ID || "").trim()),
+    documentKeyringConfigured: Boolean((c.env.DOCUMENT_KEYRING || "").trim()),
+    encryptionSecretConfigured: Boolean((c.env.GRANT_SIGNING_SECRET || "").trim()),
+    llmsTxtUrl: "https://ugadocs.dev/llms.txt",
+    remoteMcpUrl: "https://ugadocs.dev/mcp",
+    cliPackage: "npm install -g ugadocs",
+  };
+  return c.json({ counts, integrity, runs, platform });
 });
 
 app.get("/api/v1/admin/migration/export", async (c) => {
@@ -4680,6 +4729,70 @@ app.post("/api/ai/chat/completions", (c) => handleAiCompletion(c as never));
 
 app.get("/pkg/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env, `pkg/${c.req.param("file")}`));
 app.get("/pkg-pdf/:file{[^/]+\\.wasm$}", (c) => serveWasmFromR2(c.req.raw, c.env, `pkg-pdf/${c.req.param("file")}`));
+
+// ---------------------------------------------------------------------------
+// Google Drive Import
+// ---------------------------------------------------------------------------
+
+app.get("/api/v1/import/google-drive/config", (c) => {
+  return handleGoogleDriveConfig(c.env);
+});
+
+app.post("/api/v1/import/google-drive/list", async (c) => {
+  return handleGoogleDriveListRequest(c.req.raw, {
+    authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
+  });
+});
+
+app.post("/api/v1/import/google-drive/save", async (c) => {
+  return handleGoogleDriveSaveRequest(c.req.raw, {
+    authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
+    resolveWorkspace: async (requestedWorkspaceId, principal) => {
+      const ws = requestedWorkspaceId || workspaceNameFrom(c);
+      const wsGate = await resolveWorkspaceGate(c.env, principal, ws, "editor");
+      if (!wsGate.ok) return wsGate;
+      return { ok: true, workspaceId: wsGate.gate.workspace.id };
+    },
+    createDocument: async ({ workspaceId, title, contentBytes, format, tags, principal }) => {
+      const doc = await documentsService(c.env).createDocument({
+        workspaceId,
+        title,
+        contentBytes,
+        format,
+        publicRole: null,
+        tags,
+        createdBy: principal.id,
+        actor: principal.name,
+      });
+      await broadcastBestEffort(c.env, workspaceId, { type: "document.created", document: doc });
+      await dispatchDocumentSync(
+        c.env,
+        {
+          workspaceId,
+          documentId: doc.id,
+          revision: doc.revision,
+          action: "upsert",
+          enqueuedAt: new Date().toISOString(),
+        },
+        c.executionCtx,
+      );
+      return {
+        id: doc.id,
+        roomId: doc.roomId,
+        title: doc.title,
+        workspaceId: doc.workspaceId,
+        tags: doc.tags,
+        revision: doc.revision,
+      };
+    },
+  });
+});
+
+app.post("/api/v1/import/google-drive", async (c) => {
+  return handleGoogleDriveImportRequest(c.req.raw, {
+    authorize: () => authorize(c.req.raw, c.env, "documents:write", "api"),
+  });
+});
 
 app.all("*", async (c) => {
   const resp = await c.env.ASSETS.fetch(c.req.raw);

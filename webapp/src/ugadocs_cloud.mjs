@@ -204,6 +204,7 @@ export async function saveDocumentToCloud({
   baseRevision = null,
   authHeaders = {},
   workspaceId = "default",
+  tags = undefined,
   fetchImpl = globalThis.fetch?.bind(globalThis),
   timeoutMs = DEFAULT_SAVE_TIMEOUT_MS,
 } = {}) {
@@ -213,6 +214,9 @@ export async function saveDocumentToCloud({
   const cleanTitle = String(title || "").trim() || "Untitled Document";
   const acknowledge = typeof api.captureSave === "function" ? api.captureSave() : () => false;
   const exported = typeof api.exportCloudPayload === "function" ? api.exportCloudPayload() : null;
+  const cleanTags = Array.isArray(tags)
+    ? tags.map((tag) => String(tag || "").trim()).filter(Boolean)
+    : undefined;
   const bodyPayload = exported
     ? {
         title: cleanTitle,
@@ -220,8 +224,13 @@ export async function saveDocumentToCloud({
         contentBase64: exported.contentBase64,
         previewText: exported.previewText,
         previewHtml: exported.previewHtml,
+        ...(cleanTags?.length ? { tags: cleanTags } : {}),
       }
-    : { title: cleanTitle, content: api.getTextContent?.() || "" };
+    : {
+        title: cleanTitle,
+        content: api.getTextContent?.() || "",
+        ...(cleanTags?.length ? { tags: cleanTags } : {}),
+      };
 
   const headers = { "Content-Type": "application/json", ...authHeaders };
   const isExistingCloudDoc = Boolean(docId && VALID_DOC_ID_RE.test(docId));

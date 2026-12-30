@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AuthService } from "../src/auth/service.ts";
-import { renderBlogIndexPage, renderBlogPostPage, renderChangelogPage, renderMarkdownHtml } from "../src/cms.ts";
+import {
+  renderBlogIndexPage,
+  renderBlogPostPage,
+  renderChangelogBodyHtml,
+  renderChangelogPage,
+  renderMarkdownHtml,
+} from "../src/cms.ts";
 import { encryptSecret } from "../src/crypto.ts";
 import { D1Store } from "../src/db/d1.ts";
 import { DocumentsService } from "../src/documents/service.ts";
@@ -238,5 +247,64 @@ describe("Dedicated Blog and Changelog CMS", () => {
     const indexHtml = renderBlogIndexPage([updatedPostA], counts);
     expect(indexHtml).toContain("2 reads");
     expect(indexHtml).toContain("2 comments");
+  });
+
+  it("preserves exact indentation, line breaks, and alignment for uploaded .txt changelogs while escaping XSS", async () => {
+    const { store, auth } = makeSyncEnv();
+    const admin = await auth.register({ email: "release@ugadocs.dev", password: "strong password 123", name: "Release Bot" });
+
+    const rawTxt = [
+      "UgaDocs v2.5.0 Release Notes",
+      "============================",
+      "",
+      "  Highlights:",
+      "    - Google Drive import     [OAuth + Public]",
+      "\t- DOCUMENT_KEYRING        [AES-256-GCM]",
+      "",
+      "  Security:",
+      "    <script>alert('xss')</script> & <img src=x onerror=alert(1)>",
+    ].join("\r\n");
+
+    const renderedBody = renderChangelogBodyHtml(rawTxt);
+    expect(renderedBody).toContain('class="changelog-body"');
+    expect(renderedBody).toContain("  Highlights:\n    - Google Drive import     [OAuth + Public]\n\t- DOCUMENT_KEYRING        [AES-256-GCM]");
+    expect(renderedBody).not.toContain("<script>");
+    expect(renderedBody).not.toContain("<img ");
+    expect(renderedBody).toContain("&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;");
+
+    await store.createCmsPost({
+      kind: "changelog",
+      title: "UgaDocs v2.5.0 Release Notes",
+      summary: "Exact-structure .txt changelog release.",
+      bodyMarkdown: rawTxt,
+      versionTag: "v2.5.0",
+      category: "Release",
+      status: "published",
+      authorUserId: admin.user.id,
+      authorName: admin.user.name,
+    });
+
+    const pageHtml = renderChangelogPage(await store.listCmsPosts({ kind: "changelog", status: "published" }));
+    expect(pageHtml).toContain("white-space: pre-wrap");
+    expect(pageHtml).toContain('class="changelog-body"');
+    expect(pageHtml).toContain("    - Google Drive import     [OAuth + Public]");
+    expect(pageHtml).not.toContain("<script>alert('xss')</script>");
+    expect(pageHtml).not.toContain("\u2014");
+  });
+
+  it("ships Admin Panel with .txt changelog upload, platform status cards, and zero em-dashes", () => {
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const adminHtmlPath = path.resolve(__dirname, "..", "admin-worker", "public", "index.html");
+    const html = fs.readFileSync(adminHtmlPath, "utf8");
+    expect(html).not.toContain("\u2014");
+    expect(html).not.toContain("&mdash;");
+    expect(html).toContain('id="btn-upload-changelog"');
+    expect(html).toContain('id="cms-txt-input"');
+    expect(html).toContain("white-space: pre-wrap");
+    expect(html).toContain('id="kpi-gdrive"');
+    expect(html).toContain('id="kpi-keyring"');
+    expect(html).toContain("/llms.txt");
+    expect(html).toContain("/mcp");
+    expect(html).toContain("npm install -g ugadocs");
   });
 });

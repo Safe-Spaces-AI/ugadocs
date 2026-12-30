@@ -698,12 +698,28 @@ export function collabTransport(options) {
     phase = "stopped";
     code = reason;
     if (socket) {
-      try {
-        socket.close();
-      } catch {
-        // Already closing.
-      }
+      const ws = socket;
       socket = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      if (ws.readyState === 0) {
+        ws.onopen = () => {
+          ws.onopen = null;
+          try {
+            ws.close();
+          } catch {
+            // Already closing.
+          }
+        };
+      } else {
+        ws.onopen = null;
+        try {
+          ws.close();
+        } catch {
+          // Already closing.
+        }
+      }
     }
     report();
   }
