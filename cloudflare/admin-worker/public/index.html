@@ -505,6 +505,56 @@
         line-height: 1.68;
       }
       .editor-shell textarea:focus { box-shadow: none; }
+      .changelog-preview-block {
+        white-space: pre-wrap;
+        font-family: inherit;
+        tab-size: 4;
+        line-height: 1.65;
+        color: var(--ink-2);
+        word-break: break-word;
+        overflow-x: auto;
+        margin: 0;
+      }
+      .platform-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+        margin-bottom: 22px;
+      }
+      .platform-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 14px 16px;
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .platform-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .platform-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 2px;
+      }
+      .cli-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        padding: 5px 8px;
+        font-family: var(--mono);
+        font-size: 0.78rem;
+      }
       .editor-statusbar {
         display: flex;
         justify-content: space-between;
@@ -600,6 +650,7 @@
       <symbol id="i-quote" viewBox="0 0 24 24"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></symbol>
       <symbol id="i-code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
       <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
     </svg>
 
     <div class="shell">
@@ -665,6 +716,14 @@
           </a>
           <a class="nav-item" href="https://blog.ugadocs.dev/changelog" target="_blank" rel="noopener">
             <span class="nav-item-left"><svg class="icon"><use href="#i-check"/></svg> Live Changelog</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+          <a class="nav-item" href="https://ugadocs.dev/llms.txt" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-file-text"/></svg> /llms.txt</span>
+            <svg class="icon icon-sm"><use href="#i-external"/></svg>
+          </a>
+          <a class="nav-item" href="https://ugadocs.dev/mcp" target="_blank" rel="noopener">
+            <span class="nav-item-left"><svg class="icon"><use href="#i-code"/></svg> Remote MCP (/mcp)</span>
             <svg class="icon icon-sm"><use href="#i-external"/></svg>
           </a>
         </div>
@@ -783,6 +842,43 @@
               </div>
             </section>
 
+            <section class="platform-strip" aria-label="Platform capabilities and developer surfaces">
+              <div class="platform-card">
+                <div class="platform-card-head">
+                  <div class="kpi-label">Google Drive Import</div>
+                  <span class="pill" id="kpi-gdrive">Checking...</span>
+                </div>
+                <div class="kpi-sub" id="kpi-gdrive-sub">GOOGLE_CLIENT_ID OAuth config</div>
+              </div>
+              <div class="platform-card">
+                <div class="platform-card-head">
+                  <div class="kpi-label">Document Encryption</div>
+                  <span class="pill" id="kpi-keyring">Checking...</span>
+                </div>
+                <div class="kpi-sub" id="kpi-keyring-sub">DOCUMENT_KEYRING AES-GCM</div>
+              </div>
+              <div class="platform-card">
+                <div class="platform-card-head">
+                  <div class="kpi-label">AI &amp; Agent Surfaces</div>
+                  <span class="pill blue">Live</span>
+                </div>
+                <div class="platform-links">
+                  <a class="btn sm" href="https://ugadocs.dev/llms.txt" target="_blank" rel="noopener">/llms.txt</a>
+                  <a class="btn sm" href="https://ugadocs.dev/mcp" target="_blank" rel="noopener">Remote MCP /mcp</a>
+                </div>
+              </div>
+              <div class="platform-card">
+                <div class="platform-card-head">
+                  <div class="kpi-label">UgaDocs CLI</div>
+                  <span class="pill">npm</span>
+                </div>
+                <div class="cli-row">
+                  <code id="cli-install-cmd">npm install -g ugadocs</code>
+                  <button class="btn sm" type="button" id="btn-copy-cli" title="Copy CLI install command">Copy</button>
+                </div>
+              </div>
+            </section>
+
             <!-- PANEL 1: Blog & Changelog CMS -->
             <section class="panel active" id="panel-cms">
               <div class="grid-2">
@@ -797,6 +893,10 @@
                       <button class="btn sm" id="btn-cms-preview" title="Full blog page preview">
                         <svg class="icon icon-sm"><use href="#i-eye"/></svg> Preview
                       </button>
+                      <button class="btn sm" id="btn-upload-changelog" type="button" title="Upload a .txt or .md changelog file verbatim">
+                        <svg class="icon icon-sm"><use href="#i-upload"/></svg> Upload Changelog (.txt)
+                      </button>
+                      <input type="file" id="cms-txt-input" accept=".txt,.md,text/plain,text/markdown" hidden />
                       <button class="btn sm" id="btn-cms-reset">
                         <svg class="icon icon-sm"><use href="#i-plus"/></svg> New
                       </button>
@@ -857,7 +957,7 @@
                       <button type="button" class="tb-btn" data-fmt="link" title="Insert Link (Ctrl+K)"><svg class="icon icon-sm"><use href="#i-link"/></svg></button>
                       <button type="button" class="tb-btn" data-fmt="image" title="Upload / Insert Image (or Ctrl+V paste)"><svg class="icon icon-sm"><use href="#i-image"/></svg></button>
                       <input type="file" id="cms-image-input" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden />
-                      <button type="button" class="tb-btn" data-fmt="hr" title="Horizontal Divider">&mdash;</button>
+                      <button type="button" class="tb-btn" data-fmt="hr" title="Horizontal Divider">---</button>
                     </div>
                     <div class="editor-split" id="cms-editor-split">
                       <textarea id="cms-body" placeholder="Write your article here using the formatting toolbar above..."></textarea>
@@ -1192,7 +1292,13 @@
             </div>
             <h1 class="pv-title">${esc(title)}</h1>
             ${summary ? `<p class="pv-lede">${esc(summary)}</p>` : ""}
-            <div>${body.trim() ? renderMarkdownBody(body) : '<p class="muted">Start writing to preview your article here...</p>'}</div>
+            <div>${
+              body.trim()
+                ? kind === "changelog"
+                  ? `<div class="changelog-preview-block">${esc(body.replace(/\r\n/g, "\n").replace(/\r/g, "\n"))}</div>`
+                  : renderMarkdownBody(body)
+                : '<p class="muted">Start writing or upload a .txt changelog to preview here...</p>'
+            }</div>
           `;
         }
       }
@@ -1291,6 +1397,65 @@
         e.target.value = "";
       });
 
+      async function importChangelogFile(file) {
+        if (!file) return;
+        const name = file.name || "changelog.txt";
+        if (!/\.(txt|md)$/i.test(name) && !file.type.startsWith("text/")) {
+          toast("Please choose a .txt or .md changelog file.", "error");
+          return;
+        }
+        try {
+          // Read verbatim and normalize only CRLF -> LF; preserve all leading spaces, tabs, blank lines, and alignment.
+          const raw = await file.text();
+          const preserved = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+          const kindEl = document.getElementById("cms-kind");
+          const titleEl = document.getElementById("cms-title");
+          const versionEl = document.getElementById("cms-version");
+          const bodyEl = document.getElementById("cms-body");
+
+          if (/\.txt$/i.test(name) || kindEl.value !== "changelog") {
+            kindEl.value = "changelog";
+          }
+          bodyEl.value = preserved;
+
+          const lines = preserved.split("\n");
+          const firstNonEmpty = lines.find((l) => l.trim().length > 0) || "";
+          if (!titleEl.value.trim() && firstNonEmpty) {
+            titleEl.value = firstNonEmpty.replace(/^#{1,6}\s+/, "").trim().slice(0, 140);
+          }
+          if (!versionEl.value.trim()) {
+            const headSample = lines.slice(0, 5).join("\n") + " " + name;
+            const verMatch = headSample.match(/\bv\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?\b/);
+            if (verMatch) versionEl.value = verMatch[0];
+          }
+
+          setEditorViewMode("split");
+          toast(`Loaded ${name} verbatim (${lines.length} lines).`, "ok");
+        } catch (err) {
+          toast(`Failed to read file: ${err.message}`, "error");
+        }
+      }
+
+      document.getElementById("btn-upload-changelog").addEventListener("click", () => {
+        document.getElementById("cms-txt-input").click();
+      });
+
+      document.getElementById("cms-txt-input").addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) void importChangelogFile(file);
+        e.target.value = "";
+      });
+
+      document.getElementById("btn-copy-cli").addEventListener("click", async () => {
+        const cmd = document.getElementById("cli-install-cmd").textContent || "npm install -g ugadocs";
+        try {
+          await navigator.clipboard.writeText(cmd);
+          toast("Copied CLI install command.", "ok");
+        } catch {
+          toast(cmd, "info");
+        }
+      });
+
       document.getElementById("cms-body").addEventListener("paste", (e) => {
         const items = e.clipboardData?.items ? Array.from(e.clipboardData.items) : [];
         const imgItem = items.find((item) => item.kind === "file" && item.type.startsWith("image/"));
@@ -1309,6 +1474,12 @@
 
       document.getElementById("cms-body").addEventListener("drop", (e) => {
         const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+        const txtFile = files.find((f) => /\.(txt|md)$/i.test(f.name || "") || f.type === "text/plain" || f.type === "text/markdown");
+        if (txtFile) {
+          e.preventDefault();
+          void importChangelogFile(txtFile);
+          return;
+        }
         const imgFile = files.find((f) => f.type.startsWith("image/"));
         if (!imgFile) return;
         e.preventDefault();
@@ -1723,6 +1894,34 @@
           document.getElementById("kpi-cms-sub").textContent = `${publishedPosts} published`;
           document.getElementById("kpi-sync").textContent = String(syncCount);
           document.getElementById("kpi-integrity").textContent = migRes.integrity?.ok ? "Healthy" : "Check";
+
+          const plat = migRes.platform || {};
+          const gdEl = document.getElementById("kpi-gdrive");
+          const gdSub = document.getElementById("kpi-gdrive-sub");
+          if (gdEl && gdSub) {
+            gdEl.textContent = plat.googleDriveConfigured ? "Configured" : "Not configured";
+            gdEl.className = `pill ${plat.googleDriveConfigured ? "" : "warn"}`;
+            gdSub.textContent = plat.googleDriveConfigured
+              ? "GOOGLE_CLIENT_ID active for OAuth import"
+              : "Set GOOGLE_CLIENT_ID to enable private Drive import";
+          }
+          const krEl = document.getElementById("kpi-keyring");
+          const krSub = document.getElementById("kpi-keyring-sub");
+          if (krEl && krSub) {
+            if (plat.documentKeyringConfigured) {
+              krEl.textContent = "Keyring Active";
+              krEl.className = "pill";
+              krSub.textContent = "DOCUMENT_KEYRING versioned AES-GCM enabled";
+            } else if (plat.encryptionSecretConfigured) {
+              krEl.textContent = "Secret Active";
+              krEl.className = "pill blue";
+              krSub.textContent = "GRANT_SIGNING_SECRET active (set DOCUMENT_KEYRING for rotation)";
+            } else {
+              krEl.textContent = "Not configured";
+              krEl.className = "pill warn";
+              krSub.textContent = "Set DOCUMENT_KEYRING for document-at-rest encryption";
+            }
+          }
 
           document.getElementById("nav-count-cms").textContent = String(cachedPosts.length);
           document.getElementById("nav-count-users").textContent = String(cachedUsers.length);

@@ -132,6 +132,7 @@ function pageShell(title: string, description: string, activeNav: "blog" | "chan
       .prose pre code { background: transparent; padding: 0; }
       .prose a { color: var(--accent); font-weight: 600; }
       .prose img { display: block; max-width: 100%; height: auto; border-radius: 10px; margin: 18px 0; border: 1px solid var(--line); }
+      .changelog-body { white-space: pre-wrap; font-family: inherit; tab-size: 4; line-height: 1.68; color: var(--ink-2); overflow-x: auto; word-break: break-word; margin: 0; }
       .back { display: inline-block; margin-bottom: 18px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
       .series-box { border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 12px 12px 0; padding: 16px 20px; margin-bottom: 24px; }
       .series-box h3 { margin: 0 0 6px; font-size: 1rem; }
@@ -447,6 +448,16 @@ export function renderBlogPostPage(post: CmsPostRow, comments: CmsCommentRow[] =
   );
 }
 
+/**
+ * Structure-preserving, XSS-safe changelog body renderer.
+ * Preserves exact line breaks, leading indentation (spaces and tabs), and alignment
+ * for uploaded .txt release notes and structured changelogs.
+ */
+export function renderChangelogBodyHtml(body: string): string {
+  const normalized = String(body ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  return `<div class="changelog-body">${esc(normalized)}</div>`;
+}
+
 export function renderChangelogPage(entries: CmsPostRow[]): string {
   const listHtml =
     entries.length === 0
@@ -461,7 +472,7 @@ export function renderChangelogPage(entries: CmsPostRow[]): string {
               </div>
               <h2>${esc(e.title)}</h2>
               ${e.summary ? `<p style="color:var(--muted);margin-top:0;">${esc(e.summary)}</p>` : ""}
-              <div class="prose">${renderMarkdownHtml(e.body_markdown)}</div>
+              <div class="prose">${renderChangelogBodyHtml(e.body_markdown)}</div>
             </article>`,
           )
           .join("\n");

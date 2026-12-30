@@ -4427,7 +4427,15 @@ app.get("/api/v1/admin/migration/status", async (c) => {
   if (!gate.ok) return gate.response;
   const db = store(c.env);
   const [counts, integrity, runs] = await Promise.all([db.tableCounts(), db.integrityReport(), db.listMigrationRuns(20)]);
-  return c.json({ counts, integrity, runs });
+  const platform = {
+    googleDriveConfigured: Boolean((c.env.GOOGLE_CLIENT_ID || "").trim()),
+    documentKeyringConfigured: Boolean((c.env.DOCUMENT_KEYRING || "").trim()),
+    encryptionSecretConfigured: Boolean((c.env.GRANT_SIGNING_SECRET || "").trim()),
+    llmsTxtUrl: "https://ugadocs.dev/llms.txt",
+    remoteMcpUrl: "https://ugadocs.dev/mcp",
+    cliPackage: "npm install -g ugadocs",
+  };
+  return c.json({ counts, integrity, runs, platform });
 });
 
 app.get("/api/v1/admin/migration/export", async (c) => {
