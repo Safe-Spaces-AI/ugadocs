@@ -90,9 +90,12 @@ describe("Ugadocs public platform, templates, and zero-tracker guarantees", () =
     expect(collabShell).toContain("roomUrl(rawRoom)");
     expect(collabShell).toContain("provider.roomUrl(rawRoom)");
     expect(shareChrome).toContain("ugEditorShareBtn");
-    expect(editorHtml).toContain("if (!isSharedDocView) banner.hidden = false;");
-    expect(editorHtml).toContain('if (!force && isExistingCloudDoc && docState !== "edited") return;');
-    expect(editorHtml).toContain("if (res.status === 403)");
+    const editorShell = fs.readFileSync(path.join(repoRoot, "webapp", "src", "ugadocs_editor_shell.js"), "utf8");
+    const ugadocsCloud = fs.readFileSync(path.join(repoRoot, "webapp", "src", "ugadocs_cloud.mjs"), "utf8");
+    expect(editorHtml).toContain("ugadocs_editor_shell.js");
+    expect(editorShell).toContain("if (!isSharedDocView) banner.hidden = false;");
+    expect(editorShell).toContain('if (!force && isExistingCloudDoc && docState !== "edited") return;');
+    expect(ugadocsCloud).toContain("if (res.status === 403)");
     expect(fileOpen).toContain("const isCloudDocument =");
     expect(fileOpen).toContain('t("collab.notAuthorised")');
 
